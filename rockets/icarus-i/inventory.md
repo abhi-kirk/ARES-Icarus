@@ -67,7 +67,7 @@ kit, 54 sheets, grits 80–800 (`13`). Denatured alcohol, better than isopropyl 
 **Tools:** drill and bits, digital calipers, gram scale, machinist square, steel ruler, utility
 knife. Complete.
 
-**Bought since the August inspection:** thin CA, medium or gel CA, nitrile gloves, plastic bonding primer, electrical tape, and nylon push rivets, 5 mm by 6.5 mm (50-pack, bought 2026-10-18). Three of those rivets hold the coupler in the payload tube. Titebond II still does not substitute for the thin CA. The polyethylene gloves (`20`) stay in the box. There is no organic-vapor respirator.
+**Bought since the August inspection:** thin CA, medium or gel CA, nitrile gloves, plastic bonding primer, electrical tape, a 3M respirator with organic-vapor cartridges (received by 2026-11-28), and nylon push rivets, 5 mm by 6.5 mm (50-pack, bought 2026-10-18). Three of those rivets hold the coupler in the payload tube. Titebond II still does not substitute for the thin CA. The polyethylene gloves (`20`) stay in the box.
 
 The micro sander kit covers all the sanding, just slower on long flat runs than a full-size
 block would be.
@@ -82,7 +82,7 @@ block would be.
 
 **Orange, decided:** the fluorescent already on hand is the top coat. Rust-Oleum Specialty Fluorescent Bright Neon, red-orange, 11 oz (`15`, part 342568). It fades over seasons. That was accepted.
 
-It will not go on the grey filler primer. Buy a can of **gloss white** spray and put that on the booster and payload bay after the filler primer is sanded. Then the fluorescent goes on the white. One can of white is enough. The gloss orange enamel (214084) is not being bought.
+Fluorescent orange (`342568`, modified acrylic lacquer) needs a flat white base rated under lacquer to read neon cleanly. Rust-Oleum `260737` Automotive Sandable Primer in White (12 oz, arriving 2026-12-02) goes on the booster and payload bay first and takes light coats of the fluorescent lacquer once dry to the touch (`7792830` Stops Rust Gloss White is on the bench and stays unused on the tubes because oil-modified alkyd risks wrinkling under lacquer solvents). The nose cone uses Rust-Oleum Automotive Adhesion Promoter (`251572`, clear chlorinated polyolefin) followed within 10 minutes by `7779830` Gloss Black, sprayed on 2026-11-29. The gloss orange enamel (`214084`) stays unbought.
 
 The 2X Ultra Cover line is not a candidate for the orange.
 
@@ -91,15 +91,13 @@ The 2X Ultra Cover line is not a candidate for the orange.
 The mesh dust mask on hand (`24`) covers **sanding**, which is most of the mask hours in this
 build.
 
-It does not cover **spraying**. Its activated carbon is an odour-reduction pad, not an
-organic-vapour bed, so it weakens the smell of solvent without removing much of it and deletes
-the only warning cue. No organic-vapor respirator was bought. Keep the mesh mask for sanding only, and do not wear it while spraying.
+A 3M respirator with organic-vapor cartridges is on hand for spraying outdoors, while the mesh dust mask (`24`) stays for dry sanding because its thin carbon pad only reduces solvent smell. Store the 3M cartridges in a sealed ziplock bag between sessions so ambient humidity and shop vapours leave the carbon bed fresh.
 
 A short beard breaks the face seal on any tight-fitting respirator, so all spraying happens outdoors regardless.
 
 ### Markings
 
-The rocket is named **Icarus I**. The Roman numeral marks it as the first of the series. It carries no LOC branding, so the kit decals stay in the box. The name is black gloss cut vinyl from [lettering.com](https://lettering.com/products/custom-vinyl-lettering/), Premium Cast, ordered 2026-11-14 with their felt squeegee. "Icarus" is a slanted bold sans, 2.50 inch capital height, 10.24 inches wide. The Roman numeral is a separate serif I, same 2.50 inch capital height, 1.42 inches wide. Together, with the gap, the line is 12.6 inches wide and 2.46 inches tall. It goes on the booster after the colour coat, then clear coat on top. Cast vinyl is the film that stays stuck on a 4 inch tube. A second colour, including a blue numeral, turns the order into a printed sticker with a clear laminate rectangle, so the whole name stays black. **Do not etch or engrave the airframe**, which removes material from a structural cardboard tube for decoration.
+The rocket is named **Icarus I**. The Roman numeral marks it as the first of the series. It carries no LOC branding, so the kit decals stay in the box. The name is black gloss cut vinyl from [lettering.com](https://lettering.com/products/custom-vinyl-lettering/), Premium Cast, ordered 2026-11-14 with their felt squeegee and received by 2026-11-28. "Icarus" is a slanted bold sans, 2.50 inch capital height, 10.24 inches wide. The Roman numeral is a separate serif I, same 2.50 inch capital height, 1.42 inches wide. Together, with the gap, the line is 12.6 inches wide and 2.46 inches tall. It goes on the booster after the colour coat, then clear coat on top. Cast vinyl is the film that stays stuck on a 4 inch tube. A second colour, including a blue numeral, turns the order into a printed sticker with a clear laminate rectangle, so the whole name stays black. **Do not etch or engrave the airframe**, which removes material from a structural cardboard tube for decoration.
 
 Put a name and phone number on the airframe for recovery.
 
@@ -107,10 +105,10 @@ Put a name and phone number on the airframe for recovery.
 
 ## Outstanding
 
-Build status as of 2026-11-14: Sessions 1 through 8 are done. The first filler-primer coat is on the booster, the payload bay, and the fins, and it is dry. Rail-button holes are drilled and the screws were dry-fitted. Epoxy in those holes waits until after paint. The exterior fillets are sanded. The coupler is riveted into the payload tube. The bulkhead is epoxied into the booster end of the coupler. The AFT ring is on. Fin edges are rounded. Nose cone flash is trimmed and the cone is sanded. The cut ends of the booster, payload bay, and coupler are sealed with thin CA.
+Build status as of 2026-11-29: Sessions 1 through 8 plus filler priming, sanding, and masking across the booster, the payload bay, and the fins are complete, and the nose cone is sprayed with `251572` adhesion promoter and `7779830` gloss black. Rail-button holes are drilled and the screws were dry-fitted, with epoxy waiting until after paint. The exterior fillets are sanded, the coupler is riveted into the payload tube, the bulkhead is epoxied into the booster end of the coupler, and the AFT ring is on. Fin edges are rounded, the cut ends of the booster, payload bay, and coupler are sealed with thin CA, and the **Icarus I** vinyl lettering and 3M organic-vapor respirator are on the bench.
 
 | Item | Blocks | When |
 |---|---|---|
-| Buy the AeroTech Universal Delay Drilling Tool | Delay drilling | Before Dec 12. Rocket.Supplies does not sell it. About $20 from Sirius or Apogee. |
-| Buy a can of gloss white spray | Fluorescent top coat on the tubes | Before Session 10. Grey primer, then white, then the fluorescent already on hand. |
+| Receive Rust-Oleum `260737` White Sandable Primer | White base and fluorescent orange on the tubes | Arriving 2026-12-02 |
+| Receive the AeroTech Universal Delay Drilling Tool (ordered by 2026-11-28) | Delay drilling | Before Dec 12 |
 | Weigh the finished airframe, find CG, re-sim | Delay drilling | Session 11 |

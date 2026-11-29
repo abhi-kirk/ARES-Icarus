@@ -15,18 +15,18 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 ## Where the build stands
 
-**As of 2026-11-14.** Sessions 1 through 8 are done. The first filler-primer coat is on the booster, the payload bay, and the fins, and it is dry. Rail-button holes are drilled and the screws were dry-fitted. Epoxy in those holes waits until after paint. The exterior fillets are sanded. The coupler is riveted into the payload tube. The bulkhead is epoxied into the booster end of the coupler. The name on the paint will be **Icarus I**, in vinyl.
+**As of 2026-11-29.** Filler primer and 220-grit sanding are complete across the booster, the payload bay, and the fins, and both tubes plus the aft motor mount and T-nuts are masked for colour. The nose cone is sprayed with `251572` clear adhesion promoter and `7779830` Stops Rust Gloss Black and curing. Sessions 1 through 8 are done, rail-button holes are drilled and dry-fitted awaiting epoxy after paint, the exterior fillets are sanded, the coupler is riveted into the payload tube, and the bulkhead is epoxied into the booster end of the coupler.
 
-**Next:** sand that primer with 220. A second coat only if a fingernail still catches the spiral groove.
+**Next:** shoot Rust-Oleum `260737` flat white automotive sandable primer on the booster and payload bay once it arrives on Dec 2, follow with `342568` Specialty Fluorescent red-orange topcoat, and then mask the cured orange booster tube to spray the fins gloss black.
 
-**On the bench:** thin CA, medium or gel CA, nitrile gloves, electrical tape, plastic bonding primer, and nylon push rivets, 5 mm by 6.5 mm. Nose cone flash is trimmed and the cone is sanded. Primer waits for the colour coat. The mesh dust mask is for sanding only. There is no organic-vapor respirator.
+**On the bench:** thin CA, medium or gel CA, nitrile gloves, 91% isopropyl alcohol, electrical tape, `251572` plastic adhesion promoter, `7792830` Stops Rust Gloss White (set aside in favour of flat white `260737` under lacquer), nylon push rivets (5 mm by 6.5 mm), a 3M organic-vapor respirator for spraying, and the **Icarus I** vinyl lettering. The mesh dust mask stays for dry sanding.
 
-**Still open, and not blocking the rail buttons:**
+**In transit:**
 
-| Decision | Holds | Decide by |
+| Item | Holds | Status |
 |---|---|---|
-| Buy gloss white. Tubes are fluorescent over that white. Fins and nose cone are gloss black, already bought. | Session 10 | Before spraying |
-| Buy the AeroTech UDDT. The launch vendor does not sell it. | Delay drilling, Session 11 | Before Dec 12. About $20, from Sirius or Apogee. |
+| Rust-Oleum `260737` White Sandable Primer | Tube base coat under fluorescent lacquer, Session 10 | Arriving 2026-12-02 |
+| AeroTech UDDT | Delay drilling, Session 11 | Ordered by 2026-11-28 |
 
 Heard at the Nov 18 meeting. The high-power rail at Snow Ranch is **6 ft**, and it takes the 1010 buttons already drilled. LUNAR dues are paid at the field on Dec 12. A card should work. Bring cash. Rocket.Supplies will be there and will sell one H100W-14A for the cert flight. NAR Level 2 and Level 3 members will be there to witness. Call (925) 443-8705 the morning of Dec 12. A scrub moves to the following days, or to the January launch once they set it.
 
@@ -82,7 +82,7 @@ On the bench as of 2026-10-18.
 | **Nitrile gloves** | On hand | The polyethylene gloves tear and let epoxy through. |
 | **Plastic bonding primer** | On hand | The nose cone is polypropylene. Nothing else holds a topcoat. P1 @03:16. |
 | **Electrical tape** | On hand | Locks the parachute shroud-line gather. P3 @30:53. |
-| **OV respirator** | Not bought | Spraying. The mesh dust mask only covers sanding. |
+| **OV respirator** | On hand (3M, received by 2026-11-28) | Spraying outdoors. Keep the mesh dust mask for dry sanding. |
 | **Nylon push rivets, 5 mm by 6.5 mm** | Installed 2026-11-08. Holes opened to 3/16. | Three hold the coupler in the payload tube. |
 
 The bulkhead is epoxied into the coupler. Three of these rivets hold the coupler in the payload tube, so it can come out later for an avionics bay. See [Session 8](#session-8-payload-bay).
@@ -403,8 +403,8 @@ Take the buttons off before painting and refit afterward (P3 @25:04).
 
 1. **Done 2026-10-11.** Cut ends of the booster, payload bay, and coupler are sealed with thin CA. Leave the motor tube bare: the aft ring still has to slide on, the motor has to slide in, and epoxy has to stick to that cardboard.
 2. Filler primer on the booster, the payload bay, and the fins. Sand back. Repeat until the spirals and the wood grain are gone. At about 70°F this can is ready to dry-sand in 2 to 4 hours. Cooler air needs longer. It is ready when a fresh 220 sheet makes fine grey dust. If the primer rolls into balls and sticks to the paper, stop and wait. A clogged sheet will not sand. Spray in lengthwise passes about 12 inches away, rotate the tube a quarter turn, and overlap the last pass. Hold the tube from the inside so the hand is not blocking a stripe. A missed stripe sands through to white cardboard. Spray the booster and the payload bay as two separate pieces. Do not push them together first. With the payload by itself, half the coupler hangs out of it. Tape that hanging half, and keep primer off it. Also keep primer out of the top few inches inside the booster, where that coupler slides in. Primer on either surface makes the friction fit too tight. Keep it off the nose cone. The nose cone gets plastic bonding primer later. Tape the two rail-button holes so they stay clear.
-3. Plastic bonding primer on the nose cone, then Stops Rust gloss black. Same black on the fins, over the filler primer.
-4. On the booster and payload bay: gloss white, then the fluorescent orange already on hand. The fluorescent has to sit on white, not on the grey primer.
+3. **Nose cone done 2026-11-29.** Rust-Oleum Automotive Adhesion Promoter (`251572`, clear) on the nose cone in two light coats a couple minutes apart, followed **within 10 minutes** by Stops Rust Gloss Black (`7779830`) inside its 1-hour window. Save the fins' gloss black until after the booster's orange topcoat cures.
+4. On the booster and payload bay: two light coats of **Rust-Oleum `260737` Automotive Sandable Primer (White)** (flat white base rated directly under automotive lacquers, 10-minute touch dry with immediate topcoating), followed by light coats of Specialty Fluorescent red-orange (`342568`, modified acrylic lacquer) a few minutes apart (`7792830` Stops Rust Gloss White stays in the box because oil-modified alkyd risks wrinkling under acetone and xylene lacquer solvents).
 5. Clear coat over the decal.
 
 ---
