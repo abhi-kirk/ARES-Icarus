@@ -1,6 +1,6 @@
 {
-  "case": "/Users/abhi/Documents/github/ARES-Icarus/rockets/icarus-i/preflight/2026-12-12/case.json",
-  "rocket_file": "/Users/abhi/Documents/github/ARES-Icarus/rockets/sim/models/pk-48-loc-iv.rkt",
+  "case": "case.json",
+  "rocket_file": "../../../sim/models/pk-48-loc-iv.rkt",
   "site": "Snow Ranch",
   "motor": "AeroTech H100W",
   "samples_per_rail": 80,

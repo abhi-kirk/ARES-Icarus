@@ -32,6 +32,14 @@ The rail angle is not a forecast. It is 5 degrees off vertical, into the wind, p
 
 ## How to read the charts
 
+Open `charts.html`. The page loads Plotly from the network. The PNGs open offline.
+
+`sensitivity.png` is the joint summary. Each cell is the Spearman rank correlation of one input with one result across all 160 flights. Rail length moves the exit speed. Center of gravity moves the stability. Rail angle and wind move the apogee, the drift, and the tenths of a second on the delay. Wind direction and pressure stay near zero. The landing column looks strong and the landing speed only spans about 18.7 to 19.0 ft/s, so that correlation does not change a call.
+
+`factors.png` is the same sample as one line per flight, inputs on the left and results on the right. Brush it in `charts.html`. The static image crowds the labels.
+
+The remaining panels are the gate margins, one box per rail, with every flight drawn next to the box. The 6 ft rail is the top row.
+
 `optimum-delay.png` is the delay decision. The flights sit on the 8 s mark. Nothing in the cloud approaches 10 s.
 
 `opening.png` is the vertical speed when the 8 s charge fires. The sideways speed at apogee is larger than this, because the rocket has arced. The vertical number is the one that zippers a tube.

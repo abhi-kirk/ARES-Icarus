@@ -2,7 +2,7 @@
 
 Headless OpenRocket runs for the airframes in this tree. A flight is a JSON case. The runner flies the means once for each discrete choice, then a Monte Carlo cloud around those means.
 
-OpenRocket has to be installed locally. The case names the app. On this machine that is `/Applications/OpenRocket.app`, and the run uses the Java runtime inside the app. The Python side is [orhelper](https://pypi.org/project/orhelper/).
+OpenRocket has to be installed locally. The runner uses the standard macOS app location, or the directory in `OPENROCKET_APP`. It runs the Java runtime bundled in that app. The Python side is [orhelper](https://pypi.org/project/orhelper/).
 
 ```bash
 cd rockets/sim
@@ -11,7 +11,7 @@ python3 -m venv .venv
 .venv/bin/python -m hprsim ../icarus-i/preflight/2026-12-12/case.json
 ```
 
-Charts, `summary.json`, and `samples.csv` land next to the case file.
+Charts, `summary.json`, and `samples.csv` land next to the case file. `charts.html` opens with a Spearman heatmap of every varied input against every result, then one line per flight through all of those factors, then the gate boxes. Each panel is also a PNG.
 
 ## What a case can say
 

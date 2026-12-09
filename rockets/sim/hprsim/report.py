@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 
-from hprsim.charts import histogram
+from hprsim.charts import Panel, write_charts
 from hprsim.config import Case, Gate
 
 FT = 0.3048
@@ -154,8 +155,8 @@ def write_outputs(case: Case, nominal: list[dict], monte_carlo: list[dict], out_
         })
 
     summary = {
-        "case": str(case.path),
-        "rocket_file": str(case.rocket_file),
+        "case": Path(os.path.relpath(case.path, out_dir)).as_posix(),
+        "rocket_file": case.raw["rocket_file"],
         "site": case.site_name,
         "motor": f"{case.motor_manufacturer} {case.motor_designation}",
         "samples_per_rail": case.samples,
@@ -167,43 +168,12 @@ def write_outputs(case: Case, nominal: list[dict], monte_carlo: list[dict], out_
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
     mc_shown = [imperial_row(row) for row in monte_carlo]
-    histogram(
-        out_dir / "rail-exit.png",
-        mc_shown,
-        "rail_exit_ft_s",
-        "Rail-exit speed (ft/s)",
-        "Rail exit under the Saturday weather and weigh-in spread",
-        [(45.0, "45 ft/s")],
-    )
-    histogram(
-        out_dir / "stability.png",
-        mc_shown,
-        "stability_min_cal",
-        "Minimum stability during the burn (calibers)",
-        "Stability under the mass and center-of-gravity spread",
-        [(1.0, "1.0"), (2.0, "2.0")],
-    )
-    histogram(
-        out_dir / "apogee.png",
-        mc_shown,
-        "apogee_ft",
-        "Apogee (ft)",
-        "Apogee under the Saturday weather and weigh-in spread",
-    )
-    histogram(
-        out_dir / "optimum-delay.png",
-        mc_shown,
-        "optimum_delay_s",
-        "Optimum delay (s)",
-        "Optimum delay. The motor can be drilled to 8 s or 10 s.",
-        [(8.0, "8 s"), (10.0, "10 s")],
-    )
-    histogram(
-        out_dir / "opening.png",
-        mc_shown,
-        "deploy_ft_s",
-        f"Vertical speed at opening, {case.primary_delay_s:.0f} s delay (ft/s)",
-        "Vertical opening speed with the delay drilled to 8 s",
-        [(30.0, "30 ft/s")],
-    )
+    delay = f"{case.primary_delay_s:.0f}"
+    write_charts(out_dir, mc_shown, [
+        Panel("rail_exit_ft_s", "rail-exit.png", "Rail-exit speed (ft/s)", "Rail exit", ((45.0, "45 ft/s"),)),
+        Panel("stability_min_cal", "stability.png", "Minimum stability during the burn (calibers)", "Stability past about 100 ft/s", ((1.0, "1.0 cal"), (2.0, "2.0 cal"))),
+        Panel("apogee_ft", "apogee.png", "Apogee (ft)", "Apogee"),
+        Panel("optimum_delay_s", "optimum-delay.png", "Optimum delay (s)", "Optimum delay. The drill notches are 8 s and 10 s.", ((8.0, "8 s"), (10.0, "10 s"))),
+        Panel("deploy_ft_s", "opening.png", f"Vertical speed at opening, {delay} s delay (ft/s)", f"Vertical opening speed at a {delay} s delay", ((30.0, "30 ft/s"),)),
+    ])
     return summary

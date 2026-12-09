@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -13,14 +14,15 @@ from hprsim.config import Case
 
 def find_install(app: Path | None) -> tuple[Path, Path]:
     if app is None:
-        app = Path("/Applications/OpenRocket.app")
+        env = os.environ.get("OPENROCKET_APP")
+        app = Path(env) if env else Path("/Applications/OpenRocket.app")
     jar_dir = app / "Contents/Resources/app/jar"
     jars = sorted(jar_dir.glob("OpenRocket-*.jar"))
     jvm = app / "Contents/Resources/jre.bundle/Contents/Home/lib/server/libjvm.dylib"
     if not jars or not jvm.is_file():
         raise FileNotFoundError(
             f"OpenRocket jar or its bundled Java was not found under {app}. "
-            "Set openrocket_app in the case file."
+            "Set OPENROCKET_APP to the app directory."
         )
     return jars[-1], jvm
 
