@@ -415,6 +415,8 @@ Take the buttons off before painting and refit afterward (P3 @25:04).
 
 ## Session 11: Recovery harness, then weigh
 
+The field sheet for clipping, packing, and taking this harness apart is [recovery.md](recovery.md).
+
 ### The chain
 
 ```mermaid
