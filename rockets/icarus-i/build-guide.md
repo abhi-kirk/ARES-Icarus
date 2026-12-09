@@ -15,9 +15,9 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 ## Where the build stands
 
-**As of 2026-11-29.** Filler primer and 220-grit sanding are complete across the booster, the payload bay, and the fins, and both tubes plus the aft motor mount and T-nuts are masked for colour. The nose cone is sprayed with `251572` clear adhesion promoter and `7779830` Stops Rust Gloss Black and curing. Sessions 1 through 8 are done, rail-button holes are drilled and dry-fitted awaiting epoxy after paint, the exterior fillets are sanded, the coupler is riveted into the payload tube, and the bulkhead is epoxied into the booster end of the coupler.
+**As of 2026-12-08.** Colour coats are on and dry: `260737` white plus `342568` fluorescent red-orange on the booster and payload bay, and `7779830` gloss black on the fins and the nose cone (`251572` adhesion promoter under the cone only). A few orange and black touch-ups are left for later. Sessions 1 through 8 are done, the exterior fillets are sanded, the coupler is riveted into the payload tube, and the bulkhead is epoxied into the booster end of the coupler.
 
-**Next:** shoot Rust-Oleum `260737` flat white automotive sandable primer on the booster and payload bay once it arrives on Dec 2, follow with `342568` Specialty Fluorescent red-orange topcoat, and then mask the cured orange booster tube to spray the fins gloss black.
+**Next:** paint touch-ups and the recovery harness tonight, then weigh and start the OpenRocket sim with the buttons and vinyl still off. Add 10 g on the booster for the two 1010 buttons, screws, and epoxy, and 2 g on the booster for the vinyl. Epoxy the buttons and apply the vinyl on 2026-12-09.
 
 **On the bench:** thin CA, medium or gel CA, nitrile gloves, 91% isopropyl alcohol, electrical tape, `251572` plastic adhesion promoter, `7792830` Stops Rust Gloss White (set aside in favour of flat white `260737` under lacquer), nylon push rivets (5 mm by 6.5 mm), a 3M organic-vapor respirator for spraying, and the **Icarus I** vinyl lettering. The mesh dust mask stays for dry sanding.
 
@@ -25,7 +25,6 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 | Item | Holds | Status |
 |---|---|---|
-| Rust-Oleum `260737` White Sandable Primer | Tube base coat under fluorescent lacquer, Session 10 | Arriving 2026-12-02 |
 | AeroTech UDDT | Delay drilling, Session 11 | Ordered by 2026-11-28 |
 
 Heard at the Nov 18 meeting. The high-power rail at Snow Ranch is **6 ft**, and it takes the 1010 buttons already drilled. LUNAR dues are paid at the field on Dec 12. A card should work. Bring cash. Rocket.Supplies will be there and will sell one H100W-14A for the cert flight. NAR Level 2 and Level 3 members will be there to witness. Call (925) 443-8705 the morning of Dec 12. A scrub moves to the following days, or to the January launch once they set it.

@@ -105,10 +105,9 @@ Put a name and phone number on the airframe for recovery.
 
 ## Outstanding
 
-Build status as of 2026-11-29: Sessions 1 through 8 plus filler priming, sanding, and masking across the booster, the payload bay, and the fins are complete, and the nose cone is sprayed with `251572` adhesion promoter and `7779830` gloss black. Rail-button holes are drilled and the screws were dry-fitted, with epoxy waiting until after paint. The exterior fillets are sanded, the coupler is riveted into the payload tube, the bulkhead is epoxied into the booster end of the coupler, and the AFT ring is on. Fin edges are rounded, the cut ends of the booster, payload bay, and coupler are sealed with thin CA, and the **Icarus I** vinyl lettering and 3M organic-vapor respirator are on the bench.
+Build status as of 2026-12-08 evening: colour coats are dry. Booster and payload bay have `260737` white plus `342568` fluorescent red-orange. Fins and nose cone have `7779830` gloss black (the cone also has `251572` adhesion promoter). Paint touch-ups and the recovery harness come before the weigh-in. Rail buttons and vinyl go on 2026-12-09. For the sim before those parts are on, add 10 g on the booster for two 1010 buttons, screws, and epoxy, and 2 g on the booster for the vinyl.
 
 | Item | Blocks | When |
 |---|---|---|
-| Receive Rust-Oleum `260737` White Sandable Primer | White base and fluorescent orange on the tubes | Arriving 2026-12-02 |
-| Receive the AeroTech Universal Delay Drilling Tool (ordered by 2026-11-28) | Delay drilling | Before Dec 12 |
+| Confirm AeroTech Universal Delay Drilling Tool has arrived (ordered by 2026-11-28) | Delay drilling | Before Dec 12 |
 | Weigh the finished airframe, find CG, re-sim | Delay drilling | Session 11 |
