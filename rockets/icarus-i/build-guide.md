@@ -17,7 +17,7 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 **As of 2026-12-08.** Colour coats are on and dry: `260737` white plus `342568` fluorescent red-orange on the booster and payload bay, and `7779830` gloss black on the fins and the nose cone (`251572` adhesion promoter under the cone only). A few orange and black touch-ups are left for later. Sessions 1 through 8 are done, the exterior fillets are sanded, the coupler is riveted into the payload tube, and the bulkhead is epoxied into the booster end of the coupler.
 
-**Next:** paint touch-ups and the recovery harness tonight, then weigh and start the OpenRocket sim with the buttons and vinyl still off. Add 10 g on the booster for the two 1010 buttons, screws, and epoxy, and 2 g on the booster for the vinyl. Epoxy the buttons and apply the vinyl on 2026-12-09.
+**Next:** enter the 2026-12-08 weigh-in in OpenRocket. Packed rocket, motor out: 1344 g, CG 29.2 inches from the nose tip. Add 12 g on the booster for the buttons and vinyl, then load the H100W-14A. The harness is rigged: yellow Kevlar girth-hitched to the booster eyebolt, a quick link to the red nylon, the nylon's other end on the payload eyebolt, and the 42-inch chute on a water knot about 3 feet from that payload end. The swivel is off. Epoxy the buttons and apply the vinyl on 2026-12-09.
 
 **On the bench:** thin CA, medium or gel CA, nitrile gloves, 91% isopropyl alcohol, electrical tape, `251572` plastic adhesion promoter, `7792830` Stops Rust Gloss White (set aside in favour of flat white `260737` under lacquer), nylon push rivets (5 mm by 6.5 mm), a 3M organic-vapor respirator for spraying, and the **Icarus I** vinyl lettering. The mesh dust mask stays for dry sanding.
 
@@ -439,7 +439,7 @@ Gather the shroud lines so all are the same length, feed them through the swivel
 
 ### Then the part that matters most
 
-**Weigh the finished airframe and find the CG.** Put both into OpenRocket with the H100W-14A loaded and confirm:
+**Weigh the finished airframe and find the CG.** On 2026-12-08 the packed rocket, motor out, was **1344 g**, and the CG was **29.2 inches from the nose tip**. Add 12 g on the booster for the buttons and vinyl. The H100W-14A adds 261 g, so the rail mass is about 1617 g (3.56 lb). Put the measured mass and CG into OpenRocket with the H100W-14A loaded and confirm:
 
 | Check | Target |
 |---|---|

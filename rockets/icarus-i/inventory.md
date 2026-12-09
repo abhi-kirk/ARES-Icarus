@@ -105,9 +105,9 @@ Put a name and phone number on the airframe for recovery.
 
 ## Outstanding
 
-Build status as of 2026-12-08 evening: colour coats are dry. Booster and payload bay have `260737` white plus `342568` fluorescent red-orange. Fins and nose cone have `7779830` gloss black (the cone also has `251572` adhesion promoter). Paint touch-ups and the recovery harness come before the weigh-in. Rail buttons and vinyl go on 2026-12-09. For the sim before those parts are on, add 10 g on the booster for two 1010 buttons, screws, and epoxy, and 2 g on the booster for the vinyl.
+Build status as of 2026-12-08 evening: colour coats are dry. Booster and payload bay have `260737` white plus `342568` fluorescent red-orange. Fins and nose cone have `7779830` gloss black (the cone also has `251572` adhesion promoter). The recovery harness is rigged: yellow Kevlar to the booster eyebolt, red nylon between that Kevlar and the payload eyebolt, and the 42-inch chute on a water knot about 3 feet from the payload end. The swivel is off. Rail buttons and vinyl go on 2026-12-09. For the sim before those parts are on, add 10 g on the booster for two 1010 buttons, screws, and epoxy, and 2 g on the booster for the vinyl.
 
 | Item | Blocks | When |
 |---|---|---|
 | Confirm AeroTech Universal Delay Drilling Tool has arrived (ordered by 2026-11-28) | Delay drilling | Before Dec 12 |
-| Weigh the finished airframe, find CG, re-sim | Delay drilling | Session 11 |
+| Enter 1344 g and CG 29.2 in from the nose tip (motor out, 2026-12-08) in OpenRocket with the H100W-14A | Delay drilling | Session 11 |
