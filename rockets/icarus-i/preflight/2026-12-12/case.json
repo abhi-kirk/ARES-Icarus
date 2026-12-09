@@ -1,0 +1,95 @@
+{
+  "rocket_file": "../../../sim/models/pk-48-loc-iv.rkt",
+  "openrocket_app": "/Applications/OpenRocket.app",
+  "site": {
+    "name": "Snow Ranch",
+    "latitude_deg": 37.94828,
+    "longitude_deg": -120.79439,
+    "altitude_m": 93
+  },
+  "motor": {
+    "manufacturer": "AeroTech",
+    "designation": "H100W",
+    "delays_s": [8, 10, 14]
+  },
+  "monte_carlo": {
+    "samples": 80,
+    "seed": 20261212,
+    "primary_delay_s": 8
+  },
+  "forecast": {
+    "checked": "2026-12-08",
+    "window_local": "2026-12-12 09:00-13:00 America/Los_Angeles",
+    "sources": [
+      "Open-Meteo hourly at the Snow Ranch coordinates",
+      "NWS gridpoint STO/60,36 Saturday forecast"
+    ],
+    "notes": "Open-Meteo from 09:00 to 13:00 is 43 F to 52 F and 4.7 to 8.7 mph from about 310 degrees, gusting near 10 mph by 13:00. NWS calls the day sunny, high near 50 F, wind 2 to 6 mph from the northwest. The distributions below follow the hourly window, with the tolerance wide enough to cover that NWS range and the early-afternoon gusts."
+  },
+  "inputs": {
+    "empty_mass": {
+      "mean": 1356,
+      "std": 10,
+      "tolerance": 30,
+      "unit": "g",
+      "why": "1344 g packed, motor out, on 2026-12-08, plus 12 g for the two rail buttons and the vinyl. The 10 g standard deviation covers the scale and that 12 g estimate. Nothing outside ±30 g is flown."
+    },
+    "cg_from_nose": {
+      "mean": 29.4,
+      "std": 0.2,
+      "tolerance": 0.5,
+      "unit": "in",
+      "why": "String balance was 29.2 in from the nose tip, motor out. The 12 g on the booster shifts that about 0.2 in aft. The tolerance is the string-method reading plus that shift."
+    },
+    "chute_diameter": {
+      "mean": 42,
+      "std": 0,
+      "tolerance": 0,
+      "unit": "in"
+    },
+    "rail_length": {
+      "values": [6, 8],
+      "unit": "ft",
+      "why": "The Nov 18 meeting named a 6 ft high-power rail. 8 ft is flown as its own cloud in case the pad that day is the longer rail."
+    },
+    "rail_angle": {
+      "mean": 5,
+      "std": 2,
+      "tolerance": 5,
+      "unit": "deg",
+      "why": "Degrees off vertical, pointed into the wind. The cloud stays between straight up and 10 degrees."
+    },
+    "wind_speed": {
+      "mean": 6.9,
+      "std": 1.5,
+      "tolerance": 4,
+      "unit": "mph"
+    },
+    "wind_direction": {
+      "mean": 308,
+      "std": 8,
+      "tolerance": 20,
+      "unit": "deg",
+      "why": "Direction the wind comes from. 0 is north, 90 is east."
+    },
+    "temperature": {
+      "mean": 47.5,
+      "std": 3,
+      "tolerance": 6,
+      "unit": "F"
+    },
+    "pressure": {
+      "mean": 1009,
+      "std": 1,
+      "tolerance": 2,
+      "unit": "hPa"
+    }
+  },
+  "gates": {
+    "rail_exit": {"value": 45, "unit": "ft/s", "sense": "min"},
+    "stability_min": {"value": 1.0, "unit": "cal", "sense": "min"},
+    "stability_max": {"value": 2.0, "unit": "cal", "sense": "max"},
+    "landing": {"value": 20, "unit": "ft/s", "sense": "max"},
+    "opening": {"value": 30, "unit": "ft/s", "sense": "max"}
+  }
+}

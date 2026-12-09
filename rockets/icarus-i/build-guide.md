@@ -15,9 +15,14 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 ## Where the build stands
 
-**As of 2026-12-08.** Colour coats are on and dry: `260737` white plus `342568` fluorescent red-orange on the booster and payload bay, and `7779830` gloss black on the fins and the nose cone (`251572` adhesion promoter under the cone only). A few orange and black touch-ups are left for later. Sessions 1 through 8 are done, the exterior fillets are sanded, the coupler is riveted into the payload tube, and the bulkhead is epoxied into the booster end of the coupler.
+**As of 2026-12-08.** Colour coats are dry: `260737` white plus `342568` fluorescent red-orange on the booster and payload bay, and `7779830` gloss black on the fins and the nose cone (`251572` under the cone only). A few touch-ups can wait. Sessions 1 through 8 are done. The harness is rigged, the swivel is off, and the packed rocket, motor out, is 1344 g with the center of gravity 29.2 inches from the nose tip.
 
-**Next:** enter the 2026-12-08 weigh-in in OpenRocket. Packed rocket, motor out: 1344 g, CG 29.2 inches from the nose tip. Add 12 g on the booster for the buttons and vinyl, then load the H100W-14A. The harness is rigged: yellow Kevlar girth-hitched to the booster eyebolt, a quick link to the red nylon, the nylon's other end on the payload eyebolt, and the 42-inch chute on a water knot about 3 feet from that payload end. The swivel is off. Epoxy the buttons and apply the vinyl on 2026-12-09.
+**Before Saturday:**
+
+1. Epoxy the two 1010 rail buttons and apply the vinyl on 2026-12-09. Clear coat goes over the vinyl once that film is down.
+2. Drill the H100W from 14 s to 8 s when the UDDT is in hand. That is three steps on the tool, 6 seconds removed.
+
+The flight numbers are in [`preflight/2026-12-12/`](preflight/2026-12-12/). On the 6 ft rail, with the Saturday wind and a spread on the weigh-in, all 80 flights leave the rail between 49.6 and 51.8 ft/s and want a delay between 7.8 and 8.3 s. An 8 s delay opens at a few feet per second, vertical. A 10 s delay opens at 60 ft/s vertical, and the undrilled 14 s opens at 168 ft/s vertical. Apogee is about 1750 ft. An 8 ft rail, if that is the pad that day, is faster off the rail and does not change the delay.
 
 **On the bench:** thin CA, medium or gel CA, nitrile gloves, 91% isopropyl alcohol, electrical tape, `251572` plastic adhesion promoter, `7792830` Stops Rust Gloss White (set aside in favour of flat white `260737` under lacquer), nylon push rivets (5 mm by 6.5 mm), a 3M organic-vapor respirator for spraying, and the **Icarus I** vinyl lettering. The mesh dust mask stays for dry sanding.
 
@@ -29,13 +34,13 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 Heard at the Nov 18 meeting. The high-power rail at Snow Ranch is **6 ft**, and it takes the 1010 buttons already drilled. LUNAR dues are paid at the field on Dec 12. A card should work. Bring cash. Rocket.Supplies will be there and will sell one H100W-14A for the cert flight. NAR Level 2 and Level 3 members will be there to witness. Call (925) 443-8705 the morning of Dec 12. A scrub moves to the following days, or to the January launch once they set it.
 
-Fin edges were rounded on 2026-10-11. OpenRocket has not been started. The Dec 12 flight is the maiden, so the Session 11 weigh-and-sim is the only check on the delay.
+Fin edges were rounded on 2026-10-11. The delay check for the maiden is the preflight pack above. Drill to 8 s.
 
 ---
 
 ## The whole build at a glance
 
-Epoxy cure is the pacing item, not work. Dashed arrows are waits.
+Dashed arrows were the cure waits. The work left is the rail buttons, the vinyl, and the delay drill.
 
 ```mermaid
 flowchart TD
@@ -46,9 +51,9 @@ flowchart TD
     S5 -. overnight .-> S6["6 · Done<br/>AFT ring on"]
     S6 -. overnight .-> S7["7 · Done<br/>Exterior<br/>fin fillets"]
     S8["8 · Done<br/>Coupler riveted<br/>into the payload"] -.-> S9
-    S7 -. overnight .-> S9["9 · Holes drilled<br/>epoxy after paint"]
-    S9 --> S10["10 · Next<br/>sand primer, then paint"]
-    S10 --> S11["11 · Recovery harness<br/>then weigh and sim"]
+    S7 -. overnight .-> S9["9 · Holes drilled<br/>epoxy 9 Dec"]
+    S9 --> S10["10 · Colour dry<br/>clear coat after vinyl"]
+    S10 --> S11["11 · Harness done<br/>drill delay to 8 s"]
 
     style S1 fill:#4b5563,color:#fff
     style S2 fill:#4b5563,color:#fff
@@ -58,15 +63,12 @@ flowchart TD
     style S6 fill:#4b5563,color:#fff
     style S7 fill:#4b5563,color:#fff
     style S8 fill:#4b5563,color:#fff
-    style S9 fill:#4b5563,color:#fff
-    style S10 fill:#2d6a4f,color:#fff
+    style S9 fill:#9a6b2f,color:#fff
+    style S10 fill:#9a6b2f,color:#fff
     style S11 fill:#7f1d1d,color:#fff
 ```
 
-Session 8 fits into any cure wait from Session 4 on. Fin edges are already rounded. The nose cone is sanded, and its primer waits for the colour coat.
-
-> [!tip] Parallel work
-> Every session with a dashed arrow leaves an evening. Use them for learning OpenRocket, and the payload bay once the bulkhead decision is made.
+Session 8 fits into any cure wait from Session 4 on. Fin edges are already rounded. What is left is the rail-button epoxy, the vinyl and its clear coat, and the delay drill.
 
 ---
 
@@ -368,10 +370,10 @@ Flash is trimmed and the cone is sanded, as of 2026-10-11. Before the colour coa
 
 ## Session 9: Rail buttons
 
-> [!note] Holes drilled 2026-11-14
-> The 1010 holes are drilled and the screws were dry-fitted. Epoxy waits until the buttons go on after paint. The high-power rail at Snow Ranch is 6 ft, confirmed at the Nov 18 meeting.
+> [!note] Holes drilled 2026-11-14. Epoxy on 2026-12-09.
+> The 1010 holes are drilled and the screws were dry-fitted. Epoxy goes in with the buttons after the colour coat. The Nov 18 meeting described the high-power rail as 6 ft. The preflight also flies an 8 ft rail.
 
-Two buttons, on the reference line from Session 1, **before paint**.
+Two buttons, on the reference line from Session 1. Drill the holes before paint. Epoxy the buttons after the colour coat.
 
 The sheet's method: drill a small hole at the **FWD and AFT centering ring** positions, drop epoxy in the hole, drive the screw. Both are known structure, so no backer is needed. Trim the mould flash off the buttons first (P3 @17:29).
 
@@ -400,11 +402,14 @@ Take the buttons off before painting and refit afterward (P3 @25:04).
 
 ## Session 10: Finish
 
+> [!note] Colour coats dry as of 2026-12-08
+> Steps 2 through 4 are done. Step 5 waits until the vinyl is on the booster.
+
 1. **Done 2026-10-11.** Cut ends of the booster, payload bay, and coupler are sealed with thin CA. Leave the motor tube bare: the aft ring still has to slide on, the motor has to slide in, and epoxy has to stick to that cardboard.
 2. Filler primer on the booster, the payload bay, and the fins. Sand back. Repeat until the spirals and the wood grain are gone. At about 70°F this can is ready to dry-sand in 2 to 4 hours. Cooler air needs longer. It is ready when a fresh 220 sheet makes fine grey dust. If the primer rolls into balls and sticks to the paper, stop and wait. A clogged sheet will not sand. Spray in lengthwise passes about 12 inches away, rotate the tube a quarter turn, and overlap the last pass. Hold the tube from the inside so the hand is not blocking a stripe. A missed stripe sands through to white cardboard. Spray the booster and the payload bay as two separate pieces. Do not push them together first. With the payload by itself, half the coupler hangs out of it. Tape that hanging half, and keep primer off it. Also keep primer out of the top few inches inside the booster, where that coupler slides in. Primer on either surface makes the friction fit too tight. Keep it off the nose cone. The nose cone gets plastic bonding primer later. Tape the two rail-button holes so they stay clear.
 3. **Nose cone done 2026-11-29.** Rust-Oleum Automotive Adhesion Promoter (`251572`, clear) on the nose cone in two light coats a couple minutes apart, followed **within 10 minutes** by Stops Rust Gloss Black (`7779830`) inside its 1-hour window. Save the fins' gloss black until after the booster's orange topcoat cures.
 4. On the booster and payload bay: two light coats of **Rust-Oleum `260737` Automotive Sandable Primer (White)** (flat white base rated directly under automotive lacquers, 10-minute touch dry with immediate topcoating), followed by light coats of Specialty Fluorescent red-orange (`342568`, modified acrylic lacquer) a few minutes apart (`7792830` Stops Rust Gloss White stays in the box because oil-modified alkyd risks wrinkling under acetone and xylene lacquer solvents).
-5. Clear coat over the decal.
+5. Clear coat over the vinyl name, after the vinyl is on the booster. The kit decals stay in the box.
 
 ---
 
@@ -417,7 +422,7 @@ flowchart LR
     EB["Eyebolt<br/>FWD centering ring"] ---|girth hitch<br/>no link| KV["Kevlar<br/>8 ft"]
     KV ---|CEC-3| NY["Nylon<br/>15 ft"]
     NY ---|CEC-3| PL["Eyebolt<br/>bulkhead"]
-    NY ---|CEC-3<br/>+ 6/0 swivel| CH["Parachute<br/>42 in"]
+    NY ---|CEC-3<br/>water knot| CH["Parachute<br/>42 in"]
 
     style EB fill:#1e3a5f,color:#fff
     style PL fill:#1e3a5f,color:#fff
@@ -432,23 +437,25 @@ You can do all of this **after** the motor mount is installed. A 4" tube is wide
 
 ### Parachute
 
-Gather the shroud lines so all are the same length, feed them through the swivel, pass the swivel through the gathered loop and pull taut. **Wrap electrical tape just above the gather** so it cannot slip. A slipped gather means uneven lines, which makes the chute spin or drift (P3 @30:53).
+The cert harness leaves the swivel off. The 6/0 eye will not pass a CEC-3. The 42-inch chute is a girth hitch on the quick link that also holds a water knot about 3 feet from the payload eyebolt. The green 36-inch chute stays in the bag.
+
+The video feeds the shroud lines through the swivel, passes the swivel through the gathered loop, and pulls taut (P3 @28:56). **Wrap electrical tape just above the gather** so it cannot slip. A slipped gather means uneven lines, which makes the chute spin or drift (P3 @30:53). Skip the swivel on this flight and girth-hitch the shroud loops straight onto the quick link.
 
 > [!note] The 1/4" quick link choice is independently confirmed
 > P3 @33:43 finds a 1/8" link physically will not pass a sewn loop, and calls for 3/16" or 1/4". Your CEC-3 is 1/4" and the fit is already tested against the actual cord.
 
 ### Then the part that matters most
 
-**Weigh the finished airframe and find the CG.** On 2026-12-08 the packed rocket, motor out, was **1344 g**, and the CG was **29.2 inches from the nose tip**. Add 12 g on the booster for the buttons and vinyl. The H100W-14A adds 261 g, so the rail mass is about 1617 g (3.56 lb). Put the measured mass and CG into OpenRocket with the H100W-14A loaded and confirm:
+**Weigh the finished airframe and find the CG.** On 2026-12-08 the packed rocket, motor out, was **1344 g**, and the CG was **29.2 inches from the nose tip**. The case adds 12 g on the booster for the buttons and vinyl and shifts that CG to 29.4 inches. The H100W adds 261 g, so the rail mass is 1617 g (3.56 lb). The run is `rockets/sim` against LOC's PK-48 RockSim file, 80 flights on each rail, with the Saturday forecast and a tolerance on the mass and the center of gravity. The mean flight is a 6 ft rail, 5 degrees off vertical into a 7 mph wind:
 
-| Check | Target |
-|---|---|
-| Stability margin | 1.0 – 2.0 calibers |
-| Rail exit velocity | above ~45 ft/s on the 6 ft rail. Near 3 lb this is about 48 ft/s. Near 3.5 lb it falls under 45. |
-| Descent rate | 15 – 20 ft/s on the 42" chute |
-| **Optimum delay** | **drives how many seconds come off the 14 s delay** |
+| Check | Target | Mean flight, then the 80-flight spread |
+|---|---|---|
+| Stability margin | 1.0 – 2.0 calibers | 1.28 cal once the rocket is past about 100 ft/s. The cloud runs 1.15 to 1.43. |
+| Rail exit velocity | above ~45 ft/s on the 6 ft rail | 51 ft/s. The slowest flight in the cloud is 49.6 ft/s. |
+| Descent rate | 15 – 20 ft/s on the 42" chute | 18.8 ft/s vertical. |
+| **Optimum delay** | **drives how many seconds come off the 14 s delay** | **8.1 s. The cloud is 7.8 to 8.3 s. Drill to 8 s.** |
 
-The delay is irreversible and you get one motor. This is why the finished weigh-in is not optional.
+An 8 s delay opens at about 4 ft/s vertical, just before the 1750 ft apogee. A 10 s delay opens at 60 ft/s vertical. The motor as shipped, 14 s, opens at 168 ft/s vertical. Average thrust is 6.3 times liftoff weight. Every one of the 80 flights on the 6 ft rail, and every one on an 8 ft rail, clears the gates at an 8 s delay. The delay is irreversible and you get one motor. The charts are in [`preflight/2026-12-12/`](preflight/2026-12-12/).
 
 ---
 

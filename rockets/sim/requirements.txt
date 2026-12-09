@@ -1,0 +1,3 @@
+orhelper==0.2.1
+numpy>=2
+matplotlib>=3.8
