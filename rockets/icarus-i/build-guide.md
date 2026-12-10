@@ -15,12 +15,13 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 ## Where the build stands
 
-**As of 2026-12-08.** Colour coats are dry: `260737` white plus `342568` fluorescent red-orange on the booster and payload bay, and `7779830` gloss black on the fins and the nose cone (`251572` under the cone only). A few touch-ups can wait. Sessions 1 through 8 are done. The harness is rigged, the swivel is off, and the packed rocket, motor out, is 1344 g with the center of gravity 29.2 inches from the nose tip.
+**As of 2026-12-10 the build is complete.** Colour coats are dry: `260737` white plus `342568` fluorescent red-orange on the booster and payload bay, and `7779830` gloss black on the fins and the nose cone (`251572` under the cone only). A few touch-ups were left. Sessions 1 through 11 are done. The two 1010 rail buttons were epoxied on 2026-12-10. The Icarus I vinyl went on the booster the same morning, on the fin line opposite the buttons, and the phone number went on one of the other fins. No clear coat. The harness is rigged, the swivel is off, and the packed rocket, motor out, is 1344 g with the center of gravity 29.2 inches from the nose tip.
 
-**Before Saturday:**
+**At the field:**
 
-1. Epoxy the two 1010 rail buttons and apply the vinyl on 2026-12-09. Clear coat goes over the vinyl once that film is down.
-2. Drill the H100W from 14 s to 8 s when the UDDT is in hand. That is three steps on the tool, 6 seconds removed.
+1. Buy one H100W-14A from Rocket.Supplies. The motor is not on the bench.
+2. Borrow a UDDT. The one ordered by 2026-11-28 is late as of 2026-12-10.
+3. Drill that motor from 14 s to 8 s. That is three steps on the tool, 6 seconds removed. Drill it once, before the flight.
 
 The flight numbers are in [`preflight/2026-12-12/`](preflight/2026-12-12/). On the 6 ft rail, with the Saturday wind and a spread on the weigh-in, all 80 flights leave the rail between 49.6 and 51.8 ft/s and want a delay between 7.8 and 8.3 s. An 8 s delay opens at a few feet per second, vertical. A 10 s delay opens at 60 ft/s vertical, and the undrilled 14 s opens at 168 ft/s vertical. Apogee is about 1750 ft. An 8 ft rail, if that is the pad that day, is faster off the rail and does not change the delay.
 
@@ -30,7 +31,7 @@ The flight numbers are in [`preflight/2026-12-12/`](preflight/2026-12-12/). On t
 
 | Item | Holds | Status |
 |---|---|---|
-| AeroTech UDDT | Delay drilling, Session 11 | Ordered by 2026-11-28 |
+| AeroTech UDDT | Delay drilling at the field | Shipment late as of 2026-12-10. Borrow one at Snow Ranch. |
 
 Heard at the Nov 18 meeting. The high-power rail at Snow Ranch is **6 ft**, and it takes the 1010 buttons already drilled. LUNAR dues are paid at the field on Dec 12. A card should work. Bring cash. Rocket.Supplies will be there and will sell one H100W-14A for the cert flight. NAR Level 2 and Level 3 members will be there to witness. Call (925) 443-8705 the morning of Dec 12. A scrub moves to the following days, or to the January launch once they set it.
 
@@ -40,7 +41,7 @@ Fin edges were rounded on 2026-10-11. The delay check for the maiden is the pref
 
 ## The whole build at a glance
 
-Dashed arrows were the cure waits. The work left is the rail buttons, the vinyl, and the delay drill.
+Dashed arrows were the cure waits. The build is complete. The delay drill happens at the field.
 
 ```mermaid
 flowchart TD
@@ -51,9 +52,9 @@ flowchart TD
     S5 -. overnight .-> S6["6 · Done<br/>AFT ring on"]
     S6 -. overnight .-> S7["7 · Done<br/>Exterior<br/>fin fillets"]
     S8["8 · Done<br/>Coupler riveted<br/>into the payload"] -.-> S9
-    S7 -. overnight .-> S9["9 · Holes drilled<br/>epoxy 9 Dec"]
-    S9 --> S10["10 · Colour dry<br/>clear coat after vinyl"]
-    S10 --> S11["11 · Harness done<br/>drill delay to 8 s"]
+    S7 -. overnight .-> S9["9 · Done<br/>Buttons epoxied"]
+    S9 --> S10["10 · Done<br/>Vinyl and phone on"]
+    S10 --> S11["11 · Done<br/>Harness rigged<br/>drill at the field"]
 
     style S1 fill:#4b5563,color:#fff
     style S2 fill:#4b5563,color:#fff
@@ -63,12 +64,12 @@ flowchart TD
     style S6 fill:#4b5563,color:#fff
     style S7 fill:#4b5563,color:#fff
     style S8 fill:#4b5563,color:#fff
-    style S9 fill:#9a6b2f,color:#fff
-    style S10 fill:#9a6b2f,color:#fff
-    style S11 fill:#7f1d1d,color:#fff
+    style S9 fill:#4b5563,color:#fff
+    style S10 fill:#4b5563,color:#fff
+    style S11 fill:#4b5563,color:#fff
 ```
 
-Session 8 fits into any cure wait from Session 4 on. Fin edges are already rounded. What is left is the rail-button epoxy, the vinyl and its clear coat, and the delay drill.
+Session 8 fits into any cure wait from Session 4 on. Fin edges are already rounded. The build is complete. The motor and the delay drill are at the field.
 
 ---
 
@@ -370,8 +371,8 @@ Flash is trimmed and the cone is sanded, as of 2026-10-11. Before the colour coa
 
 ## Session 9: Rail buttons
 
-> [!note] Holes drilled 2026-11-14. Epoxy on 2026-12-09.
-> The 1010 holes are drilled and the screws were dry-fitted. Epoxy goes in with the buttons after the colour coat. The Nov 18 meeting described the high-power rail as 6 ft. The preflight also flies an 8 ft rail.
+> [!note] Done 2026-12-10
+> The 1010 holes were drilled and the screws dry-fitted on 2026-11-14. Both buttons were epoxied on 2026-12-10, after the colour coat. The Nov 18 meeting described the high-power rail as 6 ft. The preflight also flies an 8 ft rail.
 
 Two buttons, on the reference line from Session 1. Drill the holes before paint. Epoxy the buttons after the colour coat.
 
@@ -403,13 +404,13 @@ Take the buttons off before painting and refit afterward (P3 @25:04).
 ## Session 10: Finish
 
 > [!note] Colour coats dry as of 2026-12-08
-> Steps 2 through 4 are done. Step 5 waits until the vinyl is on the booster.
+> Steps 2 through 5 are done as of 2026-12-10. The vinyl is on the fin line opposite the rail buttons. The phone number is on one of the other fins, on the face out of that view. No clear coat on this flight.
 
 1. **Done 2026-10-11.** Cut ends of the booster, payload bay, and coupler are sealed with thin CA. Leave the motor tube bare: the aft ring still has to slide on, the motor has to slide in, and epoxy has to stick to that cardboard.
 2. Filler primer on the booster, the payload bay, and the fins. Sand back. Repeat until the spirals and the wood grain are gone. At about 70°F this can is ready to dry-sand in 2 to 4 hours. Cooler air needs longer. It is ready when a fresh 220 sheet makes fine grey dust. If the primer rolls into balls and sticks to the paper, stop and wait. A clogged sheet will not sand. Spray in lengthwise passes about 12 inches away, rotate the tube a quarter turn, and overlap the last pass. Hold the tube from the inside so the hand is not blocking a stripe. A missed stripe sands through to white cardboard. Spray the booster and the payload bay as two separate pieces. Do not push them together first. With the payload by itself, half the coupler hangs out of it. Tape that hanging half, and keep primer off it. Also keep primer out of the top few inches inside the booster, where that coupler slides in. Primer on either surface makes the friction fit too tight. Keep it off the nose cone. The nose cone gets plastic bonding primer later. Tape the two rail-button holes so they stay clear.
 3. **Nose cone done 2026-11-29.** Rust-Oleum Automotive Adhesion Promoter (`251572`, clear) on the nose cone in two light coats a couple minutes apart, followed **within 10 minutes** by Stops Rust Gloss Black (`7779830`) inside its 1-hour window. Save the fins' gloss black until after the booster's orange topcoat cures.
 4. On the booster and payload bay: two light coats of **Rust-Oleum `260737` Automotive Sandable Primer (White)** (flat white base rated directly under automotive lacquers, 10-minute touch dry with immediate topcoating), followed by light coats of Specialty Fluorescent red-orange (`342568`, modified acrylic lacquer) a few minutes apart (`7792830` Stops Rust Gloss White stays in the box because oil-modified alkyd risks wrinkling under acetone and xylene lacquer solvents).
-5. Clear coat over the vinyl name, after the vinyl is on the booster. The kit decals stay in the box.
+5. **Done 2026-12-10.** Vinyl on the booster, on the fin line opposite the rail buttons. The phone number is on one of the other two black fins, on the face out of that view, in an oil-based paint marker. No clear coat over either. The kit decals stay in the box.
 
 ---
 

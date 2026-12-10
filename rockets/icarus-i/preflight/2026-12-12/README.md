@@ -2,7 +2,7 @@
 
 Snow Ranch, 9:00 to 16:00. The LUNAR calendar still lists this as a confirmed high-power launch, checked 2026-12-08.
 
-Drill the H100W from 14 s to **8 s**. That is three steps on the UDDT, 6 seconds removed. The cloud sits between 7.8 and 8.3 s, which is the 8 s notch.
+Drill the H100W from 14 s to **8 s**. That is three steps on the UDDT, 6 seconds removed. The cloud sits between 7.8 and 8.3 s, which is the 8 s notch. The motor is bought at the field, and the UDDT ordered for the bench is late, so borrow a tool there and drill the motor once before the flight.
 
 ## What the cloud says
 
