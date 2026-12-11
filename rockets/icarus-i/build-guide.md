@@ -20,8 +20,9 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 **At the field:**
 
 1. Buy one H100W-14A from Rocket.Supplies. The motor is not on the bench.
-2. Borrow a UDDT. The one ordered by 2026-11-28 is late as of 2026-12-10.
-3. Drill that motor from 14 s to 8 s. That is three steps on the tool, 6 seconds removed. Drill it once, before the flight.
+2. The two Z-clips are already on the aft-ring T-nuts, left loose so they can rotate clear of the motor tube. After the motor is seated, rotate each hook over the back of the casing and tighten the screw until the clip cannot turn.
+3. Borrow a UDDT. The one ordered by 2026-11-28 is late as of 2026-12-10.
+4. Drill that motor from 14 s to 8 s. That is three steps on the tool, 6 seconds removed. Drill it once, before the flight.
 
 The flight numbers are in [`preflight/2026-12-12/`](preflight/2026-12-12/). On the 6 ft rail, with the Saturday wind and a spread on the weigh-in, all 80 flights leave the rail between 49.6 and 51.8 ft/s and want a delay between 7.8 and 8.3 s. An 8 s delay opens at a few feet per second, vertical. A 10 s delay opens at 60 ft/s vertical, and the undrilled 14 s opens at 168 ft/s vertical. Apogee is about 1750 ft. An 8 ft rail, if that is the pad that day, is faster off the rail and does not change the delay.
 
