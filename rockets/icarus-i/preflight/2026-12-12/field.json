@@ -1,0 +1,19 @@
+{
+  "rocket": "LOC IV, PK-48. 4 x 47.75 in, 38 mm mount, plywood fins, polypropylene nose",
+  "hotline": "(925) 443-8705",
+  "rail": "6 ft, 1010 buttons. An 8 ft rail is fine and does not change the delay",
+  "motor": "AeroTech H100W-14A",
+  "motor_name": "H (impulse class): 160-320 N-s, this motor is 234 N-s. 100 is the average thrust in newtons. W (White Lightning): a white flame and white smoke. 14 is the delay as shipped, in seconds after burnout. A means that delay can be drilled shorter",
+  "thrust_to_mass": "6.3 to 1. That is the 100 N average thrust divided by the liftoff weight of the 1617 g rocket. Peak thrust is 131 N, about 8.3 to 1",
+  "drill": "UDDT. 14 s to 8 s, three steps, 6 s off",
+  "why_8s": "Sim wants 7.8-8.3 s. 8 s opens at about 4 ft/s vertical. 10 s opens near 60. 14 s opens near 168",
+  "mass_motor_out": "1344 g, CG 29.2 in from the nose",
+  "liftoff_mass": "1617 g",
+  "apogee": "about 1750 ft. Sim 1648-1824 ft",
+  "rail_exit_6ft": "49.6-51.8 ft/s. Gate is 45",
+  "stability": "1.15-1.43 caliber (diameter) once past about 100 ft/s",
+  "landing": "18.7-19.0 ft/s vertical",
+  "drift": "a few hundred feet, up to about 820 ft",
+  "wind_ok": "about 3-11 mph",
+  "chute": "42 in"
+}
