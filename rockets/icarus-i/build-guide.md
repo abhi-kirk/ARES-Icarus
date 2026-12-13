@@ -17,32 +17,25 @@ Where the video and the sheet disagree, the reason is given. Follow the video fo
 
 **As of 2026-12-10 the build is complete.** Colour coats are dry: `260737` white plus `342568` fluorescent red-orange on the booster and payload bay, and `7779830` gloss black on the fins and the nose cone (`251572` under the cone only). A few touch-ups were left. Sessions 1 through 11 are done. The two 1010 rail buttons were epoxied on 2026-12-10. The Icarus I vinyl went on the booster the same morning, on the fin line opposite the buttons, and the phone number went on one of the other fins. No clear coat. The harness is rigged, the swivel is off, and the packed rocket, motor out, is 1344 g with the center of gravity 29.2 inches from the nose tip.
 
-**At the field:**
+**Flown 2026-12-12.** Level 1 at Snow Ranch on an H100W-14A drilled to 8 s. The UDDT was bought at the field that day. The spent casing is on the bench for a fit check. It is a DMS case, so it does not reload.
 
-1. Buy one H100W-14A from Rocket.Supplies. The motor is not on the bench.
-2. The two Z-clips are already on the aft-ring T-nuts, left loose so they can rotate clear of the motor tube. After the motor is seated, rotate each hook over the back of the casing and tighten the screw until the clip cannot turn.
-3. Borrow a UDDT. The one ordered by 2026-11-28 is late as of 2026-12-10.
-4. Drill that motor from 14 s to 8 s. That is three steps on the tool, 6 seconds removed. Drill it once, before the flight.
+The two Z-clips stay on the aft-ring T-nuts. Leave them loose so they can rotate clear of the motor tube. After the next motor is seated, rotate each hook over the back of the casing and tighten the screw until the clip cannot turn.
 
 The flight numbers are in [`preflight/2026-12-12/`](preflight/2026-12-12/). On the 6 ft rail, with the Saturday wind and a spread on the weigh-in, all 80 flights leave the rail between 49.6 and 51.8 ft/s and want a delay between 7.8 and 8.3 s. An 8 s delay opens at a few feet per second, vertical. A 10 s delay opens at 60 ft/s vertical, and the undrilled 14 s opens at 168 ft/s vertical. Apogee is about 1750 ft. An 8 ft rail, if that is the pad that day, is faster off the rail and does not change the delay.
 
 **On the bench:** thin CA, medium or gel CA, nitrile gloves, 91% isopropyl alcohol, electrical tape, `251572` plastic adhesion promoter, `7792830` Stops Rust Gloss White (set aside in favour of flat white `260737` under lacquer), nylon push rivets (5 mm by 6.5 mm), a 3M organic-vapor respirator for spraying, and the **Icarus I** vinyl lettering. The mesh dust mask stays for dry sanding.
 
-**In transit:**
+**On the bench from the flight:** the AeroTech UDDT, bought at Snow Ranch on 2026-12-12, and the spent H100W casing.
 
-| Item | Holds | Status |
-|---|---|---|
-| AeroTech UDDT | Delay drilling at the field | Shipment late as of 2026-12-10. Borrow one at Snow Ranch. |
+The high-power rail at Snow Ranch is **6 ft**, and it takes the 1010 buttons already drilled.
 
-Heard at the Nov 18 meeting. The high-power rail at Snow Ranch is **6 ft**, and it takes the 1010 buttons already drilled. LUNAR dues are paid at the field on Dec 12. A card should work. Bring cash. Rocket.Supplies will be there and will sell one H100W-14A for the cert flight. NAR Level 2 and Level 3 members will be there to witness. Call (925) 443-8705 the morning of Dec 12. A scrub moves to the following days, or to the January launch once they set it.
-
-Fin edges were rounded on 2026-10-11. The delay check for the maiden is the preflight pack above. Drill to 8 s.
+Fin edges were rounded on 2026-10-11. The delay check for the maiden is the preflight pack above. That motor was drilled to 8 s.
 
 ---
 
 ## The whole build at a glance
 
-Dashed arrows were the cure waits. The build is complete. The delay drill happens at the field.
+Dashed arrows were the cure waits. The build is complete. The 12 Dec motor was drilled at the field.
 
 ```mermaid
 flowchart TD

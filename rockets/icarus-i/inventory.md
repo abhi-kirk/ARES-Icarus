@@ -65,7 +65,10 @@ kit, 54 sheets, grits 80–800 (`13`). Denatured alcohol, better than isopropyl 
 (`11`).
 
 **Tools:** drill and bits, digital calipers, gram scale, machinist square, steel ruler, utility
-knife. Complete.
+knife. Complete. An AeroTech UDDT was bought at Snow Ranch on 2026-12-12. The spent H100W
+casing from that flight is on the bench. It is a DMS single-use case, so it does not reload.
+It seats in the motor tube for a Z-clip check. The loaded motor was 261 g. The empty case is
+the burnout hardware, about 140 g, and it is the wrong weight for a center-of-gravity check.
 
 **Bought since the August inspection:** thin CA, medium or gel CA, nitrile gloves, plastic bonding primer, electrical tape, a 3M respirator with organic-vapor cartridges (received by 2026-11-28), and nylon push rivets, 5 mm by 6.5 mm (50-pack, bought 2026-10-18). Three of those rivets hold the coupler in the payload tube. Titebond II still does not substitute for the thin CA. The polyethylene gloves (`20`) stay in the box.
 
@@ -105,9 +108,10 @@ Put a name and phone number on the airframe for recovery.
 
 ## Outstanding
 
-Build status as of 2026-12-10: the build is complete. Colour coats are dry. Booster and payload bay have `260737` white plus `342568` fluorescent red-orange. Fins and nose cone have `7779830` gloss black (the cone also has `251572` adhesion promoter). The recovery harness is rigged: yellow Kevlar to the booster eyebolt, red nylon between that Kevlar and the payload eyebolt, and the 42-inch chute on a water knot about 3 feet from the payload end. The swivel is off. The two 1010 rail buttons were epoxied on 2026-12-10. The Icarus I vinyl and the phone number on a fin went on the same morning. No clear coat on this flight. The preflight in `preflight/2026-12-12/` already includes 10 g for the buttons and 2 g for the vinyl. The motor is bought at the field. The UDDT ordered by 2026-11-28 is late, so the drill uses a borrowed tool at Snow Ranch: H100W from 14 s to 8 s, three steps.
+Build status as of 2026-12-13: the build is complete and the Level 1 flight flew at Snow Ranch on 12 Dec, on an H100W-14A drilled to 8 s. Colour coats are dry. Booster and payload bay have `260737` white plus `342568` fluorescent red-orange. Fins and nose cone have `7779830` gloss black (the cone also has `251572` adhesion promoter). The recovery harness is rigged: yellow Kevlar to the booster eyebolt, red nylon between that Kevlar and the payload eyebolt, and the 42-inch chute on a water knot about 3 feet from the payload end. The swivel is off. The two 1010 rail buttons were epoxied on 2026-12-10. The Icarus I vinyl and the phone number on a fin went on the same morning. No clear coat. The preflight in `preflight/2026-12-12/` is the plan for that flight. The UDDT was bought at the field that day. The spent H100W casing is on the bench as a fit check, not a reload.
 
 | Item | Blocks | When |
 |---|---|---|
-| Buy one H100W-14A from Rocket.Supplies | The flight | At Snow Ranch, 12 Dec |
-| Borrow a UDDT and drill that motor from 14 s to 8 s. See `preflight/2026-12-12/`. | The flight | At the field, before the flight |
+| Build the LOC 3.90 in electronics bay and move the harness onto its U-bolts | Flight 2 | Before the weigh-in |
+| Weigh the rocket with the bay in, then choose the motor | Flight 2 | After the bay is on |
+| Sim that motor | Flight 2 | After the weigh-in |

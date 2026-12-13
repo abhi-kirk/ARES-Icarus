@@ -1,6 +1,6 @@
 # Rockets
 
-Icarus-I is a LOC IV, flown as a Level 1 cert at Snow Ranch on 12 December 2026. Drill the H100W from 14 s to 8 s.
+Icarus-I is a LOC IV, flown as a Level 1 cert at Snow Ranch on 12 December 2026 on an H100W drilled to 8 s.
 
 The packed rocket is 1344 g with the center of gravity 29.2 inches from the nose. The charts are a Monte Carlo of 160 flights: each one draws mass, center of gravity, rail angle, wind, and Saturday morning weather inside the stated tolerances, once on a 6 ft rail and once on an 8 ft rail. The bench record is [icarus-i/](icarus-i/). The run is [sim/](sim/). The full pack is [preflight/2026-12-12/](icarus-i/preflight/2026-12-12/).
 
