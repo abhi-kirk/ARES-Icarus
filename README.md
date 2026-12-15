@@ -1,27 +1,44 @@
 # Icarus
 
+Icarus is my study of rockets: a web simulator with a C++ landing engine, interactive lessons on rocketry concepts, high-power rocket flights, and more.
+
+## Icarus-I
+**Icarus-I** ([rockets/](rockets/)) is the first physical airframe, a LOC IV flown for Level 1 at Snow Ranch on 12 December 2026 on an H100W. High-Power Rocketry Level 1 certification was successfuly completed.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="rockets/icarus-i/photos/02-l1-flight/01-icarus-i-snow-ranch.jpg" alt="Icarus-I at Snow Ranch before its Level 1 certification flight" width="420"/>
+    </td>
+    <td align="center" width="50%">
+      <video src="https://github.com/user-attachments/assets/cd47d929-1031-4205-9d0b-78c7b2cc7b7b" width="420" controls></video>
+    </td>
+  </tr>
+</table>
+
+Flight 1 at Snow Ranch on an H100W-14A (8 s delay), 1617 g at liftoff, recovered intact.
+
+## Icarus-S
+**Icarus-S** ([sim/](sim/)) is the site at [icarus-arc.com](https://icarus-arc.com). It has two parts: 
+- **Rocket Dynamics** (interactive lessons on rocketry concepts from a simple spring and burn up to descent and propellant), and 
+- **Simulator** (climb, hot return, vertical landing, and a Moon divert).
+
 <p align="center">
-  <img src="engine/images/icarus.jpg" alt="Icarus" width="500"/>
+  <img src="sim/images/simulator-moon-divert.jpg" alt="Icarus-S Simulator running a lunar MPC divert from 280 m altitude onto the landing pad" width="900"/>
 </p>
 
-Icarus is a study of how a rocket comes down. The landing is the hard part: the vehicle is lightest when it has to be most precise, and the loop that holds it there is unstable if you stay too long.
+Moon divert in Simulator using MPC from 280 m.
 
-Three pieces of that study live here.
-
-**Icarus-S** ([sim/](sim/)) is the public site, at [icarus-arc.com](https://icarus-arc.com). The home page names two doors, Rocket Dynamics and Simulator. Rocket Dynamics is a picture you can move, a chart of the same numbers, and a conversation that can move the picture or ask for another series. It opens on the spring, the step, the burn, and the engine, and the course continues through the loop, the frequency, the turn, the vehicle, the best descent, and the propellant. Simulator opens on the climb from booster separation. Return is the hot entry, and Landing is the vertical hop. The Moon is a divert onto the pad.
-
-**Icarus-I** ([rockets/](rockets/)) is the first airframe, a LOC IV in build for a Level 1 flight. The number belongs to the rocket. A later flight of this one stays Icarus-I. The next rocket built is Icarus-II.
-
-**The landing** ([engine/](engine/)) is a C++ simulation through three finished phases: a vertical landing, a 3-DOF descent onto a moving pad in wind, and a stability analysis of that loop.
+**The engine** ([engine/](engine/)) is a C++ simulation of powered descent: a vertical hop, a 3-DOF landing onto a moving pad in wind, and stability analysis of the control loop. Landing is the hardest part because the rocket is lightest right at touchdown, and the hover loop goes unstable if you stay in it too long.
 
 <p align="center">
   <img src="engine/images/trajectory_pid_3dof.png" alt="3-DOF powered descent from 300 m onto a drifting pad" width="900"/>
 </p>
 
-Phase 2. Cascade PID from 300 m, with wind and a pad that drifts. Thrust is a force vector. The tank gets lighter as it burns, so the same newton buys more acceleration near the ground. The rocket meets the pad.
+Cascade PID landing from 300 m with wind and a drifting pad. As the tank burns down, the same thrust produces more acceleration near the ground.
 
 <p align="center">
   <img src="engine/images/icarus-architecture.png" alt="Guidance, control, and dynamics for the 3-DOF landing" width="900"/>
 </p>
 
-Guidance turns position error into a reference velocity. Control turns velocity error into thrust. Dynamics integrates that force, with gravity, drag, and a mass that changes.
+Guidance turns position error into a target velocity, control turns velocity error into thrust, and dynamics integrates gravity, drag, and changing mass.
