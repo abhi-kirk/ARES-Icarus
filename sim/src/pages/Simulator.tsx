@@ -605,6 +605,21 @@ export function SimulatorPage() {
     }
 
     if (ticket !== generation.current) return;
+    if (response.status === 429) {
+      let note = "The burn is busy. Try again in a little while.";
+      try {
+        const body = (await response.json()) as { error?: unknown };
+        if (typeof body.error === "string" && body.error) note = body.error;
+      } catch {
+        // The sentence above is the one the page shows.
+      }
+      pendingRef.current = false;
+      setPending(false);
+      setNote(note);
+      setDone(true);
+      doneRef.current = true;
+      return;
+    }
     if (!response.ok || !response.body) {
       pendingRef.current = false;
       setPending(false);

@@ -1,7 +1,14 @@
 import { Hono } from "hono";
 import { handleChat, handleTutor } from "../src/tutor/handle";
-import { mintSession, sessionCookie, sessionIsValid, sessionToken } from "../src/tutor/session";
+import { mintSession, readSession, sessionCookie, sessionToken } from "../src/tutor/session";
+import type { Kind } from "../src/tutor/admit";
 import { turnstilePasses } from "../src/tutor/siteverify";
+import { Gate } from "./gate";
+
+type GateNamespace = {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(input: RequestInfo, init?: RequestInit): Promise<Response> };
+};
 
 type Env = {
   GROK_API_KEY?: string;
@@ -10,11 +17,15 @@ type Env = {
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_HOSTNAMES?: string;
+  GATE?: GateNamespace;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 };
 
 const FLIGHT_URL = "https://icarus-arc-flight.fly.dev/flight";
 const MAX_CASE = 64_000;
+const MAX_TUTOR = 48_000;
+const ASK_RESTING = "Ask is resting. Try again in a little while.";
+const BURN_BUSY = "The burn is busy. Try again in a little while.";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -36,6 +47,13 @@ app.post("/api/session", async (c) => {
     return Response.json({ error: "check" }, { status: 503 });
   }
 
+  // Keep the same browser id until the cookie expires, so a refresh does not
+  // open a fresh allowance.
+  const existing = sessionToken(c.req.header("Cookie"));
+  if (existing && (await readSession(secret, existing, Date.now()))) {
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
+
   const text = await c.req.text();
   if (text.length > 4096) return Response.json({ error: "check" }, { status: 400 });
 
@@ -50,7 +68,7 @@ app.post("/api/session", async (c) => {
   const passed = await turnstilePasses(turnstileSecret, body.token, hostnames, c.req.header("cf-connecting-ip"));
   if (!passed) return Response.json({ error: "check" }, { status: 403 });
 
-  const token = await mintSession(secret, Date.now());
+  const token = await mintSession(secret, Date.now(), crypto.randomUUID());
   const forwarded = c.req.header("x-forwarded-proto");
   const secure = forwarded === "https" || new URL(c.req.url).protocol === "https:";
   return new Response(null, {
@@ -63,22 +81,34 @@ app.post("/api/session", async (c) => {
 });
 
 app.post("/api/tutor", async (c) => {
-  const denied = await refuseWithoutSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
-  if (denied) return denied;
-  return handleTutor(c.req.raw, c.env.GROK_API_KEY);
+  const session = await requireSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
+  if (session instanceof Response) return session;
+  const text = await c.req.text();
+  if (text.length > MAX_TUTOR || !jsonObject(text)) {
+    return Response.json({ error: "The question could not be read." }, { status: 400 });
+  }
+  const limited = await admit(c.env, "tutor", session.sid, clientIp(c.req.raw));
+  if (limited) return limited;
+  return handleTutor(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY);
 });
 
 app.post("/api/chat", async (c) => {
-  const denied = await refuseWithoutSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
-  if (denied) return denied;
-  return handleChat(c.req.raw, c.env.GROK_API_KEY);
+  const session = await requireSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
+  if (session instanceof Response) return session;
+  const text = await c.req.text();
+  if (text.length > MAX_TUTOR || !jsonObject(text)) {
+    return Response.json({ error: "The question could not be read." }, { status: 400 });
+  }
+  const limited = await admit(c.env, "chat", session.sid, clientIp(c.req.raw));
+  if (limited) return limited;
+  return handleChat(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY);
 });
 
 // The flight program runs on its own machine. This host checks the session,
 // then forwards the case and streams the samples back. The token stays here.
 app.post("/api/flight", async (c) => {
-  const denied = await refuseWithoutSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
-  if (denied) return denied;
+  const session = await requireSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
+  if (session instanceof Response) return session;
 
   const token = c.env.FLIGHT_TOKEN;
   if (!token) {
@@ -95,34 +125,136 @@ app.post("/api/flight", async (c) => {
     return Response.json({ error: "The case could not be read." }, { status: 400 });
   }
 
-  const upstream = await fetch(FLIGHT_URL, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-    },
-    body: text,
-    signal: c.req.raw.signal,
-  });
+  const limited = await admit(c.env, "flight", session.sid, clientIp(c.req.raw));
+  if (limited) return limited;
 
-  const type = upstream.headers.get("content-type") ?? "application/json";
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: {
-      "content-type": type,
-      "cache-control": "no-store",
-    },
-  });
+  let releaseOwned = true;
+  try {
+    const upstream = await fetch(FLIGHT_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: text,
+      signal: c.req.raw.signal,
+    });
+
+    const type = upstream.headers.get("content-type") ?? "application/json";
+    if (!upstream.ok || !upstream.body) {
+      await release(c.env);
+      releaseOwned = false;
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: { "content-type": type, "cache-control": "no-store" },
+      });
+    }
+
+    releaseOwned = false;
+    return new Response(releaseOnClose(upstream.body, () => release(c.env)), {
+      status: upstream.status,
+      headers: { "content-type": type, "cache-control": "no-store" },
+    });
+  } catch {
+    if (releaseOwned) await release(c.env);
+    return Response.json({ error: BURN_BUSY }, { status: 503 });
+  }
 });
 
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
-async function refuseWithoutSession(request: Request, secret: string | undefined): Promise<Response | null> {
+async function requireSession(request: Request, secret: string | undefined): Promise<Response | { sid: string }> {
   if (!secret) return Response.json({ error: "ICARUS_SESSION_SECRET is not set" }, { status: 503 });
   const token = sessionToken(request.headers.get("Cookie") ?? undefined);
-  const ok = token !== "" && (await sessionIsValid(secret, token, Date.now()));
-  if (!ok) return Response.json({ error: "session" }, { status: 401 });
-  return null;
+  const claims = token === "" ? null : await readSession(secret, token, Date.now());
+  if (!claims) return Response.json({ error: "session" }, { status: 401 });
+  return claims;
 }
 
+function clientIp(request: Request): string {
+  const ip = request.headers.get("cf-connecting-ip") ?? "";
+  if (ip.length === 0 || ip.length > 64) return "unknown";
+  return ip;
+}
+
+function jsonObject(text: string): boolean {
+  try {
+    const value = JSON.parse(text) as unknown;
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
+function jsonRequest(request: Request, text: string): Request {
+  return new Request(request.url, {
+    method: "POST",
+    headers: request.headers,
+    body: text,
+  });
+}
+
+async function admit(env: Env, kind: Kind, sid: string, ip: string): Promise<Response | null> {
+  const gate = env.GATE;
+  if (!gate) return Response.json({ error: ASK_RESTING }, { status: 503 });
+  try {
+    const stub = gate.get(gate.idFromName("icarus"));
+    const response = await stub.fetch("https://gate.internal/admit", {
+      method: "POST",
+      body: JSON.stringify({ op: "admit", kind, sid, ip }),
+    });
+    const body = (await response.json()) as { ok?: boolean; reason?: string };
+    if (body.ok) return null;
+    const error = body.reason === "burn" ? BURN_BUSY : ASK_RESTING;
+    return Response.json({ error }, { status: 429, headers: { "cache-control": "no-store" } });
+  } catch {
+    return Response.json({ error: ASK_RESTING }, { status: 503 });
+  }
+}
+
+async function release(env: Env): Promise<void> {
+  const gate = env.GATE;
+  if (!gate) return;
+  try {
+    const stub = gate.get(gate.idFromName("icarus"));
+    await stub.fetch("https://gate.internal/release", {
+      method: "POST",
+      body: JSON.stringify({ op: "release" }),
+    });
+  } catch {
+    // The lock expires on its own if this call fails.
+  }
+}
+
+function releaseOnClose(body: ReadableStream<Uint8Array>, done: () => Promise<void>): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let released = false;
+  const finish = async () => {
+    if (released) return;
+    released = true;
+    await done();
+  };
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const next = await reader.read();
+        if (next.done) {
+          controller.close();
+          await finish();
+          return;
+        }
+        controller.enqueue(next.value);
+      } catch (error) {
+        await finish();
+        throw error;
+      }
+    },
+    async cancel() {
+      await reader.cancel();
+      await finish();
+    },
+  });
+}
+
+export { Gate };
 export default app;

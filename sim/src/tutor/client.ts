@@ -18,6 +18,18 @@ const CHECK_OFFLINE = import.meta.env.DEV
 // see it. A 401 means it expired, and the next call asks for a fresh one.
 let session: Promise<void> | null = null;
 
+const ASK_RESTING = "Ask is resting. Try again in a little while.";
+
+async function restingMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: unknown };
+    if (typeof body.error === "string" && body.error) return body.error;
+  } catch {
+    // The sentence below is the one the page shows.
+  }
+  return ASK_RESTING;
+}
+
 function sessionFailure(status: number): Error {
   if (status === 403) return new Error(CHECK);
   if (status === 503) return new Error(CHECK_OFFLINE);
@@ -90,6 +102,7 @@ export async function postChatStream(
     await openSession();
     response = await send("/api/chat", body, signal);
   }
+  if (response.status === 429) throw new Error(await restingMessage(response));
   if (response.status === 503) throw new Error(OFFLINE);
   if (!response.ok) throw new Error("Grok did not answer. Try again.");
   const reader = response.body?.getReader();
@@ -150,6 +163,7 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
     }
   }
   if (response.ok) return (await response.json()) as T;
+  if (response.status === 429) throw new Error(await restingMessage(response));
   if (response.status === 503) throw new Error(OFFLINE);
   throw new Error("Grok did not answer. Try again.");
 }

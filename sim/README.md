@@ -22,7 +22,7 @@ Play runs that clock in real time. The live chart draws only as far as the pictu
 
 The home page is the name, the two doors, and a vertical takeoff and landing beside them. The booster leaves the top of the screen and comes back to the pad. Both doors open. Rocket Dynamics continues from this page through the loop, the frequency, the turn, the vehicle, the best descent, and the propellant.
 
-The questions and Ask call the Worker. The Grok key is the secret `GROK_API_KEY`. The page gets a one-hour cookie from `POST /api/session` after a Turnstile check, signed with `ICARUS_SESSION_SECRET`. `/api/tutor`, `/api/chat`, and `/api/flight` refuse a call that does not carry it. There is no login.
+The questions and Ask call the Worker. The Grok key is the secret `GROK_API_KEY`. The page gets a one-hour cookie from `POST /api/session` after a Turnstile check, signed with `ICARUS_SESSION_SECRET`. `/api/tutor`, `/api/chat`, and `/api/flight` refuse a call that does not carry it. There is no login. Each browser may send 20 Asks and 40 questions or grades in an hour, and 8 new landings. The whole site stops at 300 Grok calls a day, and one landing runs at a time.
 
 ## Simulator
 

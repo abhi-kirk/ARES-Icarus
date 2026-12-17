@@ -25,43 +25,51 @@ export function sessionToken(cookieHeader: string | undefined): string {
   return "";
 }
 
-export async function mintSession(secret: string, nowMs: number): Promise<string> {
+const SID = /^[0-9a-f-]{36}$/i;
+
+export async function mintSession(secret: string, nowMs: number, sid: string): Promise<string> {
   const header = base64Url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const exp = Math.floor(nowMs / 1000) + HOUR;
-  const payload = base64Url(encoder.encode(JSON.stringify({ exp })));
+  const payload = base64Url(encoder.encode(JSON.stringify({ exp, sid })));
   const signingInput = `${header}.${payload}`;
   const key = await hmacKey(secret);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(signingInput)));
   return `${signingInput}.${base64Url(sig)}`;
 }
 
-export async function sessionIsValid(secret: string, token: string, nowMs: number): Promise<boolean> {
+export async function readSession(secret: string, token: string, nowMs: number): Promise<{ sid: string } | null> {
   const parts = token.split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   const headerPart = parts[0];
   const payloadPart = parts[1];
   const sigPart = parts[2];
 
   let header: { alg?: string };
-  let payload: { exp?: number };
+  let payload: { exp?: number; sid?: unknown };
   try {
     header = JSON.parse(decoder.decode(base64UrlDecode(headerPart))) as { alg?: string };
-    payload = JSON.parse(decoder.decode(base64UrlDecode(payloadPart))) as { exp?: number };
+    payload = JSON.parse(decoder.decode(base64UrlDecode(payloadPart))) as { exp?: number; sid?: unknown };
   } catch {
-    return false;
+    return null;
   }
-  if (header.alg !== "HS256") return false;
-  if (typeof payload.exp !== "number") return false;
-  if (payload.exp < Math.floor(nowMs / 1000)) return false;
+  if (header.alg !== "HS256") return null;
+  if (typeof payload.exp !== "number") return null;
+  if (payload.exp < Math.floor(nowMs / 1000)) return null;
+  if (typeof payload.sid !== "string" || !SID.test(payload.sid)) return null;
 
   try {
     const key = await hmacKey(secret);
     const signingInput = `${headerPart}.${payloadPart}`;
     const signature = bytesAsBuffer(base64UrlDecode(sigPart));
-    return await crypto.subtle.verify("HMAC", key, signature, encoder.encode(signingInput));
+    const ok = await crypto.subtle.verify("HMAC", key, signature, encoder.encode(signingInput));
+    return ok ? { sid: payload.sid } : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function sessionIsValid(secret: string, token: string, nowMs: number): Promise<boolean> {
+  return (await readSession(secret, token, nowMs)) !== null;
 }
 
 function bytesAsBuffer(bytes: Uint8Array): ArrayBuffer {
