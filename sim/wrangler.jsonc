@@ -17,7 +17,7 @@
     ]
   },
   "migrations": [
-    { "tag": "gate-v1", "new_classes": ["Gate"] }
+    { "tag": "gate-v1", "new_sqlite_classes": ["Gate"] }
   ],
   "routes": [
     {
