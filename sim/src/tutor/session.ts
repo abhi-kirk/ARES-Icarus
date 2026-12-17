@@ -1,6 +1,6 @@
 // A one-hour JWT in an HttpOnly cookie. The page never reads it. The browser
-// attaches it to /api calls on its own. This is not a login: it only says this
-// browser loaded the site recently. Anyone who asks for a session still gets one.
+// attaches it to /api calls on its own. This is not a login. The Worker mints
+// it only after Turnstile siteverify succeeds for action "session".
 
 const COOKIE = "icarus_session";
 const HOUR = 60 * 60;

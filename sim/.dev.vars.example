@@ -1,3 +1,8 @@
 GROK_API_KEY=
 ICARUS_SESSION_SECRET=
 FLIGHT_TOKEN=
+# Widget secret from Cloudflare Turnstile. Never commit a real value.
+TURNSTILE_SECRET=
+TURNSTILE_SITE_KEY=
+# This file is local only. Production allows icarus-arc.com, set in wrangler.jsonc.
+TURNSTILE_HOSTNAMES=localhost,127.0.0.1

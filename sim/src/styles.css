@@ -149,6 +149,13 @@ body {
 
 .contact:hover { text-decoration: underline; }
 
+.turnstile-host {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+}
+
 .nav-note {
   margin: 0;
   align-self: center;

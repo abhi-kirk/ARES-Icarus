@@ -2,23 +2,46 @@
 // when the key is missing, so the card and the chat can show one sentence.
 
 import type { ChatReply, ChatRequest } from "./types";
+import { turnstileToken } from "./turnstile";
 
 const OFFLINE = import.meta.env.DEV
   ? "Grok is not configured on this machine. Put GROK_API_KEY and ICARUS_SESSION_SECRET in sim/.dev.vars and restart the dev server."
   : "Grok is not configured.";
 
+const CHECK = "The browser check did not pass. Try again.";
+
+const CHECK_OFFLINE = import.meta.env.DEV
+  ? "The browser check is not configured. Put TURNSTILE_SECRET, TURNSTILE_SITE_KEY, and TURNSTILE_HOSTNAMES in sim/.dev.vars and restart the dev server."
+  : "Icarus cannot reach the server.";
+
 // One session for this page load. The cookie is HttpOnly, so the script cannot
 // see it. A 401 means it expired, and the next call asks for a fresh one.
 let session: Promise<void> | null = null;
 
-function openSession(): Promise<void> {
+function sessionFailure(status: number): Error {
+  if (status === 403) return new Error(CHECK);
+  if (status === 503) return new Error(CHECK_OFFLINE);
+  return new Error("Icarus cannot reach the server.");
+}
+
+export function clearSession(): void {
+  session = null;
+}
+
+export function openSession(): Promise<void> {
   if (session) return session;
-  session = fetch("/api/session")
+  session = turnstileToken()
+    .then((token) =>
+      fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      }),
+    )
     .then((response) => {
       if (response.ok) return;
       session = null;
-      if (response.status === 503) throw new Error(OFFLINE);
-      throw new Error("Icarus cannot reach the server.");
+      throw sessionFailure(response.status);
     })
     .catch((err: unknown) => {
       session = null;

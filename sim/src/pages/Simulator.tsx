@@ -24,6 +24,7 @@ import {
 import { FLIGHT_SIGNALS, flightTrace, signalSpec, type FlightSignal } from "../flight/chart";
 import type { EChartsOption } from "echarts";
 import { earthAirDensity, endTime, parseLines, parseSample, sampleAt, type Sample } from "../flight/samples";
+import { clearSession, openSession } from "../tutor/client";
 
 const TAPES: { key: KnobKey; span: number; tick: number }[] = [
   { key: "height", span: 200, tick: 40 },
@@ -575,19 +576,29 @@ export function SimulatorPage() {
 
     let response: Response;
     try {
-      const session = await fetch("/api/session", { signal: controller.signal });
-      if (!session.ok) throw new Error("session");
+      await openSession();
       response = await fetch("/api/flight", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(next),
         signal: controller.signal,
       });
-    } catch {
+      if (response.status === 401) {
+        clearSession();
+        await openSession();
+        response = await fetch("/api/flight", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(next),
+          signal: controller.signal,
+        });
+      }
+    } catch (err) {
       if (ticket !== generation.current) return;
       pendingRef.current = false;
       setPending(false);
-      setNote("This computer cannot start a new flight.");
+      const check = err instanceof Error && err.message.startsWith("The browser check");
+      setNote(check ? err.message : "This computer cannot start a new flight.");
       setDone(true);
       doneRef.current = true;
       return;

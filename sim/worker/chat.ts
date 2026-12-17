@@ -1,11 +1,15 @@
 import { Hono } from "hono";
 import { handleChat, handleTutor } from "../src/tutor/handle";
 import { mintSession, sessionCookie, sessionIsValid, sessionToken } from "../src/tutor/session";
+import { turnstilePasses } from "../src/tutor/siteverify";
 
 type Env = {
   GROK_API_KEY?: string;
   ICARUS_SESSION_SECRET?: string;
   FLIGHT_TOKEN?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_HOSTNAMES?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 };
 
@@ -14,9 +18,38 @@ const MAX_CASE = 64_000;
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.get("/api/session", async (c) => {
+app.get("/api/turnstile", (c) => {
+  const sitekey = c.env.TURNSTILE_SITE_KEY;
+  if (!sitekey) return Response.json({ error: "check" }, { status: 503 });
+  return Response.json({ sitekey }, { headers: { "Cache-Control": "no-store" } });
+});
+
+// A bare GET used to mint a cookie for any caller. Keep the path from falling
+// through to the page, and mint only from the checked POST.
+app.get("/api/session", () => Response.json({ error: "check" }, { status: 405 }));
+
+app.post("/api/session", async (c) => {
   const secret = c.env.ICARUS_SESSION_SECRET;
-  if (!secret) return Response.json({ error: "ICARUS_SESSION_SECRET is not set" }, { status: 503 });
+  const turnstileSecret = c.env.TURNSTILE_SECRET;
+  const hostnames = c.env.TURNSTILE_HOSTNAMES;
+  if (!secret || !turnstileSecret || !hostnames) {
+    return Response.json({ error: "check" }, { status: 503 });
+  }
+
+  const text = await c.req.text();
+  if (text.length > 4096) return Response.json({ error: "check" }, { status: 400 });
+
+  let body: { token?: unknown };
+  try {
+    body = JSON.parse(text) as { token?: unknown };
+  } catch {
+    return Response.json({ error: "check" }, { status: 400 });
+  }
+  if (typeof body.token !== "string") return Response.json({ error: "check" }, { status: 403 });
+
+  const passed = await turnstilePasses(turnstileSecret, body.token, hostnames, c.req.header("cf-connecting-ip"));
+  if (!passed) return Response.json({ error: "check" }, { status: 403 });
+
   const token = await mintSession(secret, Date.now());
   const forwarded = c.req.header("x-forwarded-proto");
   const secure = forwarded === "https" || new URL(c.req.url).protocol === "https:";
