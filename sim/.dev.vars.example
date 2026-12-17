@@ -6,3 +6,6 @@ TURNSTILE_SECRET=
 TURNSTILE_SITE_KEY=
 # This file is local only. Production allows icarus-arc.com, set in wrangler.jsonc.
 TURNSTILE_HOSTNAMES=localhost,127.0.0.1
+# Insert-only key for the icarus_feedback table. Never commit a real value.
+SUPABASE_URL=
+SUPABASE_FEEDBACK_KEY=

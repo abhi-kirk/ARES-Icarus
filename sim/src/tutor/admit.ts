@@ -5,7 +5,7 @@ import { allowance } from "../allowance";
 // new cookie cannot reset them, and so two landings cannot run on the flight
 // machine at once.
 
-export type Kind = "chat" | "tutor" | "flight";
+export type Kind = "chat" | "tutor" | "flight" | "feedback";
 
 export type Ledger = {
   counts: Record<string, number>;
@@ -34,7 +34,7 @@ export function admit(now: number, kind: Kind, sid: string, ip: string, ledger: 
   const sessionCount = counts[sessionKey] ?? 0;
   const ipCount = counts[ipKey] ?? 0;
   const dayCount = counts[dayKey] ?? 0;
-  const asksGrok = kind !== "flight";
+  const asksGrok = kind === "chat" || kind === "tutor";
   if (sessionCount >= sessionLimit || ipCount >= ipLimit || (asksGrok && dayCount >= allowance.grokCallsPerDay)) {
     return { ok: false, reason: kind === "flight" ? "burn" : "ask" };
   }
@@ -60,10 +60,11 @@ export function releaseFlight(now: number, ledger: Ledger): Ledger {
   return { counts: ledger.counts, flightUntil: now };
 }
 
-function cap(row: { asks: number; questions: number; landings: number }, kind: Kind): number {
+function cap(row: { asks: number; questions: number; landings: number; feedback: number }, kind: Kind): number {
   if (kind === "chat") return row.asks;
   if (kind === "tutor") return row.questions;
-  return row.landings;
+  if (kind === "flight") return row.landings;
+  return row.feedback;
 }
 
 function dayStamp(now: number): string {

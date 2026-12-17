@@ -166,3 +166,25 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
   if (response.status === 503) throw new Error(OFFLINE);
   throw new Error("Grok did not answer. Try again.");
 }
+
+export async function postFeedback(body: { note: string; email: string; path: string }): Promise<void> {
+  await openSession();
+  let response: Response;
+  try {
+    response = await send("/api/feedback", body);
+  } catch {
+    throw new Error("Icarus cannot reach the server.");
+  }
+  if (response.status === 401) {
+    session = null;
+    await openSession();
+    try {
+      response = await send("/api/feedback", body);
+    } catch {
+      throw new Error("Icarus cannot reach the server.");
+    }
+  }
+  if (response.ok) return;
+  if (response.status === 429 || response.status === 503) throw new Error(await restingMessage(response));
+  throw new Error("The note did not send. Try again.");
+}

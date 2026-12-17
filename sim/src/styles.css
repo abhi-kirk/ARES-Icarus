@@ -140,14 +140,99 @@ body {
   .bar-end .ask { transition: none; }
 }
 
-.contact {
+.feedback {
+  position: relative;
+}
+
+.feedback-open {
   font-family: var(--sans);
   font-size: 0.82rem;
   color: var(--ink);
-  text-decoration: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
 }
 
-.contact:hover { text-decoration: underline; }
+.feedback-open:hover { text-decoration: underline; }
+
+.feedback-panel {
+  position: absolute;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  z-index: 30;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 0.85rem 0.95rem 0.95rem;
+  background: #000000;
+  border: 1px solid var(--hairline);
+}
+
+.feedback-where {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.feedback-panel label {
+  display: block;
+  margin-top: 0.75rem;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.feedback-panel textarea,
+.feedback-panel input {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  padding: 0.45rem 0.55rem;
+}
+
+.feedback-panel textarea {
+  min-height: 5.5rem;
+  resize: vertical;
+}
+
+.feedback-panel textarea::placeholder { color: var(--muted); }
+
+.feedback-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.feedback-send {
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  line-height: 1;
+  color: #000000;
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  padding: 0.38rem 0.8rem;
+  cursor: pointer;
+}
+
+.feedback-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.feedback-message {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
 
 .turnstile-host {
   position: fixed;
@@ -1704,7 +1789,10 @@ body {
 .qa-answer button:focus-visible,
 .composer-send:focus-visible,
 .info:focus-visible,
-.play:focus-visible {
+.play:focus-visible,
+.feedback-panel textarea:focus-visible,
+.feedback-panel input:focus-visible,
+.feedback-send:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
@@ -1712,7 +1800,7 @@ body {
 .wordmark:focus-visible,
 .nav-link:focus-visible,
 .drawer .ask:focus-visible,
-.contact:focus-visible,
+.feedback-open:focus-visible,
 .landing-doors a:focus-visible,
 .landing-doors button:focus-visible {
   outline: none;
@@ -1886,6 +1974,14 @@ body {
     animation: none;
     transition: none;
   }
+}
+
+.landing-byline {
+  margin: 1.15rem 0 0;
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  color: rgba(245, 245, 245, 0.55);
 }
 
 .landing-copy .nav-note {
@@ -2186,6 +2282,7 @@ body {
   .landing { min-height: 100vh; }
   .landing h1 { font-size: 3.2rem; }
   .landing-combo { flex-direction: column; gap: 1.4rem; top: auto; bottom: 10vh; transform: translate(-50%, 0); }
+  .feedback-panel { left: 0; right: auto; }
   .frame { grid-template-columns: 1fr !important; }
   .split-handle { display: none; }
   .reading { min-height: auto; overflow: visible; padding: 1.2rem; }

@@ -10,6 +10,7 @@ export const allowance = {
     asks: 20,
     questions: 40,
     landings: 8,
+    feedback: 8,
   },
 
   // One network address, for a cafe or a school sharing a connection.
@@ -17,6 +18,7 @@ export const allowance = {
     asks: 60,
     questions: 120,
     landings: 24,
+    feedback: 24,
   },
 
   // Asks plus questions for the whole site, one UTC day. Landings do not count.
@@ -29,10 +31,14 @@ export const allowance = {
     session: 4_096,
     ask: 48_000,
     landing: 64_000,
+    feedback: 4_096,
   },
 } as const;
 
 export const allowanceCopy = {
   askResting: "Ask is resting. Try again in a little while.",
   burnBusy: "The burn is busy. Try again in a little while.",
+  feedbackResting: "Feedback is resting. Try again in a little while.",
+  feedbackClosed: "Feedback is not open yet.",
+  feedbackFailed: "The note did not send. Try again.",
 } as const;

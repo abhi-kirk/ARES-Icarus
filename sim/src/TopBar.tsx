@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Feedback } from "./Feedback";
 import { COMING_SOON, DOORS } from "./doors";
 import { follow } from "./route";
 
@@ -50,9 +51,7 @@ export function TopBar({
             {asking ? "Close" : "Ask"}
           </button>
         ) : null}
-        <a className="contact" href="mailto:abhikirk@icloud.com">
-          Abhi Jain
-        </a>
+        <Feedback />
       </div>
     </header>
   );

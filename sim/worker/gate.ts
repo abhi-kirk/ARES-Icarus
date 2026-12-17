@@ -18,7 +18,7 @@ export class Gate {
       await this.state.storage.put(LEDGER, releaseFlight(now, ledger));
       return Response.json({ ok: true });
     }
-    if (body.op !== "admit" || (body.kind !== "chat" && body.kind !== "tutor" && body.kind !== "flight")) {
+    if (body.op !== "admit" || (body.kind !== "chat" && body.kind !== "tutor" && body.kind !== "flight" && body.kind !== "feedback")) {
       return Response.json({ ok: false, reason: "ask" }, { status: 400 });
     }
     const sid = typeof body.sid === "string" ? body.sid : "";

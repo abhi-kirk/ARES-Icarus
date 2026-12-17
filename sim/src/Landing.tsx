@@ -340,6 +340,7 @@ export function Landing() {
             </div>
           </Tooltip.Provider>
           {note ? <p className="nav-note">{note}</p> : null}
+          <p className="landing-byline">Abhi Jain</p>
         </div>
         <div className="landing-mark" ref={mark} />
       </div>
