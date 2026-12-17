@@ -24,6 +24,7 @@ import {
 import { FLIGHT_SIGNALS, flightTrace, signalSpec, type FlightSignal } from "../flight/chart";
 import type { EChartsOption } from "echarts";
 import { earthAirDensity, endTime, parseLines, parseSample, sampleAt, type Sample } from "../flight/samples";
+import { allowanceCopy } from "../allowance";
 import { clearSession, openSession } from "../tutor/client";
 
 const TAPES: { key: KnobKey; span: number; tick: number }[] = [
@@ -606,7 +607,7 @@ export function SimulatorPage() {
 
     if (ticket !== generation.current) return;
     if (response.status === 429) {
-      let note = "The burn is busy. Try again in a little while.";
+      let note: string = allowanceCopy.burnBusy;
       try {
         const body = (await response.json()) as { error?: unknown };
         if (typeof body.error === "string" && body.error) note = body.error;

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { handleChat, handleTutor } from "../src/tutor/handle";
 import { mintSession, readSession, sessionCookie, sessionToken } from "../src/tutor/session";
+import { allowance, allowanceCopy } from "../src/allowance";
 import type { Kind } from "../src/tutor/admit";
 import { turnstilePasses } from "../src/tutor/siteverify";
 import { Gate } from "./gate";
@@ -22,10 +23,6 @@ type Env = {
 };
 
 const FLIGHT_URL = "https://icarus-arc-flight.fly.dev/flight";
-const MAX_CASE = 64_000;
-const MAX_TUTOR = 48_000;
-const ASK_RESTING = "Ask is resting. Try again in a little while.";
-const BURN_BUSY = "The burn is busy. Try again in a little while.";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -55,7 +52,7 @@ app.post("/api/session", async (c) => {
   }
 
   const text = await c.req.text();
-  if (text.length > 4096) return Response.json({ error: "check" }, { status: 400 });
+  if (text.length > allowance.bodyBytes.session) return Response.json({ error: "check" }, { status: 400 });
 
   let body: { token?: unknown };
   try {
@@ -84,7 +81,7 @@ app.post("/api/tutor", async (c) => {
   const session = await requireSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
   if (session instanceof Response) return session;
   const text = await c.req.text();
-  if (text.length > MAX_TUTOR || !jsonObject(text)) {
+  if (text.length > allowance.bodyBytes.ask || !jsonObject(text)) {
     return Response.json({ error: "The question could not be read." }, { status: 400 });
   }
   const limited = await admit(c.env, "tutor", session.sid, clientIp(c.req.raw));
@@ -96,7 +93,7 @@ app.post("/api/chat", async (c) => {
   const session = await requireSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
   if (session instanceof Response) return session;
   const text = await c.req.text();
-  if (text.length > MAX_TUTOR || !jsonObject(text)) {
+  if (text.length > allowance.bodyBytes.ask || !jsonObject(text)) {
     return Response.json({ error: "The question could not be read." }, { status: 400 });
   }
   const limited = await admit(c.env, "chat", session.sid, clientIp(c.req.raw));
@@ -116,12 +113,12 @@ app.post("/api/flight", async (c) => {
   }
 
   const declared = Number(c.req.header("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MAX_CASE) {
+  if (Number.isFinite(declared) && declared > allowance.bodyBytes.landing) {
     return Response.json({ error: "The case could not be read." }, { status: 400 });
   }
 
   const text = await c.req.text();
-  if (text.length > MAX_CASE) {
+  if (text.length > allowance.bodyBytes.landing) {
     return Response.json({ error: "The case could not be read." }, { status: 400 });
   }
 
@@ -157,7 +154,7 @@ app.post("/api/flight", async (c) => {
     });
   } catch {
     if (releaseOwned) await release(c.env);
-    return Response.json({ error: BURN_BUSY }, { status: 503 });
+    return Response.json({ error: allowanceCopy.burnBusy }, { status: 503 });
   }
 });
 
@@ -196,7 +193,7 @@ function jsonRequest(request: Request, text: string): Request {
 
 async function admit(env: Env, kind: Kind, sid: string, ip: string): Promise<Response | null> {
   const gate = env.GATE;
-  if (!gate) return Response.json({ error: ASK_RESTING }, { status: 503 });
+  if (!gate) return Response.json({ error: allowanceCopy.askResting }, { status: 503 });
   try {
     const stub = gate.get(gate.idFromName("icarus"));
     const response = await stub.fetch("https://gate.internal/admit", {
@@ -205,10 +202,10 @@ async function admit(env: Env, kind: Kind, sid: string, ip: string): Promise<Res
     });
     const body = (await response.json()) as { ok?: boolean; reason?: string };
     if (body.ok) return null;
-    const error = body.reason === "burn" ? BURN_BUSY : ASK_RESTING;
+    const error = body.reason === "burn" ? allowanceCopy.burnBusy : allowanceCopy.askResting;
     return Response.json({ error }, { status: 429, headers: { "cache-control": "no-store" } });
   } catch {
-    return Response.json({ error: ASK_RESTING }, { status: 503 });
+    return Response.json({ error: allowanceCopy.askResting }, { status: 503 });
   }
 }
 

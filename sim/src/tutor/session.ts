@@ -1,15 +1,18 @@
-// A one-hour JWT in an HttpOnly cookie. The page never reads it. The browser
-// attaches it to /api calls on its own. This is not a login. The Worker mints
-// it only after Turnstile siteverify succeeds for action "session".
+import { allowance } from "../allowance";
+
+// An HttpOnly session cookie. It lasts allowance.sessionMs. The page never
+// reads it. The browser attaches it to /api calls on its own. This is not a
+// login. The Worker mints it only after Turnstile siteverify succeeds for
+// action "session".
 
 const COOKIE = "icarus_session";
-const HOUR = 60 * 60;
+const SESSION_SECONDS = allowance.sessionMs / 1000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 export function sessionCookie(token: string, secure: boolean): string {
   const secureFlag = secure ? "; Secure" : "";
-  return `${COOKIE}=${token}; HttpOnly; Path=/api; Max-Age=${HOUR}; SameSite=Lax${secureFlag}`;
+  return `${COOKIE}=${token}; HttpOnly; Path=/api; Max-Age=${SESSION_SECONDS}; SameSite=Lax${secureFlag}`;
 }
 
 export function sessionToken(cookieHeader: string | undefined): string {
@@ -29,7 +32,7 @@ const SID = /^[0-9a-f-]{36}$/i;
 
 export async function mintSession(secret: string, nowMs: number, sid: string): Promise<string> {
   const header = base64Url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
-  const exp = Math.floor(nowMs / 1000) + HOUR;
+  const exp = Math.floor(nowMs / 1000) + SESSION_SECONDS;
   const payload = base64Url(encoder.encode(JSON.stringify({ exp, sid })));
   const signingInput = `${header}.${payload}`;
   const key = await hmacKey(secret);

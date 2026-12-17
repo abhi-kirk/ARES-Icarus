@@ -1,6 +1,7 @@
 // The page talks to the Worker through these calls. Both fail the same way
 // when the key is missing, so the card and the chat can show one sentence.
 
+import { allowanceCopy } from "../allowance";
 import type { ChatReply, ChatRequest } from "./types";
 import { turnstileToken } from "./turnstile";
 
@@ -18,8 +19,6 @@ const CHECK_OFFLINE = import.meta.env.DEV
 // see it. A 401 means it expired, and the next call asks for a fresh one.
 let session: Promise<void> | null = null;
 
-const ASK_RESTING = "Ask is resting. Try again in a little while.";
-
 async function restingMessage(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { error?: unknown };
@@ -27,7 +26,7 @@ async function restingMessage(response: Response): Promise<string> {
   } catch {
     // The sentence below is the one the page shows.
   }
-  return ASK_RESTING;
+  return allowanceCopy.askResting;
 }
 
 function sessionFailure(status: number): Error {
