@@ -12,6 +12,10 @@ type GateNamespace = {
   get(id: unknown): { fetch(input: RequestInfo, init?: RequestInit): Promise<Response> };
 };
 
+type CountDataset = {
+  writeDataPoint(point: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void;
+};
+
 type Env = {
   GROK_API_KEY?: string;
   ICARUS_SESSION_SECRET?: string;
@@ -23,6 +27,7 @@ type Env = {
   SUPABASE_PUBLISHABLE_KEY?: string;
   SUPABASE_FEEDBACK_KEY?: string;
   GATE?: GateNamespace;
+  COUNTS?: CountDataset;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 };
 
@@ -90,6 +95,7 @@ app.post("/api/tutor", async (c) => {
   }
   const limited = await admit(c.env, "tutor", session.sid, clientIp(c.req.raw), allowanceCopy.askResting);
   if (limited) return limited;
+  countCall(c.env, "tutor");
   return handleTutor(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY);
 });
 
@@ -102,6 +108,7 @@ app.post("/api/chat", async (c) => {
   }
   const limited = await admit(c.env, "chat", session.sid, clientIp(c.req.raw), allowanceCopy.askResting);
   if (limited) return limited;
+  countCall(c.env, "chat");
   return handleChat(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY);
 });
 
@@ -128,6 +135,7 @@ app.post("/api/flight", async (c) => {
 
   const limited = await admit(c.env, "flight", session.sid, clientIp(c.req.raw), allowanceCopy.burnBusy);
   if (limited) return limited;
+  countCall(c.env, "flight");
 
   let releaseOwned = true;
   try {
@@ -199,6 +207,14 @@ async function requireSession(request: Request, secret: string | undefined): Pro
   const claims = token === "" ? null : await readSession(secret, token, Date.now());
   if (!claims) return Response.json({ error: "session" }, { status: 401 });
   return claims;
+}
+
+function countCall(env: Env, route: "chat" | "tutor" | "flight") {
+  try {
+    env.COUNTS?.writeDataPoint({ indexes: [route], blobs: [route], doubles: [1] });
+  } catch {
+    // A missing counter must not fail the call.
+  }
 }
 
 function clientIp(request: Request): string {

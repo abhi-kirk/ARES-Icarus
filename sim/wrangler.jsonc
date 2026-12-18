@@ -16,6 +16,9 @@
       { "name": "GATE", "class_name": "Gate" }
     ]
   },
+  "analytics_engine_datasets": [
+    { "binding": "COUNTS", "dataset": "icarus_api" }
+  ],
   "migrations": [
     { "tag": "gate-v1", "new_sqlite_classes": ["Gate"] }
   ],
