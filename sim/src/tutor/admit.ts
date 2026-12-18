@@ -2,27 +2,45 @@ import { allowance } from "../allowance";
 
 // Allowances for one browser and for the whole site. The numbers live in
 // src/allowance.ts. The Worker keeps the counts in one Durable Object so a
-// new cookie cannot reset them, and so two landings cannot run on the flight
-// machine at once.
+// new cookie cannot reset them. A browser that already holds a landing takes
+// that same slot again. Another browser waits while every slot is held.
 
 export type Kind = "chat" | "tutor" | "flight" | "feedback";
 
+export type FlightHold = {
+  ticket: number;
+  sid: string;
+  until: number;
+};
+
 export type Ledger = {
   counts: Record<string, number>;
-  flightUntil: number;
+  flights: FlightHold[];
+  flightTicket: number;
 };
 
 export type Admission =
-  | { ok: true; ledger: Ledger }
+  | { ok: true; ledger: Ledger; ticket: number }
   | { ok: false; reason: "ask" | "burn" };
 
-const EMPTY: Ledger = { counts: {}, flightUntil: 0 };
+const EMPTY: Ledger = { counts: {}, flights: [], flightTicket: 0 };
 
 export function emptyLedger(): Ledger {
-  return { counts: {}, flightUntil: 0 };
+  return { counts: {}, flights: [], flightTicket: 0 };
+}
+
+export function normalizeLedger(raw: Partial<Ledger> | null | undefined): Ledger {
+  if (!raw) return emptyLedger();
+  const flights = Array.isArray(raw.flights) ? raw.flights.filter(isHold) : [];
+  return {
+    counts: raw.counts && typeof raw.counts === "object" ? raw.counts : {},
+    flights,
+    flightTicket: typeof raw.flightTicket === "number" ? raw.flightTicket : 0,
+  };
 }
 
 export function admit(now: number, kind: Kind, sid: string, ip: string, ledger: Ledger = EMPTY): Admission {
+  const stored = normalizeLedger(ledger);
   const hour = Math.floor(now / allowance.sessionMs);
   const day = dayStamp(now);
   const sessionLimit = cap(allowance.perBrowser, kind);
@@ -30,7 +48,7 @@ export function admit(now: number, kind: Kind, sid: string, ip: string, ledger: 
   const sessionKey = `s:${sid}:${kind}:${hour}`;
   const ipKey = `p:${ip}:${kind}:${hour}`;
   const dayKey = `d:${day}`;
-  const counts = ledger.counts;
+  const counts = stored.counts;
   const sessionCount = counts[sessionKey] ?? 0;
   const ipCount = counts[ipKey] ?? 0;
   const dayCount = counts[dayKey] ?? 0;
@@ -38,8 +56,16 @@ export function admit(now: number, kind: Kind, sid: string, ip: string, ledger: 
   if (sessionCount >= sessionLimit || ipCount >= ipLimit || (asksGrok && dayCount >= allowance.grokCallsPerDay)) {
     return { ok: false, reason: kind === "flight" ? "burn" : "ask" };
   }
-  if (kind === "flight" && ledger.flightUntil > now) {
-    return { ok: false, reason: "burn" };
+  let flights = openFlights(stored.flights, now);
+  let ticket = 0;
+  if (kind === "flight") {
+    const mine = flights.some((flight) => flight.sid === sid);
+    if (!mine && flights.length >= allowance.landingsAtOnce) {
+      return { ok: false, reason: "burn" };
+    }
+    ticket = stored.flightTicket + 1;
+    const hold = { ticket, sid, until: now + allowance.landingLockMs };
+    flights = mine ? flights.map((flight) => (flight.sid === sid ? hold : flight)) : [...flights, hold];
   }
   const next: Record<string, number> = {
     ...counts,
@@ -49,15 +75,30 @@ export function admit(now: number, kind: Kind, sid: string, ip: string, ledger: 
   if (asksGrok) next[dayKey] = dayCount + 1;
   return {
     ok: true,
+    ticket,
     ledger: {
       counts: prune(next, hour, day, yesterdayStamp(now)),
-      flightUntil: kind === "flight" ? now + allowance.landingLockMs : ledger.flightUntil,
+      flights,
+      flightTicket: kind === "flight" ? ticket : stored.flightTicket,
     },
   };
 }
 
-export function releaseFlight(now: number, ledger: Ledger): Ledger {
-  return { counts: ledger.counts, flightUntil: now };
+export function releaseFlight(now: number, ledger: Ledger, ticket: number): Ledger {
+  const stored = normalizeLedger(ledger);
+  return {
+    counts: stored.counts,
+    flights: openFlights(stored.flights, now).filter((flight) => flight.ticket !== ticket),
+    flightTicket: stored.flightTicket,
+  };
+}
+
+function isHold(value: FlightHold): value is FlightHold {
+  return !!value && typeof value.ticket === "number" && typeof value.sid === "string" && typeof value.until === "number";
+}
+
+function openFlights(flights: FlightHold[], now: number): FlightHold[] {
+  return flights.filter((flight) => flight.until > now);
 }
 
 function cap(row: { asks: number; questions: number; landings: number; feedback: number }, kind: Kind): number {

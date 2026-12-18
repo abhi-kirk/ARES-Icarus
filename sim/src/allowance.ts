@@ -24,7 +24,11 @@ export const allowance = {
   // Asks plus questions for the whole site, one UTC day. Landings do not count.
   grokCallsPerDay: 300,
 
-  // One landing holds the flight machine. This releases the hold if the stream never closes.
+  // In-flight landings for the whole site. The flight machine runs one stream,
+  // and the next case on that machine stops the one already running.
+  landingsAtOnce: 1,
+
+  // A hold ends when its stream closes. This releases it if the stream never does.
   landingLockMs: 3 * 60 * 1000,
 
   bodyBytes: {

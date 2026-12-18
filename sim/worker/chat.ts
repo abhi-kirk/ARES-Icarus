@@ -108,7 +108,7 @@ app.post("/api/tutor", async (c) => {
     return Response.json({ error: "The question could not be read." }, { status: 400 });
   }
   const limited = await admit(c.env, "tutor", session.sid, clientIp(c.req.raw), allowanceCopy.askResting);
-  if (limited) return limited;
+  if (limited.response) return limited.response;
   countCall(c.env, "tutor");
   return handleTutor(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY);
 });
@@ -121,7 +121,7 @@ app.post("/api/chat", async (c) => {
     return Response.json({ error: "The question could not be read." }, { status: 400 });
   }
   const limited = await admit(c.env, "chat", session.sid, clientIp(c.req.raw), allowanceCopy.askResting);
-  if (limited) return limited;
+  if (limited.response) return limited.response;
   countCall(c.env, "chat");
   return handleChat(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY);
 });
@@ -148,7 +148,8 @@ app.post("/api/flight", async (c) => {
   }
 
   const limited = await admit(c.env, "flight", session.sid, clientIp(c.req.raw), allowanceCopy.burnBusy);
-  if (limited) return limited;
+  if (limited.response) return limited.response;
+  const ticket = limited.ticket;
   countCall(c.env, "flight");
 
   let releaseOwned = true;
@@ -165,7 +166,7 @@ app.post("/api/flight", async (c) => {
 
     const type = upstream.headers.get("content-type") ?? "application/json";
     if (!upstream.ok || !upstream.body) {
-      await release(c.env);
+      await release(c.env, ticket);
       releaseOwned = false;
       return new Response(upstream.body, {
         status: upstream.status,
@@ -174,12 +175,12 @@ app.post("/api/flight", async (c) => {
     }
 
     releaseOwned = false;
-    return new Response(releaseOnClose(upstream.body, () => release(c.env)), {
+    return new Response(releaseOnClose(upstream.body, () => release(c.env, ticket)), {
       status: upstream.status,
       headers: { "content-type": type, "cache-control": "no-store" },
     });
   } catch {
-    if (releaseOwned) await release(c.env);
+    if (releaseOwned) await release(c.env, ticket);
     return Response.json({ error: allowanceCopy.burnBusy }, { status: 503 });
   }
 });
@@ -206,7 +207,7 @@ app.post("/api/feedback", async (c) => {
   if (!note) return Response.json({ error: "The note could not be read." }, { status: 400 });
 
   const limited = await admit(c.env, "feedback", session.sid, clientIp(c.req.raw), allowanceCopy.feedbackResting);
-  if (limited) return limited;
+  if (limited.response) return limited.response;
 
   const stored = await storeFeedback(url, publishable, key, note);
   if (!stored) return Response.json({ error: allowanceCopy.feedbackFailed }, { status: 503 });
@@ -254,35 +255,35 @@ function jsonRequest(request: Request, text: string): Request {
   });
 }
 
-async function admit(env: Env, kind: Kind, sid: string, ip: string, resting: string): Promise<Response | null> {
+async function admit(env: Env, kind: Kind, sid: string, ip: string, resting: string): Promise<{ response: Response | null; ticket: number }> {
   const gate = env.GATE;
-  if (!gate) return Response.json({ error: resting }, { status: 503 });
+  if (!gate) return { response: Response.json({ error: resting }, { status: 503 }), ticket: 0 };
   try {
     const stub = gate.get(gate.idFromName("icarus"));
     const response = await stub.fetch("https://gate.internal/admit", {
       method: "POST",
       body: JSON.stringify({ op: "admit", kind, sid, ip }),
     });
-    const body = (await response.json()) as { ok?: boolean; reason?: string };
-    if (body.ok) return null;
+    const body = (await response.json()) as { ok?: boolean; reason?: string; ticket?: number };
+    if (body.ok) return { response: null, ticket: typeof body.ticket === "number" ? body.ticket : 0 };
     const error = body.reason === "burn" ? allowanceCopy.burnBusy : resting;
-    return Response.json({ error }, { status: 429, headers: { "cache-control": "no-store" } });
+    return { response: Response.json({ error }, { status: 429, headers: { "cache-control": "no-store" } }), ticket: 0 };
   } catch {
-    return Response.json({ error: resting }, { status: 503 });
+    return { response: Response.json({ error: resting }, { status: 503 }), ticket: 0 };
   }
 }
 
-async function release(env: Env): Promise<void> {
+async function release(env: Env, ticket: number): Promise<void> {
   const gate = env.GATE;
-  if (!gate) return;
+  if (!gate || ticket <= 0) return;
   try {
     const stub = gate.get(gate.idFromName("icarus"));
     await stub.fetch("https://gate.internal/release", {
       method: "POST",
-      body: JSON.stringify({ op: "release" }),
+      body: JSON.stringify({ op: "release", ticket }),
     });
   } catch {
-    // The lock expires on its own if this call fails.
+    // The hold expires on its own if this call fails.
   }
 }
 
