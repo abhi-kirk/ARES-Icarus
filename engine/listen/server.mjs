@@ -1,6 +1,7 @@
 // One flight at a time. A POST carries a case. The stream binary writes one
 // sample per line until the landing ends, the caller hangs up, or the next
 // case replaces this one. GET /health does not start a flight.
+// Start, finish, and engine warnings go to this process's output. Fly keeps that.
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -59,12 +60,23 @@ function readBody(req) {
   });
 }
 
+function note(value) {
+  const text = typeof value === "string" || typeof value === "number" ? String(value) : "?";
+  return text.replace(/[\r\n]/g, " ").slice(0, 40);
+}
+
 function fly(req, res, flight) {
   stopActive();
   const child = spawn(binary, [], { stdio: ["pipe", "pipe", "pipe"] });
   active = child;
+  const sim = flight?.simulation ?? {};
+  const began = Date.now();
+  console.log(
+    `flight start controller=${note(sim.controller)} gravity=${note(sim.gravity)} height=${note(sim.initial_z_pos)} fuel=${note(sim.initial_fuel)}`,
+  );
   if (!child.stdin || !child.stdout || !child.stderr) {
     child.kill("SIGTERM");
+    console.error("flight end code=none samples=false reason=spawn");
     sendJson(res, 503, "The flight program did not start.");
     return;
   }
@@ -74,13 +86,23 @@ function fly(req, res, flight) {
 
   let started = false;
   let stderr = "";
+  let errCarry = "";
   const cap = setTimeout(() => {
     if (child.exitCode === null) child.kill("SIGKILL");
   }, flightCapMs);
 
-  child.stderr.on("data", (chunk) => {
-    if (stderr.length < 4000) stderr += chunk.toString("utf8");
-  });
+  function takeEngine(text) {
+    if (stderr.length < 4000) stderr += text.slice(0, 4000 - stderr.length);
+    errCarry += text;
+    let nl;
+    while ((nl = errCarry.indexOf("\n")) >= 0) {
+      const line = errCarry.slice(0, nl).trim();
+      errCarry = errCarry.slice(nl + 1);
+      if (line) console.error(`engine ${line}`);
+    }
+  }
+
+  child.stderr.on("data", (chunk) => takeEngine(chunk.toString("utf8")));
 
   const finish = () => {
     clearTimeout(cap);
@@ -109,8 +131,10 @@ function fly(req, res, flight) {
     else finish();
   });
 
-  child.on("close", (code) => {
+  child.on("close", (code, signal) => {
     clearTimeout(cap);
+    if (errCarry.trim()) console.error(`engine ${errCarry.trim()}`);
+    console.log(`flight end code=${code ?? "none"} signal=${signal ?? ""} samples=${started} ms=${Date.now() - began}`);
     if (active === child) active = null;
     if (!started) {
       const detail = stderr.trim() || "The flight stopped before the first sample.";
@@ -158,4 +182,6 @@ const server = createServer((req, res) => {
     });
 });
 
-server.listen(port, "0.0.0.0");
+server.listen(port, "0.0.0.0", () => {
+  console.log(`flight machine listening on ${port}`);
+});
