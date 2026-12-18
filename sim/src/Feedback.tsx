@@ -55,7 +55,6 @@ export function Feedback() {
       </button>
       {open ? (
         <form id={panelId} className="feedback-panel" role="dialog" aria-label="Feedback" onSubmit={submit}>
-          <p className="feedback-where">{path}</p>
           <label>
             Note
             <textarea
