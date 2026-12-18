@@ -20,6 +20,7 @@ type Env = {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_HOSTNAMES?: string;
   SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
   SUPABASE_FEEDBACK_KEY?: string;
   GATE?: GateNamespace;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -165,8 +166,9 @@ app.post("/api/feedback", async (c) => {
   const session = await requireSession(c.req.raw, c.env.ICARUS_SESSION_SECRET);
   if (session instanceof Response) return session;
   const url = c.env.SUPABASE_URL;
+  const publishable = c.env.SUPABASE_PUBLISHABLE_KEY;
   const key = c.env.SUPABASE_FEEDBACK_KEY;
-  if (!url || !key) return Response.json({ error: allowanceCopy.feedbackClosed }, { status: 503 });
+  if (!url || !publishable || !key) return Response.json({ error: allowanceCopy.feedbackClosed }, { status: 503 });
 
   const text = await c.req.text();
   if (text.length > allowance.bodyBytes.feedback) {
@@ -184,7 +186,7 @@ app.post("/api/feedback", async (c) => {
   const limited = await admit(c.env, "feedback", session.sid, clientIp(c.req.raw), allowanceCopy.feedbackResting);
   if (limited) return limited;
 
-  const stored = await storeFeedback(url, key, note);
+  const stored = await storeFeedback(url, publishable, key, note);
   if (!stored) return Response.json({ error: allowanceCopy.feedbackFailed }, { status: 503 });
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 });
@@ -254,7 +256,7 @@ async function release(env: Env): Promise<void> {
   }
 }
 
-async function storeFeedback(base: string, key: string, note: { note: string; email: string | null; path: string }): Promise<boolean> {
+async function storeFeedback(base: string, publishable: string, key: string, note: { note: string; email: string | null; path: string }): Promise<boolean> {
   let endpoint: URL;
   try {
     endpoint = new URL(base);
@@ -269,7 +271,7 @@ async function storeFeedback(base: string, key: string, note: { note: string; em
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
-        apikey: key,
+        apikey: publishable,
         authorization: `Bearer ${key}`,
         "content-type": "application/json",
         prefer: "return=minimal",
