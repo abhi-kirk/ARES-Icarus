@@ -3,10 +3,14 @@ import { allowance } from "../allowance";
 // An HttpOnly session cookie. It lasts allowance.sessionMs. The page never
 // reads it. The browser attaches it to /api calls on its own. This is not a
 // login. The Worker mints it only after Turnstile siteverify succeeds for
-// action "session".
+// action "session". A second cookie, icarus_browser, keeps one id for the
+// same browser across those hours.
 
 const COOKIE = "icarus_session";
+const BROWSER = "icarus_browser";
 const SESSION_SECONDS = allowance.sessionMs / 1000;
+const BROWSER_SECONDS = allowance.browserMs / 1000;
+const BROWSER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -15,17 +19,34 @@ export function sessionCookie(token: string, secure: boolean): string {
   return `${COOKIE}=${token}; HttpOnly; Path=/api; Max-Age=${SESSION_SECONDS}; SameSite=Lax${secureFlag}`;
 }
 
-export function sessionToken(cookieHeader: string | undefined): string {
+export function browserToken(cookieHeader: string | undefined): string {
+  return cookieValue(cookieHeader, BROWSER);
+}
+
+export function browserCookie(id: string, secure: boolean): string {
+  const secureFlag = secure ? "; Secure" : "";
+  return `${BROWSER}=${id}; HttpOnly; Path=/api; Max-Age=${BROWSER_SECONDS}; SameSite=Lax${secureFlag}`;
+}
+
+export function browserId(cookieHeader: string | undefined): string {
+  const existing = browserToken(cookieHeader);
+  return BROWSER_ID.test(existing) ? existing : crypto.randomUUID();
+}
+
+function cookieValue(cookieHeader: string | undefined, name: string): string {
   if (!cookieHeader) return "";
   for (const part of cookieHeader.split(";")) {
     const trimmed = part.trim();
     const eq = trimmed.indexOf("=");
     if (eq === -1) continue;
-    const name = trimmed.slice(0, eq);
-    if (name !== COOKIE) continue;
+    if (trimmed.slice(0, eq) !== name) continue;
     return trimmed.slice(eq + 1);
   }
   return "";
+}
+
+export function sessionToken(cookieHeader: string | undefined): string {
+  return cookieValue(cookieHeader, COOKIE);
 }
 
 const SID = /^[0-9a-f-]{36}$/i;

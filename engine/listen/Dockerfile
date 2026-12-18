@@ -10,7 +10,7 @@ RUN cmake -S . -B build -DICARUS_WITH_RERUN=OFF -DCMAKE_BUILD_TYPE=Release \
 FROM node:22-bookworm-slim
 WORKDIR /app
 COPY --from=build /src/build/IcarusStream /app/IcarusStream
-COPY listen/server.mjs listen/case.mjs /app/
+COPY listen/server.mjs listen/case.mjs listen/outcome.mjs /app/
 ENV PORT=8080
 ENV ICARUS_STREAM=/app/IcarusStream
 EXPOSE 8080

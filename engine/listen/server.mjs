@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { caseFromRequest } from "./case.mjs";
+import { sampleFromLine, summarize } from "./outcome.mjs";
 
 const port = Number(process.env.PORT || 8080);
 const binary = process.env.ICARUS_STREAM || "/app/IcarusStream";
@@ -65,12 +66,57 @@ function note(value) {
   return text.replace(/[\r\n]/g, " ").slice(0, 40);
 }
 
+const FLIGHT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function flightIdOf(req) {
+  const raw = req.headers["x-icarus-flight"];
+  return typeof raw === "string" && FLIGHT_ID.test(raw) ? raw : "";
+}
+
+async function reportRun(flightId, run) {
+  if (!flightId) return false;
+  const base = process.env.SUPABASE_URL || "";
+  const publishable = process.env.SUPABASE_PUBLISHABLE_KEY || "";
+  const key = process.env.SUPABASE_FEEDBACK_KEY || "";
+  if (!base || !publishable || !key) return false;
+  let endpoint;
+  try {
+    endpoint = new URL(base);
+  } catch {
+    return false;
+  }
+  if (endpoint.protocol !== "https:") return false;
+  endpoint.pathname = "/rest/v1/icarus_flight_run";
+  endpoint.search = "";
+  endpoint.hash = "";
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        apikey: publishable,
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+        prefer: "return=minimal",
+      },
+      body: JSON.stringify({ flight_id: flightId, ...run }),
+      signal: AbortSignal.timeout(4000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 function fly(req, res, flight) {
   stopActive();
   const child = spawn(binary, [], { stdio: ["pipe", "pipe", "pipe"] });
   active = child;
   const sim = flight?.simulation ?? {};
   const began = Date.now();
+  const flightId = flightIdOf(req);
+  let lastSample = null;
+  let groundSample = null;
+  let sampleCarry = "";
   console.log(
     `flight start controller=${note(sim.controller)} gravity=${note(sim.gravity)} height=${note(sim.initial_z_pos)} fuel=${note(sim.initial_fuel)}`,
   );
@@ -114,7 +160,22 @@ function fly(req, res, flight) {
     if (!res.writableEnded && child.exitCode === null) child.kill("SIGTERM");
   });
 
+  function takeSample(line) {
+    const sample = sampleFromLine(line);
+    if (!sample) return;
+    lastSample = sample;
+    if (!groundSample && sample.z <= 0.5) groundSample = sample;
+  }
+
   child.stdout.on("data", (chunk) => {
+    const text = chunk.toString("utf8");
+    sampleCarry += text;
+    let nl;
+    while ((nl = sampleCarry.indexOf("\n")) >= 0) {
+      const line = sampleCarry.slice(0, nl);
+      sampleCarry = sampleCarry.slice(nl + 1);
+      takeSample(line);
+    }
     if (!started) {
       started = true;
       res.writeHead(200, {
@@ -133,9 +194,22 @@ function fly(req, res, flight) {
 
   child.on("close", (code, signal) => {
     clearTimeout(cap);
+    if (sampleCarry.trim()) takeSample(sampleCarry);
     if (errCarry.trim()) console.error(`engine ${errCarry.trim()}`);
-    console.log(`flight end code=${code ?? "none"} signal=${signal ?? ""} samples=${started} ms=${Date.now() - began}`);
+    const wall = Date.now() - began;
+    const end = summarize(lastSample, groundSample);
+    console.log(`flight end code=${code ?? "none"} signal=${signal ?? ""} samples=${started} ms=${wall}`);
     if (active === child) active = null;
+    const run = {
+      exit_code: typeof code === "number" ? code : null,
+      signal: signal ? String(signal).slice(0, 16) : null,
+      samples: started,
+      wall_ms: wall,
+      ...end,
+    };
+    void reportRun(flightId, run).then((stored) => {
+      console.log(`flight record ${stored ? "stored" : "missed"}`);
+    });
     if (!started) {
       const detail = stderr.trim() || "The flight stopped before the first sample.";
       sendJson(res, code === 0 ? 200 : 422, detail);

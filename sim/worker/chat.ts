@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { handleChat, handleTutor } from "../src/tutor/handle";
-import { mintSession, readSession, sessionCookie, sessionToken } from "../src/tutor/session";
+import { browserCookie, browserId, mintSession, readSession, sessionCookie, sessionToken } from "../src/tutor/session";
 import { allowance, allowanceCopy } from "../src/allowance";
 import type { Kind } from "../src/tutor/admit";
 import { readFeedback } from "../src/tutor/feedback";
@@ -70,8 +70,10 @@ app.post("/api/session", async (c) => {
   // Keep the same browser id until the cookie expires, so a refresh does not
   // open a fresh allowance.
   const existing = sessionToken(c.req.header("Cookie"));
+  const secure = requestIsSecure(c.req.raw);
+  const remembered = browserCookie(browserId(c.req.header("Cookie")), secure);
   if (existing && (await readSession(secret, existing, Date.now()))) {
-    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+    return new Response(null, { status: 204, headers: cookieHeaders(remembered) });
   }
 
   const text = await c.req.text();
@@ -89,15 +91,9 @@ app.post("/api/session", async (c) => {
   if (!passed) return Response.json({ error: "check" }, { status: 403 });
 
   const token = await mintSession(secret, Date.now(), crypto.randomUUID());
-  const forwarded = c.req.header("x-forwarded-proto");
-  const secure = forwarded === "https" || new URL(c.req.url).protocol === "https:";
-  return new Response(null, {
-    status: 204,
-    headers: {
-      "Cache-Control": "no-store",
-      "Set-Cookie": sessionCookie(token, secure),
-    },
-  });
+  const headers = cookieHeaders(remembered);
+  headers.append("Set-Cookie", sessionCookie(token, secure));
+  return new Response(null, { status: 204, headers });
 });
 
 app.post("/api/tutor", async (c) => {
@@ -152,14 +148,21 @@ app.post("/api/flight", async (c) => {
   const ticket = limited.ticket;
   countCall(c.env, "flight");
 
+  const secure = requestIsSecure(c.req.raw);
+  const remembered = browserId(c.req.header("Cookie"));
+  const flightId = crypto.randomUUID();
+  const asked = await storeFlight(c.env, flightId, remembered, session.sid, clientIp(c.req.raw), countryOf(c.req.raw), text);
+  const flightHeaders: Record<string, string> = {
+    "content-type": "application/json",
+    authorization: `Bearer ${token}`,
+  };
+  if (asked) flightHeaders["x-icarus-flight"] = flightId;
+
   let releaseOwned = true;
   try {
     const upstream = await fetch(FLIGHT_URL, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`,
-      },
+      headers: flightHeaders,
       body: text,
       signal: c.req.raw.signal,
     });
@@ -168,20 +171,28 @@ app.post("/api/flight", async (c) => {
     if (!upstream.ok || !upstream.body) {
       await release(c.env, ticket);
       releaseOwned = false;
-      return new Response(upstream.body, {
-        status: upstream.status,
-        headers: { "content-type": type, "cache-control": "no-store" },
-      });
+      return withBrowser(
+        new Response(upstream.body, {
+          status: upstream.status,
+          headers: { "content-type": type, "cache-control": "no-store" },
+        }),
+        remembered,
+        secure,
+      );
     }
 
     releaseOwned = false;
-    return new Response(releaseOnClose(upstream.body, () => release(c.env, ticket)), {
-      status: upstream.status,
-      headers: { "content-type": type, "cache-control": "no-store" },
-    });
+    return withBrowser(
+      new Response(releaseOnClose(upstream.body, () => release(c.env, ticket)), {
+        status: upstream.status,
+        headers: { "content-type": type, "cache-control": "no-store" },
+      }),
+      remembered,
+      secure,
+    );
   } catch {
     if (releaseOwned) await release(c.env, ticket);
-    return Response.json({ error: allowanceCopy.burnBusy }, { status: 503 });
+    return withBrowser(Response.json({ error: allowanceCopy.burnBusy }, { status: 503 }), remembered, secure);
   }
 });
 
@@ -287,7 +298,86 @@ async function release(env: Env, ticket: number): Promise<void> {
   }
 }
 
+function requestIsSecure(request: Request): boolean {
+  const forwarded = request.headers.get("x-forwarded-proto");
+  return forwarded === "https" || new URL(request.url).protocol === "https:";
+}
+
+function cookieHeaders(browser: string): Headers {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  headers.append("Set-Cookie", browser);
+  return headers;
+}
+
+function withBrowser(response: Response, id: string, secure: boolean): Response {
+  const headers = new Headers(response.headers);
+  headers.append("Set-Cookie", browserCookie(id, secure));
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+function countryOf(request: Request): string | null {
+  const country = request.headers.get("cf-ipcountry") ?? "";
+  if (!/^[A-Za-z]{2}$/.test(country) || country.toUpperCase() === "XX") return null;
+  return country.toUpperCase();
+}
+
+function finite(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function readFlightAsk(text: string): {
+  controller: "pid" | "mpc" | "scvx";
+  gravity: number;
+  height_m: number | null;
+  downrange_m: number | null;
+  crossrange_m: number | null;
+  descent_mps: number | null;
+  fuel_kg: number | null;
+} | null {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const sim = (body as { simulation?: Record<string, unknown> } | null)?.simulation;
+  if (!sim) return null;
+  const controller = sim.controller;
+  if (controller !== "pid" && controller !== "mpc" && controller !== "scvx") return null;
+  const gravity = finite(sim.gravity);
+  if (gravity === null) return null;
+  return {
+    controller,
+    gravity,
+    height_m: finite(sim.initial_z_pos),
+    downrange_m: finite(sim.initial_x_pos),
+    crossrange_m: finite(sim.initial_y_pos),
+    descent_mps: finite(sim.initial_z_velocity),
+    fuel_kg: finite(sim.initial_fuel),
+  };
+}
+
+async function storeFlight(env: Env, id: string, browser: string, sid: string, ip: string, country: string | null, text: string): Promise<boolean> {
+  const url = env.SUPABASE_URL;
+  const publishable = env.SUPABASE_PUBLISHABLE_KEY;
+  const key = env.SUPABASE_FEEDBACK_KEY;
+  const ask = readFlightAsk(text);
+  if (!url || !publishable || !key || !ask) return false;
+  return insertRow(url, publishable, key, "icarus_flight", {
+    id,
+    browser_id: browser,
+    sid,
+    ip: ip === "unknown" ? null : ip,
+    country,
+    ...ask,
+  });
+}
+
 async function storeFeedback(base: string, publishable: string, key: string, note: { note: string; email: string | null; path: string }): Promise<boolean> {
+  return insertRow(base, publishable, key, "icarus_feedback", note);
+}
+
+async function insertRow(base: string, publishable: string, key: string, table: "icarus_feedback" | "icarus_flight", row: unknown): Promise<boolean> {
   let endpoint: URL;
   try {
     endpoint = new URL(base);
@@ -295,7 +385,7 @@ async function storeFeedback(base: string, publishable: string, key: string, not
     return false;
   }
   if (endpoint.protocol !== "https:") return false;
-  endpoint.pathname = "/rest/v1/icarus_feedback";
+  endpoint.pathname = `/rest/v1/${table}`;
   endpoint.search = "";
   endpoint.hash = "";
   try {
@@ -307,7 +397,7 @@ async function storeFeedback(base: string, publishable: string, key: string, not
         "content-type": "application/json",
         prefer: "return=minimal",
       },
-      body: JSON.stringify(note),
+      body: JSON.stringify(row),
     });
     return response.ok;
   } catch {

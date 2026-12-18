@@ -5,6 +5,9 @@ export const allowance = {
   // One browser keeps the same counts until this cookie expires.
   sessionMs: 60 * 60 * 1000,
 
+  // The browser id that groups landings. Chrome keeps a cookie at most this long.
+  browserMs: 400 * 24 * 60 * 60 * 1000,
+
   // One browser, inside that window.
   perBrowser: {
     asks: 20,
