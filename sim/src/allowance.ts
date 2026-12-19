@@ -28,13 +28,13 @@ export const allowance = {
   grokCallsPerDay: 300,
 
   // Engines the flight machine runs at once. Keep ICARUS_POOL in the listener the same.
-  landingPool: 2,
+  landingPool: 1,
 
   // Landings that may wait when every engine is busy. Keep ICARUS_QUEUE the same.
   landingQueue: 20,
 
   // Pool plus queue. A landing past this count is refused.
-  landingsAtOnce: 22,
+  landingsAtOnce: 21,
 
   // How long a landing may sit in the queue before the machine gives up.
   landingQueueMs: 60 * 1000,

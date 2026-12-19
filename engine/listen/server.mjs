@@ -16,7 +16,7 @@ const token = process.env.FLIGHT_TOKEN || "";
 const maxBody = 64_000;
 const killAfterMs = 400;
 const flightCapMs = 130_000;
-const poolSize = Math.max(1, Number(process.env.ICARUS_POOL || 2));
+const poolSize = Math.max(1, Number(process.env.ICARUS_POOL || 1));
 const queueLimit = Math.max(0, Number(process.env.ICARUS_QUEUE || 20));
 const queueWaitMs = Math.max(1_000, Number(process.env.ICARUS_QUEUE_MS || 60_000));
 
