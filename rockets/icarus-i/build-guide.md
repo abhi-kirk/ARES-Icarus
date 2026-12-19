@@ -27,6 +27,8 @@ The flight numbers are in [`preflight/2026-12-12/`](preflight/2026-12-12/). On t
 
 **On the bench from the flight:** the AeroTech UDDT, bought at Snow Ranch on 2026-12-12, and the spent H100W casing.
 
+**Received by 2026-12-19, not yet installed:** Blue Raven 2, the Power Starter Kit for the standard Raven, and the LOC 3.90 in electronics bay. Assemble the bay, mount the Raven with the pyro terminals empty, and move the harness onto the bay U-bolts before the Flight 2 weigh-in.
+
 The high-power rail at Snow Ranch is **6 ft**, and it takes the 1010 buttons already drilled.
 
 Fin edges were rounded on 2026-10-11. The delay check for the maiden is the preflight pack above. That motor was drilled to 8 s.
