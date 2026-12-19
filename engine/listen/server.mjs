@@ -1,7 +1,8 @@
-// One flight at a time. A POST carries a case. The stream binary writes one
-// sample per line until the landing ends, the caller hangs up, or the next
-// case replaces this one. GET /health does not start a flight.
-// Start, finish, and engine warnings go to this process's output. Fly keeps that.
+// A POST carries a case. The machine runs a small pool of engines. A landing
+// that arrives while the pool is full waits in line, and the page is told it
+// is waiting. A caller that hangs up leaves the line, or stops only its own
+// engine. GET /health does not start a flight.
+// Start, finish, waits, and engine warnings go to this process's output.
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -15,22 +16,27 @@ const token = process.env.FLIGHT_TOKEN || "";
 const maxBody = 64_000;
 const killAfterMs = 400;
 const flightCapMs = 130_000;
+const poolSize = Math.max(1, Number(process.env.ICARUS_POOL || 2));
+const queueLimit = Math.max(0, Number(process.env.ICARUS_QUEUE || 20));
+const queueWaitMs = Math.max(1_000, Number(process.env.ICARUS_QUEUE_MS || 60_000));
 
-let active = null;
-
-function stopActive() {
-  const child = active;
-  if (!child || child.exitCode !== null) return;
-  child.kill("SIGTERM");
-  setTimeout(() => {
-    if (child.exitCode === null) child.kill("SIGKILL");
-  }, killAfterMs);
-}
+let running = 0;
+const waiting = [];
 
 function sendJson(res, status, error) {
   const body = JSON.stringify({ error });
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(body);
+}
+
+function sendStatus(res, status) {
+  if (!res.headersSent) {
+    res.writeHead(200, {
+      "content-type": "application/x-ndjson",
+      "cache-control": "no-store",
+    });
+  }
+  if (!res.writableEnded) res.write(`{"status":"${status}"}\n`);
 }
 
 function bearerOk(header) {
@@ -107,10 +113,63 @@ async function reportRun(flightId, run) {
   }
 }
 
-function fly(req, res, flight) {
-  stopActive();
+function stopChild(child) {
+  if (!child || child.exitCode !== null) return;
+  child.kill("SIGTERM");
+  setTimeout(() => {
+    if (child.exitCode === null) child.kill("SIGKILL");
+  }, killAfterMs);
+}
+
+function pump() {
+  while (running < poolSize && waiting.length > 0) {
+    const next = waiting.shift();
+    clearTimeout(next.timer);
+    if (next.gone || next.res.writableEnded || next.res.destroyed) {
+      console.log(`flight queue skip gone=${Boolean(next.gone)} ended=${next.res.writableEnded} destroyed=${next.res.destroyed}`);
+      continue;
+    }
+    startFlight(next.req, next.res, next.flight, next.queuedAt);
+  }
+}
+
+function leaveQueue(item, reason) {
+  const index = waiting.indexOf(item);
+  if (index < 0) return;
+  waiting.splice(index, 1);
+  item.gone = true;
+  clearTimeout(item.timer);
+  console.log(`flight queue left reason=${reason} queued=${waiting.length} running=${running}`);
+  if (reason === "timeout" && !item.res.writableEnded) {
+    sendStatus(item.res, "busy");
+    item.res.end();
+  }
+}
+
+function accept(req, res, flight) {
+  const sim = flight?.simulation ?? {};
+  if (running < poolSize) {
+    startFlight(req, res, flight, Date.now());
+    return;
+  }
+  if (waiting.length >= queueLimit) {
+    console.log(`flight refused queued=${waiting.length} running=${running}`);
+    sendJson(res, 429, "The burn is busy. Try again in a little while.");
+    return;
+  }
+  const item = { req, res, flight, queuedAt: Date.now(), timer: null, gone: false };
+  item.timer = setTimeout(() => leaveQueue(item, "timeout"), queueWaitMs);
+  waiting.push(item);
+  console.log(
+    `flight wait controller=${note(sim.controller)} gravity=${note(sim.gravity)} queued=${waiting.length} running=${running}`,
+  );
+  sendStatus(res, "waiting");
+  req.on("close", () => leaveQueue(item, "hangup"));
+}
+
+function startFlight(req, res, flight, queuedAt) {
+  running += 1;
   const child = spawn(binary, [], { stdio: ["pipe", "pipe", "pipe"] });
-  active = child;
   const sim = flight?.simulation ?? {};
   const began = Date.now();
   const flightId = flightIdOf(req);
@@ -118,12 +177,18 @@ function fly(req, res, flight) {
   let groundSample = null;
   let sampleCarry = "";
   console.log(
-    `flight start controller=${note(sim.controller)} gravity=${note(sim.gravity)} height=${note(sim.initial_z_pos)} fuel=${note(sim.initial_fuel)}`,
+    `flight start controller=${note(sim.controller)} gravity=${note(sim.gravity)} height=${note(sim.initial_z_pos)} fuel=${note(sim.initial_fuel)} running=${running} queued=${waiting.length} wait_ms=${began - queuedAt}`,
   );
   if (!child.stdin || !child.stdout || !child.stderr) {
     child.kill("SIGTERM");
     console.error("flight end code=none samples=false reason=spawn");
-    sendJson(res, 503, "The flight program did not start.");
+    running -= 1;
+    if (!res.headersSent) sendJson(res, 503, "The flight program did not start.");
+    else {
+      sendStatus(res, "failed");
+      res.end();
+    }
+    pump();
     return;
   }
 
@@ -152,12 +217,11 @@ function fly(req, res, flight) {
 
   const finish = () => {
     clearTimeout(cap);
-    if (active === child) active = null;
     if (!res.writableEnded) res.end();
   };
 
   req.on("close", () => {
-    if (!res.writableEnded && child.exitCode === null) child.kill("SIGTERM");
+    if (!res.writableEnded && child.exitCode === null) stopChild(child);
   });
 
   function takeSample(line) {
@@ -178,28 +242,35 @@ function fly(req, res, flight) {
     }
     if (!started) {
       started = true;
-      res.writeHead(200, {
-        "content-type": "application/x-ndjson",
-        "cache-control": "no-store",
-      });
+      sendStatus(res, "running");
     }
-    res.write(chunk);
+    if (!res.writableEnded) res.write(chunk);
   });
 
   child.on("error", () => {
     clearTimeout(cap);
-    if (!started) sendJson(res, 503, "The flight program did not start.");
-    else finish();
+    if (!started) {
+      if (!res.headersSent) sendJson(res, 503, "The flight program did not start.");
+      else {
+        sendStatus(res, "failed");
+        res.end();
+      }
+    } else finish();
   });
 
+  let closed = false;
   child.on("close", (code, signal) => {
+    if (closed) return;
+    closed = true;
     clearTimeout(cap);
     if (sampleCarry.trim()) takeSample(sampleCarry);
     if (errCarry.trim()) console.error(`engine ${errCarry.trim()}`);
     const wall = Date.now() - began;
     const end = summarize(lastSample, groundSample);
-    console.log(`flight end code=${code ?? "none"} signal=${signal ?? ""} samples=${started} ms=${wall}`);
-    if (active === child) active = null;
+    running = Math.max(0, running - 1);
+    console.log(
+      `flight end code=${code ?? "none"} signal=${signal ?? ""} samples=${started} ms=${wall} running=${running} queued=${waiting.length}`,
+    );
     const run = {
       exit_code: typeof code === "number" ? code : null,
       signal: signal ? String(signal).slice(0, 16) : null,
@@ -210,9 +281,14 @@ function fly(req, res, flight) {
     void reportRun(flightId, run).then((stored) => {
       console.log(`flight record ${stored ? "stored" : "missed"}`);
     });
+    pump();
     if (!started) {
       const detail = stderr.trim() || "The flight stopped before the first sample.";
-      sendJson(res, code === 0 ? 200 : 422, detail);
+      if (!res.headersSent) sendJson(res, code === 0 ? 200 : 422, detail);
+      else if (!res.writableEnded) {
+        sendStatus(res, "failed");
+        res.end();
+      }
       return;
     }
     finish();
@@ -222,7 +298,7 @@ function fly(req, res, flight) {
 const server = createServer((req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   if (req.method === "GET" && url.pathname === "/health") {
-    const body = JSON.stringify({ ok: true });
+    const body = JSON.stringify({ ok: true, running, queued: waiting.length, pool: poolSize, queue: queueLimit });
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
     res.end(body);
     return;
@@ -249,7 +325,7 @@ const server = createServer((req, res) => {
         sendJson(res, 400, "The case is not JSON.");
         return;
       }
-      fly(req, res, caseFromRequest(body));
+      accept(req, res, caseFromRequest(body));
     })
     .catch(() => {
       if (!res.writableEnded) sendJson(res, 400, "The case could not be read.");
@@ -257,5 +333,5 @@ const server = createServer((req, res) => {
 });
 
 server.listen(port, "0.0.0.0", () => {
-  console.log(`flight machine listening on ${port}`);
+  console.log(`flight machine listening on ${port} pool=${poolSize} queue=${queueLimit}`);
 });

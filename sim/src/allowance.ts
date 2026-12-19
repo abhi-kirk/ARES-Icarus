@@ -27,12 +27,20 @@ export const allowance = {
   // Asks plus questions for the whole site, one UTC day. Landings do not count.
   grokCallsPerDay: 300,
 
-  // In-flight landings for the whole site. The flight machine runs one stream,
-  // and the next case on that machine stops the one already running.
-  landingsAtOnce: 1,
+  // Engines the flight machine runs at once. Keep ICARUS_POOL in the listener the same.
+  landingPool: 2,
 
-  // A hold ends when its stream closes. This releases it if the stream never does.
-  landingLockMs: 3 * 60 * 1000,
+  // Landings that may wait when every engine is busy. Keep ICARUS_QUEUE the same.
+  landingQueue: 20,
+
+  // Pool plus queue. A landing past this count is refused.
+  landingsAtOnce: 22,
+
+  // How long a landing may sit in the queue before the machine gives up.
+  landingQueueMs: 60 * 1000,
+
+  // A hold ends when its stream closes. This covers the queue wait and the engine cap.
+  landingLockMs: 4 * 60 * 1000,
 
   bodyBytes: {
     session: 4_096,

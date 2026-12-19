@@ -3,7 +3,8 @@ import { allowance } from "../allowance";
 // Allowances for one browser and for the whole site. The numbers live in
 // src/allowance.ts. The Worker keeps the counts in one Durable Object so a
 // new cookie cannot reset them. A browser that already holds a landing takes
-// that same slot again. Another browser waits while every slot is held.
+// that same slot again. The machine runs a small pool and queues the rest,
+// up to landingsAtOnce.
 
 export type Kind = "chat" | "tutor" | "flight" | "feedback";
 

@@ -13,5 +13,8 @@ COPY --from=build /src/build/IcarusStream /app/IcarusStream
 COPY listen/server.mjs listen/case.mjs listen/outcome.mjs /app/
 ENV PORT=8080
 ENV ICARUS_STREAM=/app/IcarusStream
+ENV ICARUS_POOL=2
+ENV ICARUS_QUEUE=20
+ENV ICARUS_QUEUE_MS=60000
 EXPOSE 8080
 CMD ["node", "server.mjs"]

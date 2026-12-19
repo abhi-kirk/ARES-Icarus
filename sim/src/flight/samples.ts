@@ -54,6 +54,20 @@ function optionalNum(value: unknown): number {
   return parsed;
 }
 
+export function flightStatus(line: string): "waiting" | "running" | "busy" | "failed" | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const raw = JSON.parse(trimmed) as { status?: unknown };
+    if (raw.status === "waiting" || raw.status === "running" || raw.status === "busy" || raw.status === "failed") {
+      return raw.status;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function parseSample(line: string): Sample | null {
   const trimmed = line.trim();
   if (!trimmed) return null;

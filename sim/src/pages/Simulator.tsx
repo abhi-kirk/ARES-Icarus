@@ -23,7 +23,7 @@ import {
 } from "../flight/case";
 import { FLIGHT_SIGNALS, flightTrace, signalSpec, type FlightSignal } from "../flight/chart";
 import type { EChartsOption } from "echarts";
-import { earthAirDensity, endTime, parseLines, parseSample, sampleAt, type Sample } from "../flight/samples";
+import { earthAirDensity, endTime, flightStatus, parseLines, parseSample, sampleAt, type Sample } from "../flight/samples";
 import { allowanceCopy } from "../allowance";
 import { clearSession, openSession } from "../tutor/client";
 
@@ -456,6 +456,7 @@ export function SimulatorPage() {
   const [done, setDone] = useState(false);
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [sideWidth, setSideWidth] = useState(SIDE_DEFAULT);
   const [plotsWidth, setPlotsWidth] = useState(PLOTS_DEFAULT);
   const [world, setWorld] = useState<WorldName>("earth");
@@ -569,6 +570,7 @@ export function SimulatorPage() {
     // already on screen until the new stream sends its first sample.
     pendingRef.current = true;
     setPending(true);
+    setWaiting(false);
     setDone(false);
     playingRef.current = false;
     setPlaying(false);
@@ -641,6 +643,7 @@ export function SimulatorPage() {
         started = true;
         pendingRef.current = false;
         setPending(false);
+        setWaiting(false);
         timeRef.current = 0;
         setTime(0);
         playingRef.current = true;
@@ -659,6 +662,24 @@ export function SimulatorPage() {
         buffer = lines.pop() ?? "";
         let added = false;
         for (const line of lines) {
+          const status = flightStatus(line);
+          if (status === "waiting") {
+            setWaiting(true);
+            continue;
+          }
+          if (status === "running") {
+            setWaiting(false);
+            continue;
+          }
+          if (status === "busy" || status === "failed") {
+            pendingRef.current = false;
+            setPending(false);
+            setWaiting(false);
+            setNote(status === "busy" ? allowanceCopy.burnBusy : "This computer cannot start a new flight.");
+            setDone(true);
+            doneRef.current = true;
+            return;
+          }
           const sample = parseSample(line);
           if (!sample) continue;
           gathered.push(sample);
@@ -918,7 +939,7 @@ export function SimulatorPage() {
           <div className="sim-readout">
             {pending ? (
               <span className="sim-wait" role="status">
-                Computing the burn.
+                {waiting ? "Waiting for a free engine." : "Computing the burn."}
               </span>
             ) : null}
             {orbital ? <span>{phase}</span> : null}
