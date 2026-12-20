@@ -2,6 +2,7 @@
 
 #include "dynamics/constants.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -91,6 +92,26 @@ bool apply_config(const json& j, Config& config) {
         config.simulation.mpc_w_vel          = j["simulation"].value("mpc_w_vel", 50.0);
         config.simulation.mpc_w_u            = j["simulation"].value("mpc_w_u", 1.0e-9);
         config.simulation.mpc_w_terminal     = j["simulation"].value("mpc_w_terminal", 120.0);
+
+        // Defaults keep a case that omits these fields on the historical plant.
+        config.simulation.fault_type = j["simulation"].value("fault_type", std::string("none"));
+        if (config.simulation.fault_type != "thrust_drop" &&
+            config.simulation.fault_type != "gimbal_stuck" &&
+            config.simulation.fault_type != "gimbal_rate" &&
+            config.simulation.fault_type != "cg_shift") {
+            config.simulation.fault_type = "none";
+        }
+        config.simulation.fault_time = j["simulation"].value("fault_time", 0.0);
+        if (config.simulation.fault_time < 0.0) config.simulation.fault_time = 0.0;
+        config.simulation.fault_severity = j["simulation"].value("fault_severity", 0.0);
+        config.simulation.fault_severity = std::clamp(config.simulation.fault_severity, 0.0, 1.0);
+        config.simulation.gimbal_rate_max_deg_s = j["simulation"].value("gimbal_rate_max_deg_s", 0.0);
+        if (config.simulation.gimbal_rate_max_deg_s < 0.0) {
+            config.simulation.gimbal_rate_max_deg_s = 0.0;
+        }
+        config.simulation.rcs_cancel_gimbal = j["simulation"].value("rcs_cancel_gimbal", true);
+        config.simulation.rcs_max_torque = j["simulation"].value("rcs_max_torque", 0.0);
+        if (config.simulation.rcs_max_torque < 0.0) config.simulation.rcs_max_torque = 0.0;
 
         config.simulation.use_rerun          = j["simulation"].value("use_rerun", false);
         config.simulation.rerun_spawn_viewer = j["simulation"].value("rerun_spawn_viewer", true);

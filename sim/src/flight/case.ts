@@ -57,6 +57,10 @@ export type FlightCase = {
     mpc_w_vel: number;
     mpc_w_u: number;
     mpc_w_terminal: number;
+    // Mid-burn plant fault. Guidance is not told; the closed loop reacts.
+    fault_type: "none" | "thrust_drop" | "gimbal_stuck" | "gimbal_rate" | "cg_shift";
+    fault_time: number;
+    fault_severity: number;
     use_rerun: boolean;
     rerun_spawn_viewer: boolean;
     rerun_save_rrd: boolean;
@@ -154,12 +158,15 @@ export const NOMINAL_CASE: FlightCase = {
     Iyy: 2000.0,
     controller: "mpc",
     entry: false,
-    mpc_horizon: 40,
+    mpc_horizon: 50,
     mpc_dt: 0.1,
-    mpc_w_pos: 25.0,
-    mpc_w_vel: 40.0,
+    mpc_w_pos: 40.0,
+    mpc_w_vel: 50.0,
     mpc_w_u: 1.0e-9,
-    mpc_w_terminal: 80.0,
+    mpc_w_terminal: 120.0,
+    fault_type: "none",
+    fault_time: 0.0,
+    fault_severity: 0.0,
     use_rerun: false,
     rerun_spawn_viewer: false,
     rerun_save_rrd: false,
@@ -258,11 +265,27 @@ export function caseFromRequest(body: unknown): FlightCase {
     const vy = finite(sim.initial_y_velocity);
     const windY = finite(sim.wind_y_velocity);
     const padY = finite(sim.initial_pad_y_velocity);
+    const faultTime = finite(sim.fault_time);
+    const faultSev = finite(sim.fault_severity);
     if (typeof sim.controller === "string") {
       const mode = sim.controller.toLowerCase();
       if (mode === "pid" || mode === "mpc" || mode === "scvx") next.simulation.controller = mode;
     }
     next.simulation.entry = sim.entry === true;
+    if (typeof sim.fault_type === "string") {
+      const fault = sim.fault_type;
+      if (
+        fault === "none" ||
+        fault === "thrust_drop" ||
+        fault === "gimbal_stuck" ||
+        fault === "gimbal_rate" ||
+        fault === "cg_shift"
+      ) {
+        next.simulation.fault_type = fault;
+      }
+    }
+    if (faultTime !== null) next.simulation.fault_time = clamp(faultTime, 0, 120);
+    if (faultSev !== null) next.simulation.fault_severity = clamp(faultSev, 0, 1);
     if (height !== null) writeKnob(next, "height", height);
     if (offset !== null) writeKnob(next, "offset", offset);
     if (descent !== null) writeKnob(next, "descent", descent);

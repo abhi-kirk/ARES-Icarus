@@ -57,7 +57,15 @@ void write_sample(const FlightSample& sample) {
               << ",\"qy\":" << sample.qy
               << ",\"qz\":" << sample.qz
               << ",\"gimbalX\":" << sample.gimbal_x
-              << ",\"gimbalY\":" << sample.gimbal_y;
+              << ",\"gimbalY\":" << sample.gimbal_y
+              << ",\"qPa\":" << sample.q_pa
+              << ",\"alphaRad\":" << sample.alpha_rad
+              << ",\"qAlpha\":" << sample.q_alpha
+              << ",\"gAxial\":" << sample.g_axial
+              << ",\"gLateral\":" << sample.g_lateral
+              << ",\"heatFrac\":" << sample.heat_frac
+              << ",\"gimbalTravel\":" << sample.gimbal_travel
+              << ",\"exceedHeat\":" << (sample.exceed_heat ? "true" : "false");
     if (sample.plan_valid) {
         std::cout << ",\"planX\":" << sample.plan_x
                   << ",\"planY\":" << sample.plan_y

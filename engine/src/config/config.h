@@ -130,6 +130,17 @@ struct SimConfig {
     double mpc_w_u = 1.0e-9;
     double mpc_w_terminal = 120.0;
 
+    // Mid-burn fault injection (Slice E1). Applied to plant/actuator only.
+    // fault_type: "none" | "thrust_drop" | "gimbal_stuck" | "gimbal_rate" | "cg_shift"
+    std::string fault_type = "none";
+    double fault_time = 0.0;        // seconds from t_start when fault activates
+    double fault_severity = 0.0;    // [0.0, 1.0] dimensionless severity
+
+    // Optional actuator honesty knobs (0 / true preserve legacy defaults).
+    double gimbal_rate_max_deg_s = 0.0;  // 0 = unlimited
+    bool rcs_cancel_gimbal = true;       // false = do not cancel gimbal torque with RCS
+    double rcs_max_torque = 0.0;         // N·m, 0 = unlimited
+
     bool use_rerun          = false;
     bool rerun_spawn_viewer = true;
     bool rerun_save_rrd     = true;

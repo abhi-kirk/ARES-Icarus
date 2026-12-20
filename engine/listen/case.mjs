@@ -72,6 +72,9 @@ const NOMINAL = {
     mpc_w_vel: 50.0,
     mpc_w_u: 1.0e-9,
     mpc_w_terminal: 120.0,
+    fault_type: "none",
+    fault_time: 0.0,
+    fault_severity: 0.0,
     use_rerun: false,
     rerun_spawn_viewer: false,
     rerun_save_rrd: false,
@@ -114,11 +117,27 @@ export function caseFromRequest(body) {
     const vy = finite(sim.initial_y_velocity);
     const windY = finite(sim.wind_y_velocity);
     const padY = finite(sim.initial_pad_y_velocity);
+    const faultTime = finite(sim.fault_time);
+    const faultSev = finite(sim.fault_severity);
     if (typeof sim.controller === "string") {
       const mode = sim.controller.toLowerCase();
       if (mode === "pid" || mode === "mpc" || mode === "scvx") next.simulation.controller = mode;
     }
     next.simulation.entry = sim.entry === true;
+    if (typeof sim.fault_type === "string") {
+      const fault = sim.fault_type;
+      if (
+        fault === "none" ||
+        fault === "thrust_drop" ||
+        fault === "gimbal_stuck" ||
+        fault === "gimbal_rate" ||
+        fault === "cg_shift"
+      ) {
+        next.simulation.fault_type = fault;
+      }
+    }
+    if (faultTime !== null) next.simulation.fault_time = clamp(faultTime, 0, 120);
+    if (faultSev !== null) next.simulation.fault_severity = clamp(faultSev, 0, 1);
     if (height !== null) next.simulation.initial_z_pos = height;
     if (offset !== null) next.simulation.initial_x_pos = offset;
     if (descent !== null) next.simulation.initial_z_velocity = descent;

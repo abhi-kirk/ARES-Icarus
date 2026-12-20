@@ -48,6 +48,15 @@ struct FlightSample {
     double qz = 0.0;
     double gimbal_x = 0.0;
     double gimbal_y = 0.0;
+    // Stress telemetry (derived from integrated state and delivered force).
+    double q_pa = 0.0;           // Dynamic pressure 0.5 * rho * v_rel^2 (Pa)
+    double alpha_rad = 0.0;      // Angle of attack between body +Z nose and v_rel (rad)
+    double q_alpha = 0.0;        // Bending index q_pa * alpha_rad (Pa·rad)
+    double g_axial = 0.0;        // Body +Z specific force / GRAVITY_EARTH (g)
+    double g_lateral = 0.0;      // Body XY specific force magnitude / GRAVITY_EARTH (g)
+    double heat_frac = 0.0;      // shield_load / shield_capacity (0 if capacity <= 0)
+    double gimbal_travel = 0.0;  // Cumulative |delta_gx| + |delta_gy| (rad)
+    bool exceed_heat = false;    // True once shield_load > shield_capacity
     // MPC predicted position at this sample (inertial). Valid when plan_valid.
     double plan_x = 0.0;
     double plan_y = 0.0;

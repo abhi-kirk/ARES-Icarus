@@ -2,6 +2,7 @@
 #ifndef ICARUS_NO_RERUN
 #include "sim/logger.h"
 #endif
+#include "dynamics/aero.h"
 #include "dynamics/air.h"
 #include "dynamics/attitude.h"
 #include "dynamics/constants.h"
@@ -41,7 +42,14 @@ FlightSample sample_from(
     double gimbal_y,
     const MpcSolveResult* plan,
     double gravity,
-    bool planet_centered
+    bool planet_centered,
+    const Eigen::Vector3d& wind,
+    bool side_drag,
+    double drag_scale,
+    double shield_load,
+    double shield_capacity,
+    double gimbal_travel,
+    bool heat_failed
 ) {
     FlightSample sample;
     sample.t = t;
@@ -76,6 +84,51 @@ FlightSample sample_from(
     sample.qz = attitude.z;
     sample.gimbal_x = gimbal_x;
     sample.gimbal_y = gimbal_y;
+
+    // Stress fields are derived after the step. They do not feed back into
+    // guidance, the plant, or the delivered force written above.
+    const double v_rel_x = state[VEL_X] - wind.x();
+    const double v_rel_y = state[VEL_Y] - wind.y();
+    const double v_rel_z = state[VEL_Z] - wind.z();
+    const double v_rel = std::sqrt(v_rel_x * v_rel_x + v_rel_y * v_rel_y + v_rel_z * v_rel_z);
+    sample.q_pa = dynamic_pressure(height, v_rel, gravity);
+
+    double nose_x = 0.0;
+    double nose_y = 0.0;
+    double nose_z = 1.0;
+    rotate_body_to_inertial(attitude, 0.0, 0.0, 1.0, nose_x, nose_y, nose_z);
+    if (v_rel > 1e-6) {
+        const double nose_dot_v = (nose_x * v_rel_x + nose_y * v_rel_y + nose_z * v_rel_z) / v_rel;
+        sample.alpha_rad = std::acos(std::clamp(nose_dot_v, -1.0, 1.0));
+    } else {
+        sample.alpha_rad = 0.0;
+    }
+    sample.q_alpha = sample.q_pa * sample.alpha_rad;
+
+    double drag_x = 0.0;
+    double drag_y = 0.0;
+    double drag_z = 0.0;
+    aero_force(
+        state[VEL_X], state[VEL_Y], state[VEL_Z],
+        wind.x(), wind.y(), wind.z(),
+        height, drag_scale, gravity,
+        drag_x, drag_y, drag_z,
+        side_drag, nose_x, nose_y, nose_z
+    );
+    const double nfx = fx + drag_x;
+    const double nfy = fy + drag_y;
+    const double nfz = fz + drag_z;
+    double fb_x = 0.0;
+    double fb_y = 0.0;
+    double fb_z = 0.0;
+    rotate_inertial_to_body(attitude, nfx, nfy, nfz, fb_x, fb_y, fb_z);
+    const double mass = std::max(MASS_DRY + std::max(0.0, state[FUEL]), 1.0);
+    sample.g_axial = fb_z / (mass * GRAVITY_EARTH);
+    sample.g_lateral = std::hypot(fb_x, fb_y) / (mass * GRAVITY_EARTH);
+    sample.heat_frac = (shield_capacity > 0.0) ? (shield_load / shield_capacity) : 0.0;
+    sample.gimbal_travel = gimbal_travel;
+    sample.exceed_heat = heat_failed;
+
     if (plan != nullptr && !plan->plan_pos.empty()) {
         // plan_pos[0] is "now"; use the first future knot for the marker.
         const size_t idx = plan->plan_pos.size() > 1 ? 1 : 0;
@@ -171,7 +224,13 @@ void Simulator::run(
 
     double gimbal_x = 0.0;
     double gimbal_y = 0.0;
+    double gimbal_travel = 0.0;
+    double prev_gimbal_x = 0.0;
+    double prev_gimbal_y = 0.0;
     const double gimbal_max_rad = cfg.gimbal_max_deg * (3.14159265358979323846 / 180.0);
+    bool gimbal_latched = false;
+    double gimbal_x_latch = 0.0;
+    double gimbal_y_latch = 0.0;
 
     // Attitude PD gains are in N·m per rad / (rad/s). Scale with inertia so
     // a case that changes Ixx still gets a similar natural frequency.
@@ -355,9 +414,13 @@ void Simulator::run(
 
     if (emit != nullptr) {
         Eigen::Vector2d pad0 = landing_pad.pad_position(t);
+        Eigen::Vector3d wind0 = wind_model.wind_velocity(t);
+        const bool side_drag0 = cfg.aero || entry_phase == EntryPhase::Belly;
         (*emit)(sample_from(
             t, state, Fx_act, Fy_act, Fz_act, pad0[0], pad0[1], gimbal_x, gimbal_y,
-            (use_mpc || use_scvx) ? &last_plan : nullptr, cfg.gravity, planet_frame
+            (use_mpc || use_scvx) ? &last_plan : nullptr, cfg.gravity, planet_frame,
+            wind0, side_drag0, cfg.drag_scale, shield_load, cfg.shield_capacity,
+            gimbal_travel, heat_failed
         ));
     }
 
@@ -365,6 +428,11 @@ void Simulator::run(
         const State  prev_state = state;
         const double prev_t     = t;
         ++sim_counter;
+
+        // Guidance is not told about the fault. The plant and actuator react,
+        // and the closed loop has to recover from the delivered state.
+        const bool fault_active = (cfg.fault_type != "none") && (t >= t_start + cfg.fault_time);
+        const double sev = std::clamp(cfg.fault_severity, 0.0, 1.0);
 
         Eigen::Vector2d pad_pos = landing_pad.pad_position(t);
         Eigen::Vector2d pad_vel = landing_pad.pad_velocity();
@@ -520,6 +588,21 @@ void Simulator::run(
             cfg.thrust_slew
         );
 
+        // Partial cluster flameout: cap delivered thrust after the lag.
+        // Severity is capped at 0.9 so a test can model 10% to 90% ceiling loss
+        // without driving the remaining thrust to zero. Guidance still sees
+        // the original cfg.thrust_max.
+        if (fault_active && cfg.fault_type == "thrust_drop") {
+            const double thrust_max_eff = cfg.thrust_max * (1.0 - std::min(sev, 0.9));
+            const double mag = std::hypot(Fx_act, Fy_act, Fz_act);
+            if (mag > thrust_max_eff && mag > 0.0) {
+                const double scale = thrust_max_eff / mag;
+                Fx_act *= scale;
+                Fy_act *= scale;
+                Fz_act *= scale;
+            }
+        }
+
         // Dynamics also drop thrust at empty, but the gimbal torque cancel
         // is computed here, so the command has to die here too.
         if (state[FUEL] <= 0.0) {
@@ -569,8 +652,37 @@ void Simulator::run(
             double T = 0.0;
             allocate_gimbal(Fx_b_des, Fy_b_des, Fz_b_des, gimbal_max_rad, T, gimbal_x, gimbal_y);
 
+            // Stuck gimbal freezes at the first faulted command. Nonzero
+            // severity drives gimbal_y to sev * gimbal_max.
+            if (fault_active && cfg.fault_type == "gimbal_stuck") {
+                if (!gimbal_latched) {
+                    gimbal_latched = true;
+                    gimbal_x_latch = gimbal_x;
+                    gimbal_y_latch = (sev > 0.0)
+                        ? std::clamp(sev * gimbal_max_rad, -gimbal_max_rad, gimbal_max_rad)
+                        : gimbal_y;
+                }
+                gimbal_x = gimbal_x_latch;
+                gimbal_y = gimbal_y_latch;
+            }
+
+            // 0 deg/s keeps the historical unlimited actuator. A gimbal_rate
+            // fault slows whatever rate is in force, or 30 deg/s if unlimited.
+            double rate_deg_s = cfg.gimbal_rate_max_deg_s;
+            if (fault_active && cfg.fault_type == "gimbal_rate") {
+                const double base_rate = (rate_deg_s > 0.0) ? rate_deg_s : 30.0;
+                rate_deg_s = base_rate * (1.0 - std::min(sev, 0.98));
+            }
+            if (rate_deg_s > 0.0) {
+                const double max_delta =
+                    (rate_deg_s * 3.14159265358979323846 / 180.0) * dt_inner_v;
+                gimbal_x = std::clamp(gimbal_x, prev_gimbal_x - max_delta, prev_gimbal_x + max_delta);
+                gimbal_y = std::clamp(gimbal_y, prev_gimbal_y - max_delta, prev_gimbal_y + max_delta);
+            }
+
             // The gimbal still makes a moment about the CG. Cancel it here so
-            // the jet PD tracks only the pointing error.
+            // the jet PD tracks only the pointing error, unless the case asks
+            // for honest RCS or a stuck/CG fault has taken that cancel away.
             const double Fx_b = T * std::sin(gimbal_y);
             const double Fy_b = T * (-std::sin(gimbal_x));
             double ex = 0.0;
@@ -592,8 +704,22 @@ void Simulator::run(
             double tau_x = tau_kp * ex - tau_kd * state[WX];
             double tau_y = tau_kp * ey - tau_kd * state[WY];
             double tau_z = tau_kp_z * ez - tau_kd_z * state[WZ];
-            tau_x += -cfg.gimbal_lever * Fy_b;
-            tau_y += cfg.gimbal_lever * Fx_b;
+            const bool cancel_gimbal =
+                cfg.rcs_cancel_gimbal &&
+                !(fault_active && (cfg.fault_type == "gimbal_stuck" || cfg.fault_type == "cg_shift"));
+            if (cancel_gimbal) {
+                tau_x += -cfg.gimbal_lever * Fy_b;
+                tau_y += cfg.gimbal_lever * Fx_b;
+            }
+            if (fault_active && cfg.fault_type == "cg_shift") {
+                // 0.5 m max lateral CG shift at sev = 1.0.
+                tau_x += (sev * 0.5) * (T * std::cos(gimbal_x) * std::cos(gimbal_y));
+            }
+            if (cfg.rcs_max_torque > 0.0) {
+                tau_x = std::clamp(tau_x, -cfg.rcs_max_torque, cfg.rcs_max_torque);
+                tau_y = std::clamp(tau_y, -cfg.rcs_max_torque, cfg.rcs_max_torque);
+                tau_z = std::clamp(tau_z, -cfg.rcs_max_torque, cfg.rcs_max_torque);
+            }
 
             ControlInput control(6);
             control << T, gimbal_x, gimbal_y, tau_x, tau_y, tau_z;
@@ -676,6 +802,10 @@ void Simulator::run(
             }
         }
 
+        gimbal_travel += std::abs(gimbal_x - prev_gimbal_x) + std::abs(gimbal_y - prev_gimbal_y);
+        prev_gimbal_x = gimbal_x;
+        prev_gimbal_y = gimbal_y;
+
 #ifndef ICARUS_NO_RERUN
         if (logger != nullptr) {
             logger->log(t, state, Fx_log, Fy_log, Fz_log, pad_pos[0], pad_pos[1], ref_vel_z, guidance.ref_vel_target());
@@ -686,9 +816,13 @@ void Simulator::run(
 #endif
         if (emit != nullptr) {
             Eigen::Vector2d pad_now = landing_pad.pad_position(t);
+            Eigen::Vector3d wind_now = wind_model.wind_velocity(t);
+            const bool side_drag = cfg.aero || entry_phase == EntryPhase::Belly;
             (*emit)(sample_from(
                 t, state, Fx_log, Fy_log, Fz_log, pad_now[0], pad_now[1], gimbal_x, gimbal_y,
-                (use_mpc || use_scvx) ? &last_plan : nullptr, cfg.gravity, planet_frame
+                (use_mpc || use_scvx) ? &last_plan : nullptr, cfg.gravity, planet_frame,
+                wind_now, side_drag, cfg.drag_scale, shield_load, cfg.shield_capacity,
+                gimbal_travel, heat_failed
             ));
         }
     }

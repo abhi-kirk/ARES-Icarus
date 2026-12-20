@@ -24,6 +24,22 @@ export type Sample = {
   qz?: number;
   gimbalX: number;
   gimbalY: number;
+  /** Dynamic pressure 0.5 * rho * v_rel^2, pascals. */
+  qPa?: number;
+  /** Angle of attack between body +Z nose and relative velocity, radians. */
+  alphaRad?: number;
+  /** Bending index qPa * alphaRad, Pa·rad. */
+  qAlpha?: number;
+  /** Body +Z specific force / 9.81, g. */
+  gAxial?: number;
+  /** Body XY specific force magnitude / 9.81, g. */
+  gLateral?: number;
+  /** Shield load / shield capacity. Zero when the case has no shield. */
+  heatFrac?: number;
+  /** Cumulative |ΔgimbalX| + |ΔgimbalY|, radians. */
+  gimbalTravel?: number;
+  /** True once shield load exceeds shield capacity. */
+  exceedHeat?: boolean;
   /** MPC predicted position at this sample, when the QP flew. */
   planX?: number;
   planY?: number;
@@ -147,6 +163,14 @@ export function parseSample(line: string): Sample | null {
     qz: num(raw.qz) ?? undefined,
     gimbalX: optionalNum(raw.gimbalX),
     gimbalY: optionalNum(raw.gimbalY),
+    qPa: num(raw.qPa) ?? undefined,
+    alphaRad: num(raw.alphaRad) ?? undefined,
+    qAlpha: num(raw.qAlpha) ?? undefined,
+    gAxial: num(raw.gAxial) ?? undefined,
+    gLateral: num(raw.gLateral) ?? undefined,
+    heatFrac: num(raw.heatFrac) ?? undefined,
+    gimbalTravel: num(raw.gimbalTravel) ?? undefined,
+    exceedHeat: typeof raw.exceedHeat === "boolean" ? raw.exceedHeat : undefined,
     planX: planX ?? undefined,
     planY: planY ?? undefined,
     planZ: planZ ?? undefined,
@@ -250,6 +274,30 @@ export function sampleAt(samples: Sample[], time: number): Sample | null {
     qz: attitude?.qz,
     gimbalX: mix(left.gimbalX, right.gimbalX, u),
     gimbalY: mix(left.gimbalY, right.gimbalY, u),
+    qPa: left.qPa === undefined || right.qPa === undefined
+      ? left.qPa ?? right.qPa
+      : mix(left.qPa, right.qPa, u),
+    alphaRad: left.alphaRad === undefined || right.alphaRad === undefined
+      ? left.alphaRad ?? right.alphaRad
+      : mix(left.alphaRad, right.alphaRad, u),
+    qAlpha: left.qAlpha === undefined || right.qAlpha === undefined
+      ? left.qAlpha ?? right.qAlpha
+      : mix(left.qAlpha, right.qAlpha, u),
+    gAxial: left.gAxial === undefined || right.gAxial === undefined
+      ? left.gAxial ?? right.gAxial
+      : mix(left.gAxial, right.gAxial, u),
+    gLateral: left.gLateral === undefined || right.gLateral === undefined
+      ? left.gLateral ?? right.gLateral
+      : mix(left.gLateral, right.gLateral, u),
+    heatFrac: left.heatFrac === undefined || right.heatFrac === undefined
+      ? left.heatFrac ?? right.heatFrac
+      : mix(left.heatFrac, right.heatFrac, u),
+    gimbalTravel: left.gimbalTravel === undefined || right.gimbalTravel === undefined
+      ? left.gimbalTravel ?? right.gimbalTravel
+      : mix(left.gimbalTravel, right.gimbalTravel, u),
+    exceedHeat: left.exceedHeat === undefined && right.exceedHeat === undefined
+      ? undefined
+      : left.exceedHeat === true || right.exceedHeat === true,
   };
 }
 
