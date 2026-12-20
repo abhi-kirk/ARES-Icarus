@@ -28,6 +28,10 @@ const RECAP: Record<CatalogChapter["id"], string> = {
     "A cost on height picks the gain, a cone and a thrust floor and ceiling shape the path, successive passes and GuSTO iterates stay inside a trust region, and a replan recovers a gust only while those limits still have room, because fuel spent early is gone for the landing.",
   propellant:
     "Final speed is the exhaust speed times the log of the mass ratio, the bell adds a pressure term that is zero where the exit matches the air, dropping the empty lower stage raises that speed, and on a vertical climb gravity takes g times the burn back.",
+  loads:
+    "Dynamic pressure is half density times speed squared and peaks at Max-Q, the product of that pressure and angle of attack is the bending load, and entry trades axial g against a heat fraction that must stay inside the shield.",
+  fatigue:
+    "Basquin's law turns a higher cyclic stress into a much shorter life, Miner adds each flight as a fraction of the life at that stress, and a factor of safety still leaves a failure probability once load and strength both scatter.",
 };
 
 /** Closing card on the last ready scene of a chapter. */

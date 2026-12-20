@@ -396,47 +396,49 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
               {hintOn ? <p className="drag-hint">{dragHint(scene)}</p> : null}
             </div>
             <div className="controls">
-              <div className="slider-row is-time">
-                <button
-                  type="button"
-                  className="play-primary"
-                  aria-label={playing ? "Pause" : "Play"}
-                  aria-pressed={playing}
-                  onClick={() => {
-                    void unlock();
-                    togglePlay();
-                  }}
-                >
-                  {playing ? <Pause size={14} strokeWidth={2.2} fill="currentColor" /> : <Play size={14} strokeWidth={2.2} fill="currentColor" />}
-                </button>
-                <output className="time-clock" htmlFor="time">
-                  {clock?.text}
-                </output>
-                <input
-                  id="time"
-                  type="range"
-                  min={0}
-                  max={durationOf(scene)}
-                  step={0.01}
-                  value={time}
-                  aria-label="Time"
-                  aria-valuetext={clock?.text}
-                  style={fillOf(time, 0, durationOf(scene))}
-                  onChange={(event) => {
-                    void unlock();
-                    setTime(Number(event.target.value));
-                  }}
-                />
-                <button
-                  type="button"
-                  className="play sound"
-                  aria-label={hear ? "Sound" : "Muted"}
-                  aria-pressed={hear}
-                  onClick={() => setHear(toggleSound())}
-                >
-                  {hear ? <Volume2 size={15} strokeWidth={1.75} /> : <VolumeX size={15} strokeWidth={1.75} />}
-                </button>
-              </div>
+              {scene !== "fatMargin" ? (
+                <div className="slider-row is-time">
+                  <button
+                    type="button"
+                    className="play-primary"
+                    aria-label={playing ? "Pause" : "Play"}
+                    aria-pressed={playing}
+                    onClick={() => {
+                      void unlock();
+                      togglePlay();
+                    }}
+                  >
+                    {playing ? <Pause size={14} strokeWidth={2.2} fill="currentColor" /> : <Play size={14} strokeWidth={2.2} fill="currentColor" />}
+                  </button>
+                  <output className="time-clock" htmlFor="time">
+                    {clock?.text}
+                  </output>
+                  <input
+                    id="time"
+                    type="range"
+                    min={0}
+                    max={durationOf(scene)}
+                    step={0.01}
+                    value={time}
+                    aria-label="Time"
+                    aria-valuetext={clock?.text}
+                    style={fillOf(time, 0, durationOf(scene))}
+                    onChange={(event) => {
+                      void unlock();
+                      setTime(Number(event.target.value));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="play sound"
+                    aria-label={hear ? "Sound" : "Muted"}
+                    aria-pressed={hear}
+                    onClick={() => setHear(toggleSound())}
+                  >
+                    {hear ? <Volume2 size={15} strokeWidth={1.75} /> : <VolumeX size={15} strokeWidth={1.75} />}
+                  </button>
+                </div>
+              ) : null}
               <div
                 className={telemetryScrolls ? "telemetry is-scroll" : "telemetry"}
                 ref={telemetryRef}
@@ -475,7 +477,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
               layoutKey={readingPx}
               sceneKey={scene}
               onScrub={
-                isFrequencyScene(scene)
+                isFrequencyScene(scene) || scene === "fatMargin"
                   ? undefined
                   : (next) => {
                       void unlock();

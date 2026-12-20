@@ -42,6 +42,16 @@ const BY_CHAPTER: Record<ChapterId, string[]> = {
     "Why does a wide bell lose thrust at the pad?",
     "Why do two stages finish faster than one?",
   ],
+  loads: [
+    "What is Max-Q on a climb?",
+    "Why does q times angle of attack bend the vehicle?",
+    "What does a heat fraction above 1 mean?",
+  ],
+  fatigue: [
+    "Why does a small rise in stress cut life so sharply?",
+    "How does Miner's rule add mixed flights?",
+    "Why can a factor of safety of 1.4 still fail?",
+  ],
 };
 
 export function startersForChapter(chapterId: ChapterId): string[] {

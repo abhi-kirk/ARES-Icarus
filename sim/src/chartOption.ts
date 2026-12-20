@@ -104,6 +104,16 @@ export function liveDomain(scene: SceneId, time: number): number {
   return Math.min(duration, time);
 }
 
+function xAxisName(scene: SceneId): string {
+  if (scene === "fatSN" || scene === "fatMiner") return "Flights";
+  if (scene === "fatMargin") return "Stress (MPa)";
+  return "t (s)";
+}
+
+function xAxisMin(scene: SceneId): number {
+  return scene === "fatMargin" ? 50 : 0;
+}
+
 export function liveOption(scene: SceneId, knobs: Knobs, time: number): EChartsOption {
   const spec = sceneById(scene);
   // Spring and step: phase loops. The step scene overlays the numerical orbit
@@ -115,6 +125,10 @@ export function liveOption(scene: SceneId, knobs: Knobs, time: number): EChartsO
     return stepPhaseOption(knobs, spec.chartTitle, time);
   }
   if (isFrequencyScene(scene)) return liveBodeOption(scene, knobs);
+  // Interference bells are a stress axis, not a clock. Show 50..250 MPa at once.
+  if (scene === "fatMargin") {
+    return option(scene, spec.live, knobs, durationOf(scene), spec.chartTitle, -1, true, durationOf(scene), false);
+  }
   return option(scene, spec.live, knobs, time, spec.chartTitle, time, true, liveDomain(scene, time), true);
 }
 
@@ -320,10 +334,12 @@ export function chartOption(scene: SceneId, knobs: Knobs, columns: Column[], tit
   return option(scene, columns, knobs, durationOf(scene), title, mark);
 }
 
-function axisUnit(series: { column: Column; axis: number }[], axisIndex: number): string {
+function axisUnit(series: { column: Column; axis: number }[], axisIndex: number, scene?: SceneId): string {
   const units = new Set<string>();
+  const reliability = Boolean(scene && (scene.startsWith("load") || scene.startsWith("fat")));
   for (const item of series) {
     if (item.axis !== axisIndex) continue;
+    if (reliability && item.column === "reference") continue;
     const unit = columnUnit(item.column);
     if (unit === "unitless") continue;
     if (unit === "m/s2") units.add("m/s²");
@@ -347,9 +363,11 @@ function option(
   const series = plotOf(scene, columns, knobs, until);
   const axis = axisOf(scene, columns, knobs);
   const hasSecond = series.some((item) => item.axis === 1);
-  const leftUnit = axisUnit(series, 0);
-  const rightUnit = axisUnit(series, 1);
-  const markers = chartMarkers(scene, knobs).filter((item) => item.t <= xMax + 1e-9);
+  const leftUnit = axisUnit(series, 0, scene);
+  const rightUnit = axisUnit(series, 1, scene);
+  const markers = chartMarkers(scene, knobs).filter((item) => item.y !== undefined || item.t <= xMax + 1e-9);
+  const verticalMarks = markers.filter((item) => item.y === undefined);
+  const horizontalMarks = markers.filter((item) => item.y !== undefined);
   const labelFont = { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 };
   const axisLabel = { ...labelFont, hideOverlap: true, formatter: (value: number) => formatAxisValue(value) };
   // A hidden 0-to-1 axis sticks around and steals the series, so only the
@@ -442,6 +460,8 @@ function option(
           fontSize: 10,
           formatter: (params) => {
             const value = typeof params.value === "number" ? params.value : Number(params.value);
+            if (scene === "fatSN" || scene === "fatMiner") return `n = ${formatAxisValue(value)}`;
+            if (scene === "fatMargin") return `S = ${formatAxisValue(value)} MPa`;
             return `t = ${formatAxisValue(value)} s`;
           },
         },
@@ -457,7 +477,9 @@ function option(
             : Array.isArray(head.data)
               ? (head.data as [number, number])[0]
               : 0;
-        const lines = [`<span style="color:${MUTED}">t</span> = ${formatAxisValue(t)} s`];
+        const axisName = scene === "fatSN" || scene === "fatMiner" ? "n" : scene === "fatMargin" ? "S" : "t";
+        const axisUnit = scene === "fatSN" || scene === "fatMiner" ? "" : scene === "fatMargin" ? " MPa" : " s";
+        const lines = [`<span style="color:${MUTED}">${axisName}</span> = ${formatAxisValue(t)}${axisUnit}`];
         for (const item of items) {
           const pair = item.data as [number, number] | number;
           const y = Array.isArray(pair) ? pair[1] : Number(pair);
@@ -469,9 +491,9 @@ function option(
     xAxis: {
       id: "t",
       type: "value",
-      min: 0,
+      min: xAxisMin(scene),
       max: xMax,
-      name: "t (s)",
+      name: xAxisName(scene),
       nameLocation: "middle",
       nameGap: 22,
       nameTextStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 11 },
@@ -512,18 +534,25 @@ function option(
               lineStyle: { color: GOLD, type: "solid" as const, width: 1 },
               label: { ...labelFont, show: false },
               data: [
-                {
-                  xAxis: mark,
-                  label: {
-                    show: true,
-                    formatter: `${formatAxisValue(mark)} s`,
-                    position: "insideEndTop" as const,
-                    color: GOLD,
-                    fontFamily: "Fragment Mono, monospace",
-                    fontSize: 10,
-                  },
-                },
-                ...markers.map((marker, markerIndex) => ({
+                ...(mark >= 0
+                  ? [
+                      {
+                        xAxis: mark,
+                        label: {
+                          show: true,
+                          formatter:
+                            scene === "fatSN" || scene === "fatMiner"
+                              ? `${formatAxisValue(mark)}`
+                              : `${formatAxisValue(mark)} s`,
+                          position: "insideEndTop" as const,
+                          color: GOLD,
+                          fontFamily: "Fragment Mono, monospace",
+                          fontSize: 10,
+                        },
+                      },
+                    ]
+                  : []),
+                ...verticalMarks.map((marker, markerIndex) => ({
                   xAxis: marker.t,
                   name: marker.label,
                   lineStyle: { color: GRID, type: "dashed" as const, width: 1 },
@@ -534,6 +563,19 @@ function option(
                     position: "insideEndTop" as const,
                     distance: 4 + (markerIndex % 3) * 12,
                     ...labelFont,
+                  },
+                })),
+                ...horizontalMarks.map((marker) => ({
+                  yAxis: marker.y,
+                  name: marker.label,
+                  lineStyle: { color: MUTED, type: "dashed" as const, width: 1 },
+                  label: {
+                    show: true,
+                    formatter: marker.label,
+                    position: "insideEndTop" as const,
+                    color: MUTED,
+                    fontFamily: "Fragment Mono, monospace",
+                    fontSize: 10,
                   },
                 })),
               ],

@@ -1,7 +1,7 @@
 import type { SceneId } from "./scenes";
 
 /** Story order for Rocket Dynamics. URL segment is `slug`. */
-export type ChapterId = "state" | "loop" | "frequency" | "turn" | "vehicle" | "descent" | "propellant";
+export type ChapterId = "state" | "loop" | "frequency" | "turn" | "vehicle" | "descent" | "propellant" | "loads" | "fatigue";
 
 /** Part I is flight dynamics. Part II is the reliability track. */
 export type CatalogPart = "dynamics" | "reliability";
@@ -115,6 +115,28 @@ export const CHAPTERS: CatalogChapter[] = [
       { slug: "nozzle", name: "The nozzle", sceneId: "propNozzle", ready: true },
       { slug: "stages", name: "Two stages", sceneId: "propStage", ready: true },
       { slug: "gravity", name: "Gravity loss", sceneId: "propLoss", ready: true },
+    ],
+  },
+  {
+    id: "loads",
+    slug: "loads",
+    title: "The loads",
+    part: "reliability",
+    scenes: [
+      { slug: "max-q", name: "Dynamic pressure and Max\u2011Q", sceneId: "loadMaxQ", ready: true },
+      { slug: "q-alpha", name: "Angle of attack and q·α", sceneId: "loadQAlpha", ready: true },
+      { slug: "envelope", name: "Heat shield and load limits", sceneId: "loadEnv", ready: true },
+    ],
+  },
+  {
+    id: "fatigue",
+    slug: "fatigue",
+    title: "The fatigue",
+    part: "reliability",
+    scenes: [
+      { slug: "sn-curve", name: "Stress and cycles to failure", sceneId: "fatSN", ready: true },
+      { slug: "miner", name: "Miner's rule across mixed flights", sceneId: "fatMiner", ready: true },
+      { slug: "safety-factor", name: "Factor of safety and scatter", sceneId: "fatMargin", ready: true },
     ],
   },
 ];

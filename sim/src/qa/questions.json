@@ -393,5 +393,75 @@
     "eli5": {
       "beginner": "The bend rings at one frequency. What does turning the notch on do to that peak, and to the height?"
     }
+  },
+  "loadMaxQ": {
+    "pressure": {
+      "beginner": "In $q = \\tfrac12 \\rho v^2$, why can $q$ fall even while the rocket is still speeding up?",
+      "intermediate": "At the default climb of 22 m/s², what is the peak $q$, and at about what time does it happen?",
+      "advanced": "The pale dashed line is 35 kPa. At the default climb, does Max-Q sit above or below that line, and what two quantities set the height of the peak?"
+    },
+    "bucket": {
+      "beginner": "What does turning the throttle bucket on do to the climb between 25 s and 48 s?",
+      "intermediate": "Turn Bucket on at the default climb. What happens to the peak $q$?",
+      "advanced": "Raise Climb to 40 m/s². Why does turning the bucket on leave that Max-Q almost unchanged?"
+    },
+    "eli5": {
+      "beginner": "The rocket speeds up and the air thins. Why does the air load peak in the middle of the climb?"
+    }
+  },
+  "loadQAlpha": {
+    "attack": {
+      "beginner": "What is the angle of attack on this climb?",
+      "intermediate": "At the default 12 m/s crosswind, is the peak of $q\\alpha$ earlier or later than Max-Q, and why?",
+      "advanced": "Turn Gust on. Why does the extra 12 m/s of wind near 40 s raise the peak of $q\\alpha$ more than the same extra wind would at liftoff?"
+    },
+    "eli5": {
+      "beginner": "A crosswind hits the rocket from the side. What two numbers multiply to make the bending load?"
+    }
+  },
+  "loadEnv": {
+    "heat": {
+      "beginner": "What does a heat fraction above 1 mean for the shield?",
+      "intermediate": "At the default entry of 90 m/s and shield 1.0, what is the final heat fraction?",
+      "advanced": "Keep the entry at 90 m/s and lower the shield to 0.7. Why can the heat fraction pass 1 even though the speed never changed?"
+    },
+    "axial": {
+      "beginner": "What does axial g measure on this entry?",
+      "intermediate": "At the default 90 m/s entry, about what is the peak axial g?",
+      "advanced": "Why can axial g already be falling while the heat fraction is still climbing?"
+    },
+    "eli5": {
+      "beginner": "The vehicle is coming back fast. What happens to the heat and to the braking g if the entry is faster?"
+    }
+  },
+  "fatSN": {
+    "basquin": {
+      "beginner": "At 140 MPa, how many flights does this part last?",
+      "intermediate": "Raise the stress from 140 MPa to 180 MPa with slope 4. About how many times faster is life used?",
+      "advanced": "At 200 MPa and slope 4, what is $N$, and what fraction of life have 100 flights used?"
+    },
+    "eli5": {
+      "beginner": "A part survives one flight. Why can a higher stress still make it fail after fewer later flights?"
+    }
+  },
+  "fatMiner": {
+    "miner": {
+      "beginner": "In Miner's rule, what does a damage sum of 1 mean?",
+      "intermediate": "With no hard flights, what is $D$ after 20 nominal flights?",
+      "advanced": "A hard flight at 160 MPa has $N \\approx 15.26$. How many nominal flights of damage does that one hard flight spend?"
+    },
+    "eli5": {
+      "beginner": "Some flights are gentle and some are hard. How does Miner add those flights into one damage number?"
+    }
+  },
+  "fatMargin": {
+    "interfere": {
+      "beginner": "A factor of safety of 1.4 puts the mean strength where, compared with the mean load?",
+      "intermediate": "At FS 1.4 and load scatter 12 MPa, what are $Z$ and $P(\\mathrm{fail})$?",
+      "advanced": "Keep FS at 1.4 and widen the load scatter to 30 MPa. Why does $P(\\mathrm{fail})$ rise even though the means did not move?"
+    },
+    "eli5": {
+      "beginner": "The average strength is higher than the average load. Why can the part still fail?"
+    }
   }
 }

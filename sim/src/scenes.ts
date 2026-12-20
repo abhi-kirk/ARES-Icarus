@@ -61,6 +61,20 @@ import {
   type FreqId,
   type FreqSample,
 } from "./frequencyPlant";
+import {
+  envInfo,
+  interferencePf,
+  maxQInfo,
+  minerInfo,
+  qAlphaInfo,
+  reliabilityAt,
+  reliabilityBrief,
+  reliabilityDuration,
+  reliabilityRows,
+  snLifeFlights,
+  type ReliabilityId,
+  type ReliabilitySample,
+} from "./reliabilityPlant";
 
 
 export type SceneId =
@@ -101,7 +115,13 @@ export type SceneId =
   | "propLoss"
   | "freqMargin"
   | "freqDelay"
-  | "freqNotch";
+  | "freqNotch"
+  | "loadMaxQ"
+  | "loadQAlpha"
+  | "loadEnv"
+  | "fatSN"
+  | "fatMiner"
+  | "fatMargin";
 
 export type Column =
   | "height"
@@ -143,7 +163,14 @@ export type Column =
   | "aim"
   | "ideal"
   | "isp"
-  | "push";
+  | "push"
+  | "qKpa"
+  | "qAlpha"
+  | "heatFrac"
+  | "gAxial"
+  | "damage"
+  | "loadPdf"
+  | "strengthPdf";
 
 export type Row = {
   t: number;
@@ -187,6 +214,13 @@ export type Row = {
   ideal: number;
   isp: number;
   push: number;
+  qKpa: number;
+  qAlpha: number;
+  heatFrac: number;
+  gAxial: number;
+  damage: number;
+  loadPdf: number;
+  strengthPdf: number;
 };
 
 export type Knobs = {
@@ -251,6 +285,22 @@ export type Knobs = {
   sample: number;
   bend: number;
   notch: number;
+  // The loads. Climb acceleration (m/s²), Max-Q throttle bucket, crosswind (m/s),
+  // gust on or off, entry speed (m/s), and heat-shield capacity.
+  climbAcc: number;
+  qBucket: number;
+  relWind: number;
+  relGust: number;
+  entrySpeed: number;
+  shieldCap: number;
+  // The fatigue. Cyclic stress (MPa), Basquin slope, hard-flight count,
+  // hard-flight stress (MPa), load scatter (MPa), and factor of safety.
+  relStress: number;
+  snSlope: number;
+  hardCount: number;
+  hardStress: number;
+  relScatter: number;
+  relFS: number;
 };
 
 export const KNOBS: Knobs = {
@@ -307,6 +357,18 @@ export const KNOBS: Knobs = {
   sample: 0.2,
   bend: 8,
   notch: 0,
+  climbAcc: 22,
+  qBucket: 0,
+  relWind: 12,
+  relGust: 0,
+  entrySpeed: 90,
+  shieldCap: 1,
+  relStress: 140,
+  snSlope: 4,
+  hardCount: 2,
+  hardStress: 160,
+  relScatter: 12,
+  relFS: 1.4,
 };
 
 // Undamped spring. Mass 1 kg, stiffness 1 N/m, so one swing takes 2π seconds.
@@ -375,7 +437,19 @@ export type KnobKey =
   | "lag"
   | "sample"
   | "bend"
-  | "notch";
+  | "notch"
+  | "climbAcc"
+  | "qBucket"
+  | "relWind"
+  | "relGust"
+  | "entrySpeed"
+  | "shieldCap"
+  | "relStress"
+  | "snSlope"
+  | "hardCount"
+  | "hardStress"
+  | "relScatter"
+  | "relFS";
 
 const LIMITS: Record<KnobKey, { min: number; max: number }> = {
   dt: { min: 0.05, max: 0.5 },
@@ -441,6 +515,18 @@ const LIMITS: Record<KnobKey, { min: number; max: number }> = {
   sample: { min: 0.02, max: 0.5 },
   bend: { min: 4, max: 18 },
   notch: { min: 0, max: 1 },
+  climbAcc: { min: 10, max: 40 },
+  qBucket: { min: 0, max: 1 },
+  relWind: { min: 0, max: 30 },
+  relGust: { min: 0, max: 1 },
+  entrySpeed: { min: 40, max: 140 },
+  shieldCap: { min: 0.5, max: 2 },
+  relStress: { min: 80, max: 220 },
+  snSlope: { min: 2.5, max: 6 },
+  hardCount: { min: 0, max: 10 },
+  hardStress: { min: 120, max: 200 },
+  relScatter: { min: 5, max: 35 },
+  relFS: { min: 1.1, max: 2 },
 };
 
 export function clampNamed(key: KnobKey, value: number): number {
@@ -877,6 +963,72 @@ export const SCENES: {
     chartTitle: "Speed and ideal Δv",
     visual: "Full thrust, 80 kN, burns 110 s and loses 1082 m/s. Half thrust loses 2165 m/s and finishes at 1914 m/s. Quarter thrust is under the starting weight and is still on the pad at 240 s.",
   },
+  {
+    id: "loadMaxQ",
+    name: "Dynamic pressure and Max\u2011Q",
+    title: "Dynamic pressure and Max\u2011Q",
+    lede: "Dynamic pressure is half the air density times speed squared, so it rises as the rocket speeds up and then falls as the air thins, and the peak of that product is Max-Q.",
+    opener: "The sky-blue trace is q and the pale dashed line is 35 kPa, so drag the rocket to change the climb acceleration or turn the throttle bucket on through Max-Q.",
+    live: ["qKpa", "reference"],
+    askable: ["qKpa", "reference", "height", "rate"],
+    chartTitle: "Dynamic pressure (kPa)",
+    visual: "The rocket climbs. q rises with speed squared, peaks near 8.5 km, then falls as the air thins. The bucket cuts thrust from 25 s to 48 s.",
+  },
+  {
+    id: "loadQAlpha",
+    name: "Angle of attack and q·α",
+    title: "Angle of attack and q·α",
+    lede: "A crosswind tilts the air relative to the nose, and the bending load is dynamic pressure times that angle of attack, so the same wind hurts more when q is high.",
+    opener: "The sky-blue trace is q·α and the pale dashed line is 90 kPa·deg, so drag the rocket to change the crosswind or turn the gust on.",
+    live: ["qAlpha", "reference"],
+    askable: ["qAlpha", "reference", "attack", "qKpa"],
+    chartTitle: "Bending load q·α (kPa·deg)",
+    visual: "The climb matches Max-Q at 22 m/s². Crosswind sets angle of attack. A gust at 40 s lifts q·α near the q peak.",
+  },
+  {
+    id: "loadEnv",
+    name: "Heat shield and load limits",
+    title: "Heat shield and load limits",
+    lede: "Entry dumps speed into the air, so axial g follows density times speed squared while heat follows the square root of density times speed cubed, and the shield has a heat budget of 1.",
+    opener: "The sky-blue trace is heat fraction and the amber trace is axial g, so drag the rocket to change entry speed or lower the shield capacity.",
+    live: ["heatFrac", "gAxial"],
+    askable: ["heatFrac", "gAxial", "height", "rate"],
+    chartTitle: "Heat fraction and axial load",
+    visual: "The rocket falls from 2500 m. Drag brakes the speed. Heat accumulates. The pale line at 1.0 is the shield limit.",
+  },
+  {
+    id: "fatSN",
+    name: "Stress and cycles to failure",
+    title: "Stress and cycles to failure",
+    lede: "A part that survives one flight can still fail after many, and Basquin's law says the flights to failure fall as a power of the cyclic stress.",
+    opener: "The sky-blue trace is life consumed and the pale dashed line is the 140 MPa baseline, so drag the rocket to change the flight peak stress.",
+    live: ["damage", "reference"],
+    askable: ["damage", "reference"],
+    chartTitle: "Life consumed vs baseline (%)",
+    visual: "The rocket sits on the pad. Each flight adds a share of life. Raising stress from 140 MPa to 180 MPa with slope 4 uses life about 2.7 times faster.",
+  },
+  {
+    id: "fatMiner",
+    name: "Miner's rule across mixed flights",
+    title: "Miner's rule across mixed flights",
+    lede: "Miner adds each flight as one over the life at that flight's stress, so a hard landing spends several nominal flights of life in one step.",
+    opener: "The sky-blue staircase is cumulative damage D and the pale dashed line is the all-nominal baseline, so drag the rocket to change how many hard landings sit in the 20-flight history.",
+    live: ["damage", "reference"],
+    askable: ["damage", "reference"],
+    chartTitle: "Cumulative Miner damage (D)",
+    visual: "Twenty flights. Hard landings sit evenly through the history and jump the staircase. Failure is D = 1.",
+  },
+  {
+    id: "fatMargin",
+    name: "Factor of safety and scatter",
+    title: "Factor of safety and scatter",
+    lede: "A factor of safety puts the mean strength above the mean load, and failure still happens in the overlap where a high load meets a weak part.",
+    opener: "The sky-blue bell is the load and the amber bell is the strength, so drag the rocket to widen the load scatter or raise the factor of safety.",
+    live: ["loadPdf", "strengthPdf"],
+    askable: ["loadPdf", "strengthPdf"],
+    chartTitle: "Load vs strength distributions",
+    visual: "Both bells stay on screen from 50 MPa to 250 MPa. Wider load scatter grows the overlap. A higher factor of safety slides the strength bell right.",
+  },
 ];
 
 export function sceneById(id: SceneId) {
@@ -900,6 +1052,7 @@ export function durationOf(id: SceneId): number {
   if (isDescentScene(id)) return descentDuration(id);
   if (isPropellantScene(id)) return propDuration(id);
   if (isFrequencyScene(id)) return FREQ_TIME;
+  if (isReliabilityScene(id)) return reliabilityDuration(id);
   return 5;
 }
 
@@ -925,6 +1078,10 @@ export function isPropellantScene(id: SceneId): id is PropellantId {
 
 export function isFrequencyScene(id: SceneId): id is FreqId {
   return id.startsWith("freq");
+}
+
+export function isReliabilityScene(id: SceneId): id is ReliabilityId {
+  return id.startsWith("load") || id.startsWith("fat");
 }
 
 export function clampKnob(id: SceneId, value: number): number {
@@ -965,6 +1122,12 @@ export function clampKnob(id: SceneId, value: number): number {
   if (id === "freqMargin") return clampNamed("lag", value);
   if (id === "freqDelay") return clampNamed("sample", value);
   if (id === "freqNotch") return clampNamed("bend", value);
+  if (id === "loadMaxQ") return clampNamed("climbAcc", value);
+  if (id === "loadQAlpha") return clampNamed("relWind", value);
+  if (id === "loadEnv") return clampNamed("entrySpeed", value);
+  if (id === "fatSN") return clampNamed("relStress", value);
+  if (id === "fatMiner") return Math.round(clampNamed("hardCount", value));
+  if (id === "fatMargin") return clampNamed("relScatter", value);
   return value;
 }
 
@@ -1015,7 +1178,31 @@ function blank(t: number): Row {
     ideal: 0,
     isp: 0,
     push: 0,
+    qKpa: 0,
+    qAlpha: 0,
+    heatFrac: 0,
+    gAxial: 0,
+    damage: 0,
+    loadPdf: 0,
+    strengthPdf: 0,
   };
+}
+
+function fromReliabilitySample(row: ReliabilitySample): Row {
+  const next = blank(row.t);
+  next.height = row.height;
+  next.rate = row.rate;
+  next.accel = row.accel;
+  next.attack = row.attack;
+  next.qKpa = row.qKpa;
+  next.qAlpha = row.qAlpha;
+  next.heatFrac = row.heatFrac;
+  next.gAxial = row.gAxial;
+  next.damage = row.damage;
+  next.reference = row.reference;
+  next.loadPdf = row.loadPdf;
+  next.strengthPdf = row.strengthPdf;
+  return next;
 }
 
 export function springHeight(t: number, x0 = 1, v0 = 0): number {
@@ -1295,7 +1482,7 @@ function fromPropSample(row: PropSample): Row {
 }
 
 export function rowsFor(id: SceneId, knobs: Knobs): Row[] {
-  const key = `${id}|${knobs.dt}|${knobs.thrust}|${knobs.tau}|${knobs.ask}|${knobs.kp}|${knobs.ki}|${knobs.kd}|${knobs.perturb}|${knobs.unstable}|${knobs.coupling}|${knobs.extraThrust}|${knobs.yaw}|${knobs.pitch}|${knobs.tumble}|${knobs.rate}|${knobs.inertia}|${knobs.gimbal}|${knobs.margin}|${knobs.slosh}|${knobs.lift}|${knobs.lean}|${knobs.wind}|${knobs.trust}|${knobs.kick}|${knobs.hold}|${knobs.care}|${knobs.spend}|${knobs.cone}|${knobs.floor}|${knobs.pass}|${knobs.region}|${knobs.gust}|${knobs.fuel}|${knobs.noise}|${knobs.schedule}|${knobs.twist}|${knobs.method}|${knobs.x0}|${knobs.v0}|${knobs.lead}|${knobs.cause}|${knobs.ratio}|${knobs.isp}|${knobs.expand}|${knobs.split}|${knobs.structure}|${knobs.throttle}|${knobs.gain}|${knobs.damp}|${knobs.lag}|${knobs.sample}|${knobs.bend}|${knobs.notch}`;
+  const key = `${id}|${knobs.dt}|${knobs.thrust}|${knobs.tau}|${knobs.ask}|${knobs.kp}|${knobs.ki}|${knobs.kd}|${knobs.perturb}|${knobs.unstable}|${knobs.coupling}|${knobs.extraThrust}|${knobs.yaw}|${knobs.pitch}|${knobs.tumble}|${knobs.rate}|${knobs.inertia}|${knobs.gimbal}|${knobs.margin}|${knobs.slosh}|${knobs.lift}|${knobs.lean}|${knobs.wind}|${knobs.trust}|${knobs.kick}|${knobs.hold}|${knobs.care}|${knobs.spend}|${knobs.cone}|${knobs.floor}|${knobs.pass}|${knobs.region}|${knobs.gust}|${knobs.fuel}|${knobs.noise}|${knobs.schedule}|${knobs.twist}|${knobs.method}|${knobs.x0}|${knobs.v0}|${knobs.lead}|${knobs.cause}|${knobs.ratio}|${knobs.isp}|${knobs.expand}|${knobs.split}|${knobs.structure}|${knobs.throttle}|${knobs.gain}|${knobs.damp}|${knobs.lag}|${knobs.sample}|${knobs.bend}|${knobs.notch}|${knobs.climbAcc}|${knobs.qBucket}|${knobs.relWind}|${knobs.relGust}|${knobs.entrySpeed}|${knobs.shieldCap}|${knobs.relStress}|${knobs.snSlope}|${knobs.hardCount}|${knobs.hardStress}|${knobs.relScatter}|${knobs.relFS}`;
   if (rowCache && rowCache.key === key) return rowCache.rows;
 
   let rows: Row[];
@@ -1308,6 +1495,7 @@ export function rowsFor(id: SceneId, knobs: Knobs): Row[] {
   else if (isDescentScene(id)) rows = descentRows(id, knobs).map(fromDescentSample);
   else if (isPropellantScene(id)) rows = propRows(id, knobs).map(fromPropSample);
   else if (isFrequencyScene(id)) rows = freqRows(id, knobs).map(fromFreqSample);
+  else if (isReliabilityScene(id)) rows = reliabilityRows(id, knobs).map(fromReliabilitySample);
   else rows = loopRowsFor(id, knobs).map(fromLoopRow);
 
   rowCache = { key, rows };
@@ -1406,6 +1594,23 @@ export function bodyAt(id: SceneId, t: number, knobs: Knobs): BodyDraw {
     const flame = Math.min(1, 0.22 + Math.abs(here.thrust) / 50);
     return still(here.height, here.height, flame);
   }
+  if (isReliabilityScene(id)) {
+    const sample = reliabilityAt(id, t, knobs);
+    return {
+      height: sample.height,
+      truth: sample.height,
+      flame: sample.flame,
+      yaw: 0,
+      tilt: sample.tilt,
+      gimbal: 0,
+      slosh: 0,
+      cp: 0,
+      fill: 1,
+      drift: sample.drift,
+      aim: 0,
+      estimate: sample.height,
+    };
+  }
   if (isPropellantScene(id)) {
     const sample = propAt(id, t, knobs);
     // Staging is a speed picture: the frame is Δv, so the drop and the gap read.
@@ -1446,7 +1651,23 @@ export type PlotSeries = {
   axis: 0 | 1;
 };
 
-export type ColumnUnit = "m" | "m/s" | "m/s2" | "kg" | "N" | "Nm" | "deg" | "deg/s" | "s" | "unitless";
+export type ColumnUnit =
+  | "m"
+  | "m/s"
+  | "m/s2"
+  | "kg"
+  | "N"
+  | "Nm"
+  | "deg"
+  | "deg/s"
+  | "s"
+  | "unitless"
+  | "kPa"
+  | "kPa·deg"
+  | "g"
+  | "%"
+  | "MPa"
+  | "%/MPa";
 
 export const COLUMNS: Record<Column, { name: string; label: string; unit: ColumnUnit; words: string[] }> = {
   height: { name: "Height", label: "Height (m)", unit: "m", words: ["height", "state", "position"] },
@@ -1489,6 +1710,13 @@ export const COLUMNS: Record<Column, { name: string; label: string; unit: Column
   ideal: { name: "Ideal", label: "Ideal (m/s)", unit: "m/s", words: ["ideal", "single", "stage"] },
   isp: { name: "Isp", label: "Isp (s)", unit: "s", words: ["isp", "impulse", "specific"] },
   push: { name: "Pressure", label: "Pressure (N)", unit: "N", words: ["pressure", "bell", "exit"] },
+  qKpa: { name: "q", label: "q (kPa)", unit: "kPa", words: ["q", "dynamic", "pressure", "max-q"] },
+  qAlpha: { name: "q·α", label: "q·α (kPa·deg)", unit: "kPa·deg", words: ["qalpha", "bending", "alpha"] },
+  heatFrac: { name: "Heat frac", label: "Heat fraction", unit: "unitless", words: ["heat", "shield", "fraction"] },
+  gAxial: { name: "Axial g", label: "Axial g", unit: "g", words: ["g", "axial", "load"] },
+  damage: { name: "Damage", label: "Damage", unit: "unitless", words: ["damage", "life", "miner"] },
+  loadPdf: { name: "Load", label: "Load density", unit: "%/MPa", words: ["load", "pdf", "scatter"] },
+  strengthPdf: { name: "Strength", label: "Strength density", unit: "%/MPa", words: ["strength", "pdf", "margin"] },
 };
 
 export function columnName(column: Column): string {
@@ -1517,7 +1745,8 @@ export function visualContext(id: SceneId): string {
 
 export function seriesPoints(id: SceneId, column: Column, knobs: Knobs, until: number): [number, number][] {
   if (id === "step" && column === "stepped") return stairPoints(knobs.dt, until, knobs.method);
-  const rows = rowsFor(id, knobs).filter((row) => row.t <= until + 1e-9);
+  // fatMargin stores stress in t, starting at 50 MPa, so the live curtain must not hide the bells.
+  const rows = rowsFor(id, knobs).filter((row) => id === "fatMargin" || row.t <= until + 1e-9);
   // Estimate scene: chart sensor and estimate as errors from truth so the wave is visible.
   const points = rows.map((row) => {
     let value = row[column];
@@ -1556,6 +1785,9 @@ export function plotOf(id: SceneId, columns: Column[], knobs: Knobs, until: numb
     if (id === "loopError" && (column === "pHeight" || column === "dHeight" || column === "closedHeight" || column === "reference")) axis = 0;
     if (id === "loopMode" && column === "hiddenMode") axis = 1;
     if (id === "loopMode" && column === "measured") axis = 0;
+    if (id === "loadMaxQ" || id === "loadQAlpha" || id === "fatSN" || id === "fatMiner" || id === "fatMargin") axis = 0;
+    if (id === "loadEnv" && column === "heatFrac") axis = 0;
+    if (id === "loadEnv" && column === "gAxial") axis = 1;
     if (id === "vehAuto" && column === "estimate") axis = 1;
     if (id === "vehAuto" && column === "pitch") axis = 0;
     let name = COLUMNS[column].label;
@@ -1573,6 +1805,18 @@ export function plotOf(id: SceneId, columns: Column[], knobs: Knobs, until: numb
     if (id === "propStage" && column === "ideal") name = "One stage (m/s)";
     if (id === "propLoss" && column === "rate") name = "Speed (m/s)";
     if (id === "propLoss" && column === "ideal") name = "Ideal Δv (m/s)";
+    if (id === "loadMaxQ" && column === "qKpa") name = "q (kPa)";
+    if (id === "loadMaxQ" && column === "reference") name = "Limit 35 kPa";
+    if (id === "loadQAlpha" && column === "qAlpha") name = "q·α (kPa·deg)";
+    if (id === "loadQAlpha" && column === "reference") name = "Limit 90 kPa·deg";
+    if (id === "loadEnv" && column === "heatFrac") name = "Heat fraction";
+    if (id === "loadEnv" && column === "gAxial") name = "Axial g";
+    if (id === "fatSN" && column === "damage") name = "Life consumed (%)";
+    if (id === "fatSN" && column === "reference") name = "Baseline 140 MPa (%)";
+    if (id === "fatMiner" && column === "damage") name = "Damage D";
+    if (id === "fatMiner" && column === "reference") name = "All-nominal D";
+    if (id === "fatMargin" && column === "loadPdf") name = "Load";
+    if (id === "fatMargin" && column === "strengthPdf") name = "Strength";
     return {
       name,
       column,
@@ -1586,7 +1830,12 @@ export function plotOf(id: SceneId, columns: Column[], knobs: Knobs, until: numb
         column === "nonlinear" ||
         column === "openHeight" ||
         column === "measured" ||
-        column === "discrete",
+        column === "discrete" ||
+        column === "qKpa" ||
+        column === "qAlpha" ||
+        column === "heatFrac" ||
+        column === "damage" ||
+        column === "loadPdf",
       points: seriesPoints(id, column, knobs, until),
       axis,
     };
@@ -1617,6 +1866,28 @@ export function axisOf(id: SceneId, columns: Column[], knobs: Knobs): { y: [numb
       y2: pad(secondary, true),
     };
   }
+  if (id === "loadMaxQ") {
+    const hi = Math.max(35, ...primary);
+    return { y: pad([0, hi], true) };
+  }
+  if (id === "loadQAlpha") {
+    const hi = Math.max(25, ...primary);
+    return { y: pad([0, hi], true) };
+  }
+  if (id === "loadEnv") {
+    const heat = full.filter((series) => series.column === "heatFrac").flatMap((series) => series.points.map((point) => point[1]));
+    const axial = full.filter((series) => series.column === "gAxial").flatMap((series) => series.points.map((point) => point[1]));
+    return {
+      y: pad([0, Math.max(1, ...heat)], true),
+      y2: axial.length ? pad(axial, true) : undefined,
+    };
+  }
+  if (id === "fatSN") return { y: [0, 150] };
+  if (id === "fatMiner") {
+    const hi = Math.max(1.2, ...primary);
+    return { y: pad([0, hi], true) };
+  }
+  if (id === "fatMargin") return { y: pad(primary, true) };
   return {
     y: pad(primary, true),
     y2: secondary.length ? pad(secondary, false) : undefined,
@@ -1656,7 +1927,17 @@ function nice(lo: number, hi: number): [number, number] {
 function formatReadout(value: number, column: Column): string {
   const unit = COLUMNS[column].unit;
   const suffix =
-    unit === "deg" ? "°" : unit === "deg/s" ? "°/s" : unit === "Nm" ? " N·m" : unit === "unitless" ? "" : ` ${unit.replace("m/s2", "m/s²")}`;
+    unit === "deg"
+      ? "°"
+      : unit === "deg/s"
+        ? "°/s"
+        : unit === "Nm"
+          ? " N·m"
+          : unit === "unitless"
+            ? ""
+            : unit === "kPa·deg"
+              ? " kPa·deg"
+              : ` ${unit.replace("m/s2", "m/s²")}`;
   const digits = Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 10 ? 1 : 2;
   return `${value.toFixed(digits)}${suffix}`;
 }
@@ -1687,8 +1968,78 @@ function freqReadout(id: FreqId, t: number, knobs: Knobs): ReadoutLine[] {
   return lines;
 }
 
+function formatPf(pf: number): string {
+  const pct = pf * 100;
+  if (pct < 0.01) return `${pct.toFixed(3)}%`;
+  return `${pct.toFixed(2)}%`;
+}
+
+function reliabilityReadout(id: ReliabilityId, t: number, knobs: Knobs): ReadoutLine[] {
+  const here = reliabilityAt(id, t, knobs);
+  if (id === "loadMaxQ") {
+    const info = maxQInfo(knobs);
+    return [
+      { name: "Time", text: `${t.toFixed(2)} s` },
+      { name: "Peak q", text: `${info.peakQ.toFixed(1)} kPa`, column: "qKpa" },
+      { name: "Altitude", text: `${(here.height / 1000).toFixed(1)} km`, column: "height" },
+      { name: "Speed", text: `${here.rate.toFixed(0)} m/s`, column: "rate" },
+      { name: "q", text: `${here.qKpa.toFixed(1)} kPa`, column: "qKpa" },
+    ];
+  }
+  if (id === "loadQAlpha") {
+    const info = qAlphaInfo(knobs);
+    return [
+      { name: "Time", text: `${t.toFixed(2)} s` },
+      { name: "Peak q·α", text: `${info.peakQa.toFixed(1)} kPa·deg`, column: "qAlpha" },
+      { name: "Attack", text: `${here.attack.toFixed(1)}°`, column: "attack" },
+      { name: "q", text: `${here.qKpa.toFixed(1)} kPa`, column: "qKpa" },
+    ];
+  }
+  if (id === "loadEnv") {
+    const info = envInfo(knobs);
+    const heat = here.heatFrac > 1 ? `${here.heatFrac.toFixed(2)} (exceed)` : here.heatFrac.toFixed(2);
+    return [
+      { name: "Time", text: `${t.toFixed(2)} s` },
+      { name: "Heat frac", text: heat, column: "heatFrac" },
+      { name: "Peak g", text: `${info.peakG.toFixed(2)} g`, column: "gAxial" },
+      { name: "Speed", text: `${here.rate.toFixed(0)} m/s`, column: "rate" },
+    ];
+  }
+  if (id === "fatSN") {
+    const life = snLifeFlights(knobs.relStress, knobs.snSlope);
+    const ratio = Math.pow(knobs.relStress / 140, knobs.snSlope);
+    return [
+      { name: "Time", text: `${t.toFixed(1)}` },
+      { name: "Flights", text: `${t.toFixed(1)}` },
+      { name: "Life N", text: `${life.toFixed(0)} flights` },
+      { name: "Used", text: `${here.damage.toFixed(1)}%`, column: "damage" },
+      { name: "Ratio", text: `${ratio.toFixed(2)}×` },
+    ];
+  }
+  if (id === "fatMiner") {
+    const info = minerInfo(knobs);
+    const status = here.damage >= 1 ? "Failed" : "OK";
+    return [
+      { name: "Time", text: `${t.toFixed(1)}` },
+      { name: "Flights", text: `${t.toFixed(1)}` },
+      { name: "Damage D", text: here.damage.toFixed(3), column: "damage" },
+      { name: "Hard eq.", text: `${info.hardEq.toFixed(2)}` },
+      { name: "Status", text: status },
+    ];
+  }
+  const fit = interferencePf(knobs.relFS, knobs.relScatter);
+  return [
+    { name: "Time", text: `${t.toFixed(0)} MPa` },
+    { name: "FS", text: knobs.relFS.toFixed(2) },
+    { name: "Margin Z", text: `${fit.z.toFixed(2)} σ` },
+    { name: "P(fail)", text: formatPf(fit.pf) },
+    { name: "Load SD", text: `${knobs.relScatter.toFixed(0)} MPa` },
+  ];
+}
+
 export function readout(id: SceneId, t: number, knobs: Knobs): ReadoutLine[] {
   if (isFrequencyScene(id)) return freqReadout(id, t, knobs);
+  if (isReliabilityScene(id)) return reliabilityReadout(id, t, knobs);
   if (id === "state") {
     return [
       { name: "Time", text: `${t.toFixed(2)} s` },
@@ -2183,7 +2534,161 @@ export function knobsOf(id: SceneId, knobs: Knobs): KnobControl[] {
     ];
   }
   if (isFrequencyScene(id)) return freqKnobs(id, knobs);
+  if (isReliabilityScene(id)) return reliabilityKnobs(id, knobs);
   return [];
+}
+
+function reliabilityKnobs(id: ReliabilityId, knobs: Knobs): KnobControl[] {
+  if (id === "loadMaxQ") {
+    const info = maxQInfo(knobs);
+    const bucket = knobs.qBucket >= 0.5;
+    return [
+      knob(
+        "climbAcc",
+        "Climb",
+        knobs.climbAcc,
+        LIMITS.climbAcc.min,
+        LIMITS.climbAcc.max,
+        0.5,
+        `${knobs.climbAcc.toFixed(1)} m/s²`,
+        `peak q ${info.peakQ.toFixed(1)} kPa`,
+      ),
+      knob(
+        "qBucket",
+        "Bucket",
+        knobs.qBucket,
+        LIMITS.qBucket.min,
+        LIMITS.qBucket.max,
+        1,
+        bucket ? "on" : "off",
+        bucket ? "0.62× from 25 s to 48 s" : "full climb",
+      ),
+    ];
+  }
+  if (id === "loadQAlpha") {
+    const info = qAlphaInfo(knobs);
+    const gust = knobs.relGust >= 0.5;
+    return [
+      knob(
+        "relWind",
+        "Wind",
+        knobs.relWind,
+        LIMITS.relWind.min,
+        LIMITS.relWind.max,
+        0.5,
+        `${knobs.relWind.toFixed(1)} m/s`,
+        `peak q·α ${info.peakQa.toFixed(1)}`,
+      ),
+      knob(
+        "relGust",
+        "Gust",
+        knobs.relGust,
+        LIMITS.relGust.min,
+        LIMITS.relGust.max,
+        1,
+        gust ? "on" : "off",
+        gust ? "+12 m/s at 40 s" : "steady",
+      ),
+    ];
+  }
+  if (id === "loadEnv") {
+    const info = envInfo(knobs);
+    return [
+      knob(
+        "entrySpeed",
+        "Entry",
+        knobs.entrySpeed,
+        LIMITS.entrySpeed.min,
+        LIMITS.entrySpeed.max,
+        1,
+        `${knobs.entrySpeed.toFixed(0)} m/s`,
+        `peak ${info.peakG.toFixed(2)} g`,
+      ),
+      knob(
+        "shieldCap",
+        "Shield",
+        knobs.shieldCap,
+        LIMITS.shieldCap.min,
+        LIMITS.shieldCap.max,
+        0.05,
+        knobs.shieldCap.toFixed(2),
+        info.exceed ? "heat exceeds 1" : `heat ${info.heatFrac.toFixed(2)}`,
+      ),
+    ];
+  }
+  if (id === "fatSN") {
+    const life = snLifeFlights(knobs.relStress, knobs.snSlope);
+    return [
+      knob(
+        "relStress",
+        "Stress",
+        knobs.relStress,
+        LIMITS.relStress.min,
+        LIMITS.relStress.max,
+        1,
+        `${knobs.relStress.toFixed(0)} MPa`,
+        `N ${life.toFixed(0)} flights`,
+      ),
+      knob(
+        "snSlope",
+        "Slope",
+        knobs.snSlope,
+        LIMITS.snSlope.min,
+        LIMITS.snSlope.max,
+        0.1,
+        knobs.snSlope.toFixed(1),
+        "Basquin b",
+      ),
+    ];
+  }
+  if (id === "fatMiner") {
+    const info = minerInfo(knobs);
+    return [
+      knob(
+        "hardCount",
+        "Hard",
+        knobs.hardCount,
+        LIMITS.hardCount.min,
+        LIMITS.hardCount.max,
+        1,
+        `${Math.round(knobs.hardCount)}`,
+        `D ${info.damage.toFixed(3)}`,
+      ),
+      knob(
+        "hardStress",
+        "Hard S",
+        knobs.hardStress,
+        LIMITS.hardStress.min,
+        LIMITS.hardStress.max,
+        1,
+        `${knobs.hardStress.toFixed(0)} MPa`,
+        `${info.hardEq.toFixed(2)} nominal each`,
+      ),
+    ];
+  }
+  const fit = interferencePf(knobs.relFS, knobs.relScatter);
+  return [
+    knob(
+      "relScatter",
+      "Scatter",
+      knobs.relScatter,
+      LIMITS.relScatter.min,
+      LIMITS.relScatter.max,
+      0.5,
+      `${knobs.relScatter.toFixed(1)} MPa`,
+      `P(fail) ${formatPf(fit.pf)}`,
+    ),
+    knob(
+      "relFS",
+      "FS",
+      knobs.relFS,
+      LIMITS.relFS.min,
+      LIMITS.relFS.max,
+      0.05,
+      knobs.relFS.toFixed(2),
+      `Z ${fit.z.toFixed(2)}`,
+    ),
+  ];
 }
 
 function phaseText(pm: number | null): string {
@@ -2242,6 +2747,12 @@ export function dragHint(id: SceneId): string {
   if (id === "freqMargin") return "Drag to add delay";
   if (id === "freqDelay") return "Drag to set the sample time";
   if (id === "freqNotch") return "Drag to move the bend";
+  if (id === "loadMaxQ") return "Drag to set the climb";
+  if (id === "loadQAlpha") return "Drag to set the wind";
+  if (id === "loadEnv") return "Drag to set the entry speed";
+  if (id === "fatSN") return "Drag to set the stress";
+  if (id === "fatMiner") return "Drag to set the hard flights";
+  if (id === "fatMargin") return "Drag to set the scatter";
   return "Drag the rocket";
 }
 
@@ -2264,6 +2775,8 @@ export function viewSpan(id: SceneId, knobs: Knobs): { min: number; max: number 
     // Fixed frame. A settling hover stays in view. A runaway climbs out the top.
     return { min: 0, max: 2.4 };
   }
+  if (id === "fatSN" || id === "fatMiner" || id === "fatMargin") return { min: 0, max: 4 };
+  if (id === "loadEnv") return { min: 0, max: 2500 };
   const rows = rowsFor(id, knobs);
   if (id === "propStage") {
     let max = 1;
@@ -2285,7 +2798,7 @@ export function viewSpan(id: SceneId, knobs: Knobs): { min: number; max: number 
   return { min, max };
 }
 
-export type ChartMarker = { t: number; label: string };
+export type ChartMarker = { t: number; label: string; y?: number };
 
 export function chartMarkers(id: SceneId, knobs: Knobs): ChartMarker[] {
   if (id === "mass") return [{ t: BURN, label: "tank empty" }];
@@ -2356,6 +2869,16 @@ export function chartMarkers(id: SceneId, knobs: Knobs): ChartMarker[] {
     return markers;
   }
   if (isPropellantScene(id)) return propMarkers(id, knobs);
+  if (id === "loadMaxQ" && knobs.qBucket >= 0.5) {
+    return [
+      { t: 25, label: "bucket on" },
+      { t: 48, label: "bucket off" },
+    ];
+  }
+  if (id === "loadQAlpha" && knobs.relGust >= 0.5) return [{ t: 40, label: "gust" }];
+  if (id === "loadEnv") return [{ t: 0, label: "Shield limit", y: 1 }];
+  if (id === "fatSN") return [{ t: 0, label: "Failure (100%)", y: 100 }];
+  if (id === "fatMiner") return [{ t: 0, label: "Failure (D = 1)", y: 1 }];
   if (id === "loopSample") {
     const markers: ChartMarker[] = [{ t: 1, label: "target step" }];
     for (let t = knobs.dt; t < durationOf(id) - 1e-9; t += knobs.dt) {
@@ -2415,5 +2938,14 @@ export function chatBrief(id: SceneId, knobs: Knobs): string {
   if (isDescentScene(id)) return `${descentBrief(id, knobs)} Allowed chart columns: ${allowedList(id)}.`;
   if (isPropellantScene(id)) return `${propBrief(id, knobs)} Allowed chart columns: ${allowedList(id)}.`;
   if (isFrequencyScene(id)) return `${freqBrief(id, knobs)} Allowed chart columns: ${allowedList(id)}. The live chart is a Bode plot, so a click on it does not set the time.`;
+  if (isReliabilityScene(id)) {
+    const clock =
+      id === "fatMargin"
+        ? " The live chart is load and strength against stress, so a click on it does not set a flight time."
+        : id === "fatSN" || id === "fatMiner"
+          ? " The horizontal axis is flights."
+          : "";
+    return `${reliabilityBrief(id, knobs)} Allowed chart columns: ${allowedList(id)}.${clock}`;
+  }
   return `${scene.title}. Allowed chart columns: ${allowedList(id)}.`;
 }

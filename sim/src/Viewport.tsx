@@ -132,6 +132,12 @@ function dragValue(dy: number, scene: SceneId): void {
   if (scene === "freqMargin") setKnob("lag", clampKnob(scene, knobs.lag + dy * 0.004));
   if (scene === "freqDelay") setKnob("sample", clampKnob(scene, knobs.sample + dy * 0.0025));
   if (scene === "freqNotch") setKnob("bend", clampKnob(scene, knobs.bend + dy * 0.04));
+  if (scene === "loadMaxQ") setKnob("climbAcc", clampKnob(scene, knobs.climbAcc + dy * 0.08));
+  if (scene === "loadQAlpha") setKnob("relWind", clampKnob(scene, knobs.relWind + dy * 0.08));
+  if (scene === "loadEnv") setKnob("entrySpeed", clampKnob(scene, knobs.entrySpeed + dy * 0.2));
+  if (scene === "fatSN") setKnob("relStress", clampKnob(scene, knobs.relStress + dy * 0.3));
+  if (scene === "fatMiner") setKnob("hardCount", Math.round(clampKnob(scene, knobs.hardCount + dy * 0.04)));
+  if (scene === "fatMargin") setKnob("relScatter", clampKnob(scene, knobs.relScatter + dy * 0.08));
 }
 
 // Coil from the mount down to the mass. The ends pull in to the center line
