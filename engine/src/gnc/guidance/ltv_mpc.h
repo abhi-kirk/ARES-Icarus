@@ -24,6 +24,11 @@ struct MpcSolveResult {
 // step). Glide-slope inequalities are soft (slack + penalty).
 class LtvMpc {
 public:
+    LtvMpc() = default;
+    ~LtvMpc();
+    LtvMpc(const LtvMpc&) = delete;
+    LtvMpc& operator=(const LtvMpc&) = delete;
+
     void configure(
         int horizon,
         double dt,
@@ -56,6 +61,8 @@ public:
     );
 
 private:
+    void reset_workspace();
+
     int horizon_ = 50;
     double dt_ = 0.1;
     double w_pos_ = 40.0;
@@ -73,6 +80,19 @@ private:
     // Previous control sequence for OSQP warm start (length 3 * horizon).
     Eigen::VectorXd last_U_;
     bool have_warm_ = false;
+
+    // OSQPWorkspace lives across ticks. Stored as void* so this header stays
+    // free of osqp.h. Pattern vectors are the CSC structure OSQP saw at setup.
+    void* osqp_work_ = nullptr;
+    int osqp_n_var_ = 0;
+    int osqp_nA_ = 0;
+    // OSQP on this build uses 64-bit c_int, so the CSC index arrays are long long.
+    std::vector<long long> P_p_;
+    std::vector<long long> P_i_;
+    std::vector<double> P_x_;
+    std::vector<long long> A_p_;
+    std::vector<long long> A_i_;
+    std::vector<double> A_x_;
 };
 
 }  // namespace icarus

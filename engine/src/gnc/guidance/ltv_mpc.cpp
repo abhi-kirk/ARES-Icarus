@@ -14,66 +14,233 @@ namespace icarus {
 
 namespace {
 
-csc* owned_csc_from_triplets(
+// CSC stores one column at a time. Row indices inside a column stay sorted.
+void append_csc_entry(
+    std::vector<long long>& row_idx,
+    std::vector<double>& values,
+    int row,
+    double value
+) {
+    row_idx.push_back(static_cast<long long>(row));
+    values.push_back(value);
+}
+
+// Fixed P pattern (upper triangle). Axes x, y, z stay decoupled in A, B, Q,
+// and R, so Pu only couples thrust components that share an axis. Slack
+// columns are diagonal. Structural zeros stay in the pattern so later
+// osqp_update_P_A calls see the same p and i arrays as osqp_setup.
+void build_P_pattern(
+    int nU,
+    int n_var,
+    std::vector<long long>& P_p,
+    std::vector<long long>& P_i,
+    std::vector<double>& P_x
+) {
+    P_p.assign(static_cast<size_t>(n_var) + 1, 0);
+    P_i.clear();
+    P_x.clear();
+    for (int col = 0; col < n_var; ++col) {
+        P_p[static_cast<size_t>(col)] = static_cast<long long>(P_i.size());
+        if (col < nU) {
+            for (int row = 0; row <= col; ++row) {
+                if ((row % 3) != (col % 3)) continue;
+                append_csc_entry(P_i, P_x, row, 0.0);
+            }
+        } else {
+            append_csc_entry(P_i, P_x, col, 0.0);
+        }
+    }
+    P_p[static_cast<size_t>(n_var)] = static_cast<long long>(P_i.size());
+}
+
+void fill_P_values(
+    int nU,
+    int n_glide,
+    double w_glide_slack,
+    const Eigen::MatrixXd& Pu,
+    std::vector<double>& P_x
+) {
+    size_t k = 0;
+    for (int col = 0; col < nU; ++col) {
+        for (int row = 0; row <= col; ++row) {
+            if ((row % 3) != (col % 3)) continue;
+            P_x[k++] = Pu(row, col);
+        }
+    }
+    for (int i = 0; i < n_glide; ++i) {
+        P_x[k++] = 2.0 * w_glide_slack;
+    }
+}
+
+// Fixed A pattern. Thrust box is identity. Pointing rows touch Fx or Fy and
+// Fz of the same knot. Soft glide rows for knot k touch every prior thrust
+// on axis x (or y) and axis z, because Hx / Hy / Hz only have entries on
+// their own axis, plus the matching slack. Slack rows are identity.
+void build_A_pattern(
+    int N,
+    int nU,
+    int n_point,
+    int n_glide,
+    int n_var,
+    std::vector<long long>& A_p,
+    std::vector<long long>& A_i,
+    std::vector<double>& A_x
+) {
+    A_p.assign(static_cast<size_t>(n_var) + 1, 0);
+    A_i.clear();
+    A_x.clear();
+
+    const int glide_row0 = nU + n_point;
+    const int slack_row0 = glide_row0 + n_glide;
+
+    for (int col = 0; col < nU; ++col) {
+        A_p[static_cast<size_t>(col)] = static_cast<long long>(A_i.size());
+        append_csc_entry(A_i, A_x, col, 1.0);
+
+        const int knot = col / 3;
+        const int axis = col % 3;
+        if (n_point > 0) {
+            const int prow = nU + knot * 4;
+            if (axis == 0) {
+                append_csc_entry(A_i, A_x, prow + 0, 1.0);
+                append_csc_entry(A_i, A_x, prow + 1, -1.0);
+            } else if (axis == 1) {
+                append_csc_entry(A_i, A_x, prow + 2, 1.0);
+                append_csc_entry(A_i, A_x, prow + 3, -1.0);
+            } else {
+                append_csc_entry(A_i, A_x, prow + 0, 0.0);
+                append_csc_entry(A_i, A_x, prow + 1, 0.0);
+                append_csc_entry(A_i, A_x, prow + 2, 0.0);
+                append_csc_entry(A_i, A_x, prow + 3, 0.0);
+            }
+        }
+        if (n_glide > 0) {
+            for (int later = knot; later < N; ++later) {
+                const int grow = glide_row0 + later * 4;
+                if (axis == 0) {
+                    append_csc_entry(A_i, A_x, grow + 0, 0.0);
+                    append_csc_entry(A_i, A_x, grow + 1, 0.0);
+                } else if (axis == 1) {
+                    append_csc_entry(A_i, A_x, grow + 2, 0.0);
+                    append_csc_entry(A_i, A_x, grow + 3, 0.0);
+                } else {
+                    append_csc_entry(A_i, A_x, grow + 0, 0.0);
+                    append_csc_entry(A_i, A_x, grow + 1, 0.0);
+                    append_csc_entry(A_i, A_x, grow + 2, 0.0);
+                    append_csc_entry(A_i, A_x, grow + 3, 0.0);
+                }
+            }
+        }
+    }
+
+    if (n_glide > 0) {
+        for (int i = 0; i < n_glide; ++i) {
+            const int col = nU + i;
+            A_p[static_cast<size_t>(col)] = static_cast<long long>(A_i.size());
+            append_csc_entry(A_i, A_x, glide_row0 + i, -1.0);
+            append_csc_entry(A_i, A_x, slack_row0 + i, 1.0);
+        }
+    }
+    A_p[static_cast<size_t>(n_var)] = static_cast<long long>(A_i.size());
+}
+
+void fill_A_values(
+    int N,
+    int nU,
+    int n_point,
+    int n_glide,
+    double tan_point,
+    double tan_glide,
+    const Eigen::MatrixXd& H,
+    std::vector<double>& A_x
+) {
+    const int nx = 6;
+    size_t k = 0;
+    for (int col = 0; col < nU; ++col) {
+        A_x[k++] = 1.0;
+
+        const int knot = col / 3;
+        const int axis = col % 3;
+        if (n_point > 0) {
+            if (axis == 0) {
+                A_x[k++] = 1.0;
+                A_x[k++] = -1.0;
+            } else if (axis == 1) {
+                A_x[k++] = 1.0;
+                A_x[k++] = -1.0;
+            } else {
+                A_x[k++] = -tan_point;
+                A_x[k++] = -tan_point;
+                A_x[k++] = -tan_point;
+                A_x[k++] = -tan_point;
+            }
+        }
+        if (n_glide > 0) {
+            for (int later = knot; later < N; ++later) {
+                const double hx = H(later * nx + 0, col);
+                const double hy = H(later * nx + 1, col);
+                const double hz = H(later * nx + 2, col);
+                if (axis == 0) {
+                    A_x[k++] = hx - tan_glide * hz;
+                    A_x[k++] = -hx - tan_glide * hz;
+                } else if (axis == 1) {
+                    A_x[k++] = hy - tan_glide * hz;
+                    A_x[k++] = -hy - tan_glide * hz;
+                } else {
+                    A_x[k++] = hx - tan_glide * hz;
+                    A_x[k++] = -hx - tan_glide * hz;
+                    A_x[k++] = hy - tan_glide * hz;
+                    A_x[k++] = -hy - tan_glide * hz;
+                }
+            }
+        }
+    }
+    if (n_glide > 0) {
+        for (int i = 0; i < n_glide; ++i) {
+            A_x[k++] = -1.0;
+            A_x[k++] = 1.0;
+        }
+    }
+}
+
+csc wrap_csc(
     int rows,
     int cols,
-    const std::vector<c_int>& row_idx,
-    const std::vector<c_float>& values,
-    const std::vector<c_int>& col_ptr
+    std::vector<long long>& col_ptr,
+    std::vector<long long>& row_idx,
+    std::vector<double>& values
 ) {
-    const c_int nnz = static_cast<c_int>(values.size());
-    csc* M = csc_spalloc(rows, cols, nnz, 1, 0);
-    if (M == nullptr) return nullptr;
-    for (c_int k = 0; k < nnz; ++k) {
-        M->i[k] = row_idx[static_cast<size_t>(k)];
-        M->x[k] = values[static_cast<size_t>(k)];
-    }
-    for (int c = 0; c <= cols; ++c) {
-        M->p[c] = col_ptr[static_cast<size_t>(c)];
-    }
+    csc M;
+    M.nzmax = static_cast<c_int>(values.size());
+    M.m = rows;
+    M.n = cols;
+    M.p = col_ptr.data();
+    M.i = row_idx.data();
+    M.x = values.data();
+    M.nz = -1;
     return M;
 }
 
-csc* dense_to_csc_upper(const Eigen::MatrixXd& dense) {
-    const int n = static_cast<int>(dense.rows());
-    std::vector<c_int> row_idx;
-    std::vector<c_float> values;
-    std::vector<c_int> col_ptr(n + 1, 0);
-
-    for (int col = 0; col < n; ++col) {
-        col_ptr[col] = static_cast<c_int>(values.size());
-        for (int row = 0; row <= col; ++row) {
-            const double v = dense(row, col);
-            if (std::abs(v) < 1e-16) continue;
-            row_idx.push_back(row);
-            values.push_back(v);
-        }
-    }
-    col_ptr[n] = static_cast<c_int>(values.size());
-    return owned_csc_from_triplets(n, n, row_idx, values, col_ptr);
-}
-
-csc* dense_to_csc(const Eigen::MatrixXd& dense) {
-    const int rows = static_cast<int>(dense.rows());
-    const int cols = static_cast<int>(dense.cols());
-    std::vector<c_int> row_idx;
-    std::vector<c_float> values;
-    std::vector<c_int> col_ptr(cols + 1, 0);
-
-    for (int col = 0; col < cols; ++col) {
-        col_ptr[col] = static_cast<c_int>(values.size());
-        for (int row = 0; row < rows; ++row) {
-            const double v = dense(row, col);
-            if (std::abs(v) < 1e-16) continue;
-            row_idx.push_back(row);
-            values.push_back(v);
-        }
-    }
-    col_ptr[cols] = static_cast<c_int>(values.size());
-    return owned_csc_from_triplets(rows, cols, row_idx, values, col_ptr);
-}
-
 }  // namespace
+
+LtvMpc::~LtvMpc() {
+    reset_workspace();
+}
+
+void LtvMpc::reset_workspace() {
+    if (osqp_work_ != nullptr) {
+        osqp_cleanup(static_cast<OSQPWorkspace*>(osqp_work_));
+        osqp_work_ = nullptr;
+    }
+    osqp_n_var_ = 0;
+    osqp_nA_ = 0;
+    P_p_.clear();
+    P_i_.clear();
+    P_x_.clear();
+    A_p_.clear();
+    A_i_.clear();
+    A_x_.clear();
+}
 
 void LtvMpc::configure(
     int horizon,
@@ -89,6 +256,7 @@ void LtvMpc::configure(
     double drag_scale,
     double gravity
 ) {
+    reset_workspace();
     horizon_ = std::max(2, horizon);
     dt_ = std::max(0.05, dt);
     w_pos_ = w_pos;
@@ -194,8 +362,8 @@ MpcSolveResult LtvMpc::solve(
 
     Eigen::VectorXd Xref = Eigen::VectorXd::Zero(nX);
     Eigen::VectorXd Uref = Eigen::VectorXd::Zero(nU);
-    Eigen::MatrixXd Q = Eigen::MatrixXd::Zero(nX, nX);
-    Eigen::MatrixXd R = Eigen::MatrixXd::Zero(nU, nU);
+    Eigen::VectorXd q_diag = Eigen::VectorXd::Zero(nX);
+    Eigen::VectorXd r_diag = Eigen::VectorXd::Zero(nU);
 
     for (int k = 0; k < N; ++k) {
         const double tk = t + (k + 1) * dt_;
@@ -220,21 +388,26 @@ MpcSolveResult LtvMpc::solve(
         // Lateral position is weighted harder than altitude when a glide cone
         // is active, so the QP spends scarce tilt on staying in the funnel.
         const double w_xy = (glide_cone_deg_ < 89.9) ? (2.0 * w_p) : w_p;
-        Q(k * nx + 0, k * nx + 0) = w_xy;
-        Q(k * nx + 1, k * nx + 1) = w_xy;
-        Q(k * nx + 2, k * nx + 2) = w_p;
-        Q.block(k * nx + 3, k * nx + 3, 3, 3) = w_v * Eigen::Matrix3d::Identity();
-        R.block(k * nu, k * nu, nu, nu) = w_u_ * Eigen::Matrix3d::Identity();
+        q_diag(k * nx + 0) = w_xy;
+        q_diag(k * nx + 1) = w_xy;
+        q_diag(k * nx + 2) = w_p;
+        q_diag.segment(k * nx + 3, 3).setConstant(w_v);
+        r_diag.segment(k * nu, nu).setConstant(w_u_);
     }
 
     const Eigen::VectorXd affine = G * x0 + d;
     const Eigen::VectorXd bias = affine - Xref;
-    Eigen::MatrixXd Pu = 2.0 * (H.transpose() * Q * H + R);
-    Pu = 0.5 * (Pu + Pu.transpose());
-    for (int i = 0; i < nU; ++i) {
-        Pu(i, i) += 1e-8;
+    // Q and R are diagonal, so scale H by q_diag instead of forming the dense
+    // 300 x 300 Q (N = 50) and multiplying H^T Q H.
+    Eigen::MatrixXd QH = H;
+    for (int r = 0; r < nX; ++r) {
+        QH.row(r) *= q_diag(r);
     }
-    Eigen::VectorXd qu = 2.0 * H.transpose() * Q * bias - 2.0 * R * Uref;
+    Eigen::MatrixXd Pu = 2.0 * (H.transpose() * QH);
+    for (int i = 0; i < nU; ++i) {
+        Pu(i, i) += 2.0 * r_diag(i) + 1e-8;
+    }
+    Eigen::VectorXd qu = 2.0 * (QH.transpose() * bias) - 2.0 * r_diag.cwiseProduct(Uref);
 
     // Pointing cone on each control: |Fx|,|Fy| <= tan(point) * Fz (hard).
     const double point_rad = pointing_cone_deg_ * (3.14159265358979323846 / 180.0);
@@ -275,159 +448,146 @@ MpcSolveResult LtvMpc::solve(
 
     // Decision vector z = [U; s]. Pointing stays hard on U only.
     const int n_var = nU + n_glide;
-    Eigen::MatrixXd Pdense = Eigen::MatrixXd::Zero(n_var, n_var);
-    Pdense.topLeftCorner(nU, nU) = Pu;
-    for (int i = 0; i < n_glide; ++i) {
-        Pdense(nU + i, nU + i) = 2.0 * w_glide_slack;
-    }
-    Eigen::VectorXd qdense = Eigen::VectorXd::Zero(n_var);
-    qdense.head(nU) = qu;
+    std::vector<c_float> q_vec(static_cast<size_t>(n_var), 0.0);
+    for (int i = 0; i < nU; ++i) q_vec[static_cast<size_t>(i)] = qu(i);
 
     // Rows: thrust bounds (nU) + pointing (n_point) + soft glide (n_glide) + s >= 0 (n_glide).
     const int nA = nU + n_point + n_glide + n_glide;
-    Eigen::MatrixXd Afull = Eigen::MatrixXd::Zero(std::max(1, nA), n_var);
-    Eigen::VectorXd lfull = Eigen::VectorXd::Constant(std::max(1, nA), -OSQP_INFTY);
-    Eigen::VectorXd ufull = Eigen::VectorXd::Constant(std::max(1, nA), OSQP_INFTY);
+    std::vector<c_float> l_vec(static_cast<size_t>(nA), -OSQP_INFTY);
+    std::vector<c_float> u_vec(static_cast<size_t>(nA), OSQP_INFTY);
 
     // Thrust box on U.
-    Afull.block(0, 0, nU, nU) = Eigen::MatrixXd::Identity(nU, nU);
     for (int k = 0; k < N; ++k) {
-        lfull(k * nu + 0) = -thrust_max_;
-        ufull(k * nu + 0) = thrust_max_;
-        lfull(k * nu + 1) = -thrust_max_;
-        ufull(k * nu + 1) = thrust_max_;
-        lfull(k * nu + 2) = thrust_min_;
-        ufull(k * nu + 2) = thrust_max_;
+        l_vec[static_cast<size_t>(k * nu + 0)] = -thrust_max_;
+        u_vec[static_cast<size_t>(k * nu + 0)] = thrust_max_;
+        l_vec[static_cast<size_t>(k * nu + 1)] = -thrust_max_;
+        u_vec[static_cast<size_t>(k * nu + 1)] = thrust_max_;
+        l_vec[static_cast<size_t>(k * nu + 2)] = thrust_min_;
+        u_vec[static_cast<size_t>(k * nu + 2)] = thrust_max_;
     }
 
     int row = nU;
     if (n_point > 0) {
         for (int k = 0; k < N; ++k) {
-            const int u0 = k * nu;
-            Afull(row, u0 + 0) = 1.0;
-            Afull(row, u0 + 2) = -tan_point;
-            ufull(row) = 0.0;
+            u_vec[static_cast<size_t>(row)] = 0.0;
             ++row;
-            Afull(row, u0 + 0) = -1.0;
-            Afull(row, u0 + 2) = -tan_point;
-            ufull(row) = 0.0;
+            u_vec[static_cast<size_t>(row)] = 0.0;
             ++row;
-            Afull(row, u0 + 1) = 1.0;
-            Afull(row, u0 + 2) = -tan_point;
-            ufull(row) = 0.0;
+            u_vec[static_cast<size_t>(row)] = 0.0;
             ++row;
-            Afull(row, u0 + 1) = -1.0;
-            Afull(row, u0 + 2) = -tan_point;
-            ufull(row) = 0.0;
+            u_vec[static_cast<size_t>(row)] = 0.0;
             ++row;
         }
     }
 
     if (n_glide > 0) {
-        int s_i = 0;
         for (int k = 0; k < N; ++k) {
             // A_glide U - s <= b  =>  (e_x - tan e_z)^T (affine + H U) - s <= 0
             const int x_row = k * nx + 0;
             const int y_row = k * nx + 1;
             const int z_row = k * nx + 2;
-            Eigen::RowVectorXd Hx = H.row(x_row);
-            Eigen::RowVectorXd Hy = H.row(y_row);
-            Eigen::RowVectorXd Hz = H.row(z_row);
             const double ax = affine(x_row);
             const double ay = affine(y_row);
             const double az = affine(z_row);
 
             // px - tan*z <= pad_radius  =>  Hx U - tan Hz U - s <= -ax + tan az + pad
-            Afull.block(row, 0, 1, nU) = Hx - tan_glide * Hz;
-            Afull(row, nU + s_i) = -1.0;
-            ufull(row) = -ax + tan_glide * az + pad_radius;
+            u_vec[static_cast<size_t>(row)] = -ax + tan_glide * az + pad_radius;
             ++row;
-            ++s_i;
-
-            Afull.block(row, 0, 1, nU) = -Hx - tan_glide * Hz;
-            Afull(row, nU + s_i) = -1.0;
-            ufull(row) = ax + tan_glide * az + pad_radius;
+            u_vec[static_cast<size_t>(row)] = ax + tan_glide * az + pad_radius;
             ++row;
-            ++s_i;
-
-            Afull.block(row, 0, 1, nU) = Hy - tan_glide * Hz;
-            Afull(row, nU + s_i) = -1.0;
-            ufull(row) = -ay + tan_glide * az + pad_radius;
+            u_vec[static_cast<size_t>(row)] = -ay + tan_glide * az + pad_radius;
             ++row;
-            ++s_i;
-
-            Afull.block(row, 0, 1, nU) = -Hy - tan_glide * Hz;
-            Afull(row, nU + s_i) = -1.0;
-            ufull(row) = ay + tan_glide * az + pad_radius;
+            u_vec[static_cast<size_t>(row)] = ay + tan_glide * az + pad_radius;
             ++row;
-            ++s_i;
         }
 
         // s >= 0
         for (int i = 0; i < n_glide; ++i) {
-            Afull(row, nU + i) = 1.0;
-            lfull(row) = 0.0;
-            ufull(row) = OSQP_INFTY;
+            l_vec[static_cast<size_t>(row)] = 0.0;
+            u_vec[static_cast<size_t>(row)] = OSQP_INFTY;
             ++row;
         }
     }
 
-    csc* P_csc = dense_to_csc_upper(Pdense);
-    csc* A_csc = dense_to_csc(Afull.topRows(nA));
-    if (P_csc == nullptr || A_csc == nullptr) {
-        if (P_csc) c_free(P_csc);
-        if (A_csc) c_free(A_csc);
-        // Fall back to the reference ask, not pure hover.
-        result.force = Uref.segment(0, 3);
-        return result;
+    if (osqp_n_var_ != n_var || osqp_nA_ != nA || P_p_.empty() || A_p_.empty()) {
+        reset_workspace();
+        build_P_pattern(nU, n_var, P_p_, P_i_, P_x_);
+        build_A_pattern(N, nU, n_point, n_glide, n_var, A_p_, A_i_, A_x_);
+        osqp_n_var_ = n_var;
+        osqp_nA_ = nA;
+    }
+    fill_P_values(nU, n_glide, w_glide_slack, Pu, P_x_);
+    fill_A_values(N, nU, n_point, n_glide, tan_point, tan_glide, H, A_x_);
+
+    OSQPWorkspace* work = static_cast<OSQPWorkspace*>(osqp_work_);
+    if (work != nullptr) {
+        const c_int update_pa = osqp_update_P_A(
+            work,
+            P_x_.data(),
+            nullptr,
+            0,
+            A_x_.data(),
+            nullptr,
+            0
+        );
+        const c_int update_q = osqp_update_lin_cost(work, q_vec.data());
+        const c_int update_b = osqp_update_bounds(work, l_vec.data(), u_vec.data());
+        if (update_pa != 0 || update_q != 0 || update_b != 0) {
+            reset_workspace();
+            build_P_pattern(nU, n_var, P_p_, P_i_, P_x_);
+            build_A_pattern(N, nU, n_point, n_glide, n_var, A_p_, A_i_, A_x_);
+            osqp_n_var_ = n_var;
+            osqp_nA_ = nA;
+            fill_P_values(nU, n_glide, w_glide_slack, Pu, P_x_);
+            fill_A_values(N, nU, n_point, n_glide, tan_point, tan_glide, H, A_x_);
+            work = nullptr;
+        }
     }
 
-    std::vector<c_float> q_vec(n_var);
-    std::vector<c_float> l_vec(nA);
-    std::vector<c_float> u_vec(nA);
-    for (int i = 0; i < n_var; ++i) q_vec[i] = qdense(i);
-    for (int i = 0; i < nA; ++i) {
-        l_vec[i] = lfull(i);
-        u_vec[i] = ufull(i);
-    }
+    if (work == nullptr) {
+        csc P_csc = wrap_csc(n_var, n_var, P_p_, P_i_, P_x_);
+        csc A_csc = wrap_csc(nA, n_var, A_p_, A_i_, A_x_);
 
-    OSQPData data;
-    data.n = n_var;
-    data.m = nA;
-    data.P = P_csc;
-    data.q = q_vec.data();
-    data.A = A_csc;
-    data.l = l_vec.data();
-    data.u = u_vec.data();
+        OSQPData data;
+        data.n = n_var;
+        data.m = nA;
+        data.P = &P_csc;
+        data.q = q_vec.data();
+        data.A = &A_csc;
+        data.l = l_vec.data();
+        data.u = u_vec.data();
 
-    OSQPSettings settings;
-    osqp_set_default_settings(&settings);
-    settings.verbose = 0;
-    settings.warm_start = 1;
-    settings.max_iter = 4000;
-    settings.eps_abs = 1e-4;
-    settings.eps_rel = 1e-4;
+        OSQPSettings settings;
+        osqp_set_default_settings(&settings);
+        settings.verbose = 0;
+        settings.warm_start = 1;
+        settings.max_iter = 4000;
+        settings.eps_abs = 1e-5;
+        settings.eps_rel = 1e-5;
 
-    OSQPWorkspace* work = nullptr;
-    c_int setup_status = osqp_setup(&work, &data, &settings);
-    if (setup_status != 0 || work == nullptr) {
-        c_free(P_csc);
-        c_free(A_csc);
-        result.force = Uref.segment(0, 3);
-        return result;
+        c_int setup_status = osqp_setup(&work, &data, &settings);
+        if (setup_status != 0 || work == nullptr) {
+            if (work != nullptr) {
+                osqp_cleanup(work);
+            }
+            reset_workspace();
+            result.force = Uref.segment(0, 3);
+            return result;
+        }
+        osqp_work_ = work;
     }
 
     // Shift the previous U left by one step and warm-start OSQP (U only; slacks 0).
-    std::vector<c_float> warm(n_var, 0.0);
+    std::vector<c_float> warm(static_cast<size_t>(n_var), 0.0);
     if (have_warm_ && last_U_.size() == nU) {
         for (int i = 0; i < nU - nu; ++i) {
-            warm[i] = last_U_(i + nu);
+            warm[static_cast<size_t>(i)] = last_U_(i + nu);
         }
         for (int i = 0; i < nu; ++i) {
-            warm[nU - nu + i] = last_U_(nU - nu + i);
+            warm[static_cast<size_t>(nU - nu + i)] = last_U_(nU - nu + i);
         }
     } else {
-        for (int i = 0; i < nU; ++i) warm[i] = Uref(i);
+        for (int i = 0; i < nU; ++i) warm[static_cast<size_t>(i)] = Uref(i);
     }
     osqp_warm_start_x(work, warm.data());
 
@@ -458,7 +618,6 @@ MpcSolveResult LtvMpc::solve(
         if (x(2) <= 0.0) break;
     }
 
-    osqp_cleanup(work);
     return result;
 }
 
