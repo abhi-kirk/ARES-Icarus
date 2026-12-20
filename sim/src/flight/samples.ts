@@ -40,6 +40,22 @@ export type Sample = {
   gimbalTravel?: number;
   /** True once shield load exceeds shield capacity. */
   exceedHeat?: boolean;
+  /** ||p_est - p_true||, metres. */
+  estPosErr?: number;
+  /** ||v_est - v_true||, m/s. */
+  estVelErr?: number;
+  /** Attitude angle error, degrees. */
+  estAttErrDeg?: number;
+  /** Altimeter NIS r^2 / S. Zero when the altimeter did not update. */
+  nisAlt?: number;
+  /** 3D position NIS r^T S^-1 r. Zero when the position aid did not update. */
+  nisPos?: number;
+  /** Body-X specific-force residual, m/s^2. */
+  resAx?: number;
+  /** Body-Z specific-force residual, m/s^2. */
+  resAz?: number;
+  /** True when the altimeter update was dropped out. */
+  altDropped?: boolean;
   /** MPC predicted position at this sample, when the QP flew. */
   planX?: number;
   planY?: number;
@@ -171,6 +187,14 @@ export function parseSample(line: string): Sample | null {
     heatFrac: num(raw.heatFrac) ?? undefined,
     gimbalTravel: num(raw.gimbalTravel) ?? undefined,
     exceedHeat: typeof raw.exceedHeat === "boolean" ? raw.exceedHeat : undefined,
+    estPosErr: num(raw.estPosErr) ?? undefined,
+    estVelErr: num(raw.estVelErr) ?? undefined,
+    estAttErrDeg: num(raw.estAttErrDeg) ?? undefined,
+    nisAlt: num(raw.nisAlt) ?? undefined,
+    nisPos: num(raw.nisPos) ?? undefined,
+    resAx: num(raw.resAx) ?? undefined,
+    resAz: num(raw.resAz) ?? undefined,
+    altDropped: typeof raw.altDropped === "boolean" ? raw.altDropped : undefined,
     planX: planX ?? undefined,
     planY: planY ?? undefined,
     planZ: planZ ?? undefined,
@@ -298,6 +322,30 @@ export function sampleAt(samples: Sample[], time: number): Sample | null {
     exceedHeat: left.exceedHeat === undefined && right.exceedHeat === undefined
       ? undefined
       : left.exceedHeat === true || right.exceedHeat === true,
+    estPosErr: left.estPosErr === undefined || right.estPosErr === undefined
+      ? left.estPosErr ?? right.estPosErr
+      : mix(left.estPosErr, right.estPosErr, u),
+    estVelErr: left.estVelErr === undefined || right.estVelErr === undefined
+      ? left.estVelErr ?? right.estVelErr
+      : mix(left.estVelErr, right.estVelErr, u),
+    estAttErrDeg: left.estAttErrDeg === undefined || right.estAttErrDeg === undefined
+      ? left.estAttErrDeg ?? right.estAttErrDeg
+      : mix(left.estAttErrDeg, right.estAttErrDeg, u),
+    nisAlt: left.nisAlt === undefined || right.nisAlt === undefined
+      ? left.nisAlt ?? right.nisAlt
+      : mix(left.nisAlt, right.nisAlt, u),
+    nisPos: left.nisPos === undefined || right.nisPos === undefined
+      ? left.nisPos ?? right.nisPos
+      : mix(left.nisPos, right.nisPos, u),
+    resAx: left.resAx === undefined || right.resAx === undefined
+      ? left.resAx ?? right.resAx
+      : mix(left.resAx, right.resAx, u),
+    resAz: left.resAz === undefined || right.resAz === undefined
+      ? left.resAz ?? right.resAz
+      : mix(left.resAz, right.resAz, u),
+    altDropped: left.altDropped === undefined && right.altDropped === undefined
+      ? undefined
+      : left.altDropped === true || right.altDropped === true,
   };
 }
 

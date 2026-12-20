@@ -75,6 +75,9 @@ const NOMINAL = {
     fault_type: "none",
     fault_time: 0.0,
     fault_severity: 0.0,
+    nav_mode: "truth",
+    wind_to_planner: "true",
+    sensor_seed: 42,
     use_rerun: false,
     rerun_spawn_viewer: false,
     rerun_save_rrd: false,
@@ -119,6 +122,7 @@ export function caseFromRequest(body) {
     const padY = finite(sim.initial_pad_y_velocity);
     const faultTime = finite(sim.fault_time);
     const faultSev = finite(sim.fault_severity);
+    const sensorSeed = finite(sim.sensor_seed);
     if (typeof sim.controller === "string") {
       const mode = sim.controller.toLowerCase();
       if (mode === "pid" || mode === "mpc" || mode === "scvx") next.simulation.controller = mode;
@@ -138,6 +142,19 @@ export function caseFromRequest(body) {
     }
     if (faultTime !== null) next.simulation.fault_time = clamp(faultTime, 0, 120);
     if (faultSev !== null) next.simulation.fault_severity = clamp(faultSev, 0, 1);
+    if (typeof sim.nav_mode === "string") {
+      const nav = sim.nav_mode;
+      if (nav === "truth" || nav === "mekf") next.simulation.nav_mode = nav;
+    }
+    if (typeof sim.wind_to_planner === "string") {
+      const windKnow = sim.wind_to_planner;
+      if (windKnow === "true" || windKnow === "mean" || windKnow === "zero") {
+        next.simulation.wind_to_planner = windKnow;
+      }
+    }
+    if (sensorSeed !== null) {
+      next.simulation.sensor_seed = clamp(Math.trunc(sensorSeed), 0, 2147483647);
+    }
     if (height !== null) next.simulation.initial_z_pos = height;
     if (offset !== null) next.simulation.initial_x_pos = offset;
     if (descent !== null) next.simulation.initial_z_velocity = descent;

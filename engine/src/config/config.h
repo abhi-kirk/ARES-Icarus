@@ -141,6 +141,29 @@ struct SimConfig {
     bool rcs_cancel_gimbal = true;       // false = do not cancel gimbal torque with RCS
     double rcs_max_torque = 0.0;         // N·m, 0 = unlimited
 
+    // Slice E2: Navigation, sensor corruption, and wind knowledge.
+    // nav_mode: "truth" (legacy exact state) | "mekf" (closed-loop on estimate)
+    std::string nav_mode = "truth";
+    // wind_to_planner: "true" (legacy exact gust) | "mean" (bias only) | "zero"
+    std::string wind_to_planner = "true";
+    unsigned long sensor_seed = 42UL;
+
+    // IMU noise & bias (1-sigma continuous/discrete per-step defaults tuned for ~0.02 s step).
+    double imu_gyro_noise = 0.002;       // rad/s white noise
+    double imu_gyro_bias_rw = 0.0001;    // rad/s per sqrt(s) random walk
+    double imu_accel_noise = 0.05;       // m/s^2 white noise
+    double imu_accel_bias_step = 0.0;    // m/s^2 step bias on body Z at fault_time (0 = off)
+
+    // Altimeter (radar/baro) degradation.
+    double alt_dt = 0.1;                 // s between altimeter updates (0.1 s = 10 Hz)
+    double alt_noise_m = 0.5;            // m 1-sigma range noise
+    double alt_dropout_min_z = 0.0;      // m lower bound of dropout band (0..0 = off)
+    double alt_dropout_max_z = 0.0;      // m upper bound of dropout band
+
+    // Horizontal/3D radar-GNSS position aiding so the MEKF stays observable.
+    double nav_pos_dt = 0.1;             // s between 3D position updates
+    double nav_pos_noise_m = 0.5;        // m 1-sigma per-axis position noise
+
     bool use_rerun          = false;
     bool rerun_spawn_viewer = true;
     bool rerun_save_rrd     = true;

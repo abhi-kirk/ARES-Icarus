@@ -20,6 +20,8 @@
 #include "sim/flight_phase.h"
 #include "gnc/guidance/scvx_guidance.h"
 #include "gnc/guidance/soft_land_reference.h"
+#include "gnc/nav/mekf.h"
+#include "gnc/nav/sensors.h"
 
 #include <algorithm>
 #include <cmath>
@@ -183,6 +185,136 @@ void delivered_inertial_force(
     rotate_body_to_inertial(quat_from_state(at), Fx_b, Fy_b, Fz_b, Fx, Fy, Fz);
 }
 
+// Wind the planner is allowed to see. The plant still flies the true gust.
+Eigen::Vector3d planner_wind(const SimConfig& cfg, const WindModel& wind_model, double t) {
+    if (cfg.wind_to_planner == "zero") return Eigen::Vector3d::Zero();
+    if (cfg.wind_to_planner == "mean") return Eigen::Vector3d(cfg.wind_constant_x, cfg.wind_constant_y, 0.0);
+    return wind_model.wind_velocity(t);
+}
+
+// Body-frame specific force (thrust + aero) / m. Gravity is left out, matching an IMU.
+Eigen::Vector3d specific_force_body(
+    const State& state,
+    double fx,
+    double fy,
+    double fz,
+    const Eigen::Vector3d& wind,
+    double drag_scale,
+    double gravity,
+    bool planet_centered,
+    bool side_drag
+) {
+    const Quat attitude = quat_normalize(quat_from_state(state));
+    const double height = altitude_m(
+        state[POS_X], state[POS_Y], state[POS_Z], planet_centered
+    );
+    double nose_x = 0.0;
+    double nose_y = 0.0;
+    double nose_z = 1.0;
+    rotate_body_to_inertial(attitude, 0.0, 0.0, 1.0, nose_x, nose_y, nose_z);
+    double drag_x = 0.0;
+    double drag_y = 0.0;
+    double drag_z = 0.0;
+    aero_force(
+        state[VEL_X], state[VEL_Y], state[VEL_Z],
+        wind.x(), wind.y(), wind.z(),
+        height, drag_scale, gravity,
+        drag_x, drag_y, drag_z,
+        side_drag, nose_x, nose_y, nose_z
+    );
+    double fb_x = 0.0;
+    double fb_y = 0.0;
+    double fb_z = 0.0;
+    rotate_inertial_to_body(attitude, fx + drag_x, fy + drag_y, fz + drag_z, fb_x, fb_y, fb_z);
+    const double mass = std::max(MASS_DRY + std::max(0.0, state[FUEL]), 1.0);
+    return Eigen::Vector3d(fb_x / mass, fb_y / mass, fb_z / mass);
+}
+
+double attitude_error_deg(Quat q_est, Quat q_true) {
+    const Quat a = quat_normalize(q_est);
+    const Quat b = quat_normalize(q_true);
+    double dot = std::abs(a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z);
+    dot = std::clamp(dot, 0.0, 1.0);
+    return 2.0 * std::acos(dot) * (180.0 / 3.14159265358979323846);
+}
+
+// Expected body specific force from the pre-fault command plus drag,
+// rotated into the estimated attitude. Residuals compare the IMU to this.
+Eigen::Vector3d expected_specific_force(
+    const Quat& est_q,
+    const State& state,
+    double fx,
+    double fy,
+    double fz,
+    const Eigen::Vector3d& wind,
+    double drag_scale,
+    double gravity,
+    bool planet_centered,
+    bool side_drag
+) {
+    const double height = altitude_m(
+        state[POS_X], state[POS_Y], state[POS_Z], planet_centered
+    );
+    double nose_x = 0.0;
+    double nose_y = 0.0;
+    double nose_z = 1.0;
+    rotate_body_to_inertial(est_q, 0.0, 0.0, 1.0, nose_x, nose_y, nose_z);
+    double drag_x = 0.0;
+    double drag_y = 0.0;
+    double drag_z = 0.0;
+    aero_force(
+        state[VEL_X], state[VEL_Y], state[VEL_Z],
+        wind.x(), wind.y(), wind.z(),
+        height, drag_scale, gravity,
+        drag_x, drag_y, drag_z,
+        side_drag, nose_x, nose_y, nose_z
+    );
+    double fb_x = 0.0;
+    double fb_y = 0.0;
+    double fb_z = 0.0;
+    rotate_inertial_to_body(est_q, fx + drag_x, fy + drag_y, fz + drag_z, fb_x, fb_y, fb_z);
+    const double mass = std::max(MASS_DRY + std::max(0.0, state[FUEL]), 1.0);
+    return Eigen::Vector3d(fb_x / mass, fb_y / mass, fb_z / mass);
+}
+
+void write_nav_state(State& nav_state, const Mekf& mekf, const SensorReading& sensor) {
+    nav_state[POS_X] = mekf.p.x();
+    nav_state[POS_Y] = mekf.p.y();
+    nav_state[POS_Z] = mekf.p.z();
+    nav_state[VEL_X] = mekf.v.x();
+    nav_state[VEL_Y] = mekf.v.y();
+    nav_state[VEL_Z] = mekf.v.z();
+    nav_state[QW] = mekf.q.w;
+    nav_state[QX] = mekf.q.x;
+    nav_state[QY] = mekf.q.y;
+    nav_state[QZ] = mekf.q.z;
+    const Eigen::Vector3d omega = sensor.gyro_meas - mekf.bg;
+    nav_state[WX] = omega.x();
+    nav_state[WY] = omega.y();
+    nav_state[WZ] = omega.z();
+}
+
+void fill_nav_sample(
+    FlightSample& sample,
+    const State& state,
+    const Mekf& mekf,
+    const SensorReading& sensor,
+    double res_ax,
+    double res_az
+) {
+    if (!mekf.ready()) return;
+    const Eigen::Vector3d p_true(state[POS_X], state[POS_Y], state[POS_Z]);
+    const Eigen::Vector3d v_true(state[VEL_X], state[VEL_Y], state[VEL_Z]);
+    sample.est_pos_err = (mekf.p - p_true).norm();
+    sample.est_vel_err = (mekf.v - v_true).norm();
+    sample.est_att_err_deg = attitude_error_deg(mekf.q, quat_from_state(state));
+    sample.nis_alt = mekf.nis_alt;
+    sample.nis_pos = mekf.nis_pos;
+    sample.res_ax = res_ax;
+    sample.res_az = res_az;
+    sample.alt_dropped = sensor.alt_dropped;
+}
+
 }  // namespace
 
 void Simulator::run(
@@ -245,6 +377,14 @@ void Simulator::run(
 
     const bool use_mpc = (cfg.controller == "mpc");
     const bool use_scvx = (cfg.controller == "scvx");
+    // Sensors and the MEKF run in both nav modes so residuals always stream.
+    // Controllers read the estimate only when nav_mode is "mekf".
+    SensorSuite sensors(cfg);
+    SensorReading last_sensor;
+    Mekf mekf(cfg);
+    double last_res_ax = 0.0;
+    double last_res_az = 0.0;
+    bool nav_predicted = false;
     SoftLandReference soft_ref;
     LtvMpc mpc;
     MpcSolveResult last_plan;
@@ -288,7 +428,7 @@ void Simulator::run(
         // An entry coast is not a landing problem. The first solve waits
         // until the brake has put the rocket on a hop these laws already fly.
         if (!cfg.entry && !cfg.ascent) {
-            Eigen::Vector3d wind0 = wind_model.wind_velocity(t);
+            Eigen::Vector3d wind0 = planner_wind(cfg, wind_model, t);
             last_plan = mpc.solve(
                 t,
                 Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
@@ -323,7 +463,7 @@ void Simulator::run(
         );
         if (!cfg.entry && !cfg.ascent) {
             Eigen::Vector2d pad0 = landing_pad.pad_position(t);
-            Eigen::Vector3d wind0 = wind_model.wind_velocity(t);
+            Eigen::Vector3d wind0 = planner_wind(cfg, wind_model, t);
             last_plan = scvx.solve(
                 t,
                 Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
@@ -412,16 +552,79 @@ void Simulator::run(
         }
     }
 
+    auto run_nav = [&](
+        double t_now,
+        double dt,
+        bool do_predict,
+        double fx_imu,
+        double fy_imu,
+        double fz_imu,
+        double fx_pre,
+        double fy_pre,
+        double fz_pre
+    ) {
+        if (planet_frame || !mekf.ready()) return;
+        mekf.clear_nis();
+        const bool side_drag_s = cfg.aero || entry_phase == EntryPhase::Belly;
+        const Eigen::Vector3d wind_s = wind_model.wind_velocity(t_now);
+        const Eigen::Vector3d force_s = specific_force_body(
+            state, fx_imu, fy_imu, fz_imu, wind_s,
+            cfg.drag_scale, gravity, planet_frame, side_drag_s
+        );
+        const double alt_s = altitude_m(
+            state[POS_X], state[POS_Y], state[POS_Z], planet_frame
+        );
+        const bool bias_step_active = (t_now >= t_start + cfg.fault_time);
+        last_sensor = sensors.sample(
+            t_now,
+            dt,
+            Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
+            Eigen::Vector3d(state[VEL_X], state[VEL_Y], state[VEL_Z]),
+            quat_from_state(state),
+            Eigen::Vector3d(state[WX], state[WY], state[WZ]),
+            force_s,
+            alt_s,
+            bias_step_active
+        );
+        if (do_predict) {
+            mekf.predict(dt, last_sensor.gyro_meas, last_sensor.accel_meas, gravity);
+        }
+        if (last_sensor.alt_valid) {
+            mekf.update_alt(last_sensor.alt_meas, cfg.alt_noise_m);
+        }
+        if (last_sensor.pos_valid) {
+            mekf.update_pos(last_sensor.pos_meas, cfg.nav_pos_noise_m);
+        }
+        const Eigen::Vector3d expected = expected_specific_force(
+            mekf.q, state, fx_pre, fy_pre, fz_pre, wind_s,
+            cfg.drag_scale, gravity, planet_frame, side_drag_s
+        );
+        last_res_ax = last_sensor.accel_meas.x() - expected.x();
+        last_res_az = last_sensor.accel_meas.z() - expected.z();
+        nav_predicted = true;
+    };
+
+    if (!planet_frame) {
+        mekf.init(
+            Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
+            Eigen::Vector3d(state[VEL_X], state[VEL_Y], state[VEL_Z]),
+            quat_from_state(state)
+        );
+        run_nav(t, dt_inner_v, false, Fx_act, Fy_act, Fz_act, Fx_act, Fy_act, Fz_act);
+    }
+
     if (emit != nullptr) {
         Eigen::Vector2d pad0 = landing_pad.pad_position(t);
         Eigen::Vector3d wind0 = wind_model.wind_velocity(t);
         const bool side_drag0 = cfg.aero || entry_phase == EntryPhase::Belly;
-        (*emit)(sample_from(
+        FlightSample sample0 = sample_from(
             t, state, Fx_act, Fy_act, Fz_act, pad0[0], pad0[1], gimbal_x, gimbal_y,
             (use_mpc || use_scvx) ? &last_plan : nullptr, cfg.gravity, planet_frame,
             wind0, side_drag0, cfg.drag_scale, shield_load, cfg.shield_capacity,
             gimbal_travel, heat_failed
-        ));
+        );
+        fill_nav_sample(sample0, state, mekf, last_sensor, last_res_ax, last_res_az);
+        (*emit)(sample0);
     }
 
     while (state[POS_Z] > 0.0 && !heat_failed && !below_surface && !should_stop(t, time_limit, stop)) {
@@ -469,6 +672,14 @@ void Simulator::run(
                 // the hop does not inherit a sideways command.
                 guidance.initialize(state);
                 guidance_h.initialize(state, pad_pos, pad_vel);
+                mekf.init(
+                    Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
+                    Eigen::Vector3d(state[VEL_X], state[VEL_Y], state[VEL_Z]),
+                    quat_from_state(state)
+                );
+                sensors.reset_cadence(t);
+                nav_predicted = false;
+                run_nav(t, dt_inner_v, false, Fx_act, Fy_act, Fz_act, Fx_act, Fy_act, Fz_act);
             }
             if (!guide) {
                 Fx_cmd = ask.fx;
@@ -477,13 +688,21 @@ void Simulator::run(
                 attitude_cmd = ask.attitude;
             }
         }
+
+        // Controllers fly the MEKF estimate in "mekf" mode. The plant, the
+        // touchdown test, and the streamed truth state stay on `state`.
+        State nav_state = state;
+        if (cfg.nav_mode == "mekf" && !planet_frame && mekf.ready()) {
+            write_nav_state(nav_state, mekf, last_sensor);
+        }
+
         if (guide && use_mpc) {
             if (force_solve || sim_counter % mpc_divider == 0) {
                 const double mass = MASS_DRY + state[FUEL];
                 soft_ref.build(
                     t,
-                    Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
-                    Eigen::Vector3d(state[VEL_X], state[VEL_Y], state[VEL_Z]),
+                    Eigen::Vector3d(nav_state[POS_X], nav_state[POS_Y], nav_state[POS_Z]),
+                    Eigen::Vector3d(nav_state[VEL_X], nav_state[VEL_Y], nav_state[VEL_Z]),
                     mass,
                     cfg.thrust_min,
                     cfg.thrust_max,
@@ -493,11 +712,11 @@ void Simulator::run(
                     pad_pos[1],
                     gravity
                 );
-                Eigen::Vector3d wind_now = wind_model.wind_velocity(t);
+                Eigen::Vector3d wind_now = planner_wind(cfg, wind_model, t);
                 last_plan = mpc.solve(
                     t,
-                    Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
-                    Eigen::Vector3d(state[VEL_X], state[VEL_Y], state[VEL_Z]),
+                    Eigen::Vector3d(nav_state[POS_X], nav_state[POS_Y], nav_state[POS_Z]),
+                    Eigen::Vector3d(nav_state[VEL_X], nav_state[VEL_Y], nav_state[VEL_Z]),
                     mass,
                     pad_pos[0],
                     pad_pos[1],
@@ -514,17 +733,17 @@ void Simulator::run(
             // goes vertical. One new plan once the divert is mostly done,
             // and one more once the rocket is low, take that speed off.
             // A plan that does not land leaves the burn we already have.
-            const bool mid_update = !scvx_refined && state[POS_Z] < 40.0 && state[POS_Z] > 8.0;
-            const bool late_update = scvx_refined && !scvx_late && state[POS_Z] < 12.0 && state[POS_Z] > 3.0;
+            const bool mid_update = !scvx_refined && nav_state[POS_Z] < 40.0 && nav_state[POS_Z] > 8.0;
+            const bool late_update = scvx_refined && !scvx_late && nav_state[POS_Z] < 12.0 && nav_state[POS_Z] > 3.0;
             if (force_solve || mid_update || late_update) {
                 if (mid_update) scvx_refined = true;
                 if (late_update) scvx_late = true;
                 const double mass = MASS_DRY + state[FUEL];
-                Eigen::Vector3d wind_now = wind_model.wind_velocity(t);
+                Eigen::Vector3d wind_now = planner_wind(cfg, wind_model, t);
                 last_plan = scvx.solve(
                     t,
-                    Eigen::Vector3d(state[POS_X], state[POS_Y], state[POS_Z]),
-                    Eigen::Vector3d(state[VEL_X], state[VEL_Y], state[VEL_Z]),
+                    Eigen::Vector3d(nav_state[POS_X], nav_state[POS_Y], nav_state[POS_Z]),
+                    Eigen::Vector3d(nav_state[VEL_X], nav_state[VEL_Y], nav_state[VEL_Z]),
                     mass,
                     pad_pos[0],
                     pad_pos[1],
@@ -540,7 +759,7 @@ void Simulator::run(
             // climbs the rocket back up, and the sink that follows burns
             // fuel the tracking planner does not spend. Keep a mild descent
             // so the hop finishes in the landing window.
-            if (state[POS_Z] < 3.0 && state[VEL_Z] > -1.6 && state[VEL_Z] < 0.4) {
+            if (nav_state[POS_Z] < 3.0 && nav_state[VEL_Z] > -1.6 && nav_state[VEL_Z] < 0.4) {
                 const double mass_now = MASS_DRY + state[FUEL];
                 const double az = Fz_cmd / std::max(mass_now, 1.0) - gravity;
                 if (az > -0.4 && Fz_cmd > 1.0) {
@@ -554,14 +773,14 @@ void Simulator::run(
                 }
             }
         } else if (guide) {
-            ref_vel_z = guidance.compute(state);
+            ref_vel_z = guidance.compute(nav_state);
             const double feedforward = (MASS_DRY + state[FUEL]) * gravity;
-            Fz_cmd = vel_ctrl.compute(state[VEL_Z], ref_vel_z, feedforward);
+            Fz_cmd = vel_ctrl.compute(nav_state[VEL_Z], ref_vel_z, feedforward);
 
             if (sim_counter % inner_loop_divider == 0) {
-                ref_vel_xy = guidance_h.compute(state, pad_pos, pad_vel);
-                Fx_cmd = vel_ctrl_h_x.compute(state[VEL_X], ref_vel_xy[0]);
-                Fy_cmd = vel_ctrl_h_y.compute(state[VEL_Y], ref_vel_xy[1]);
+                ref_vel_xy = guidance_h.compute(nav_state, pad_pos, pad_vel);
+                Fx_cmd = vel_ctrl_h_x.compute(nav_state[VEL_X], ref_vel_xy[0]);
+                Fy_cmd = vel_ctrl_h_y.compute(nav_state[VEL_Y], ref_vel_xy[1]);
             }
             prefer_vertical_thrust(
                 Fx_cmd, Fy_cmd, Fz_cmd,
@@ -587,6 +806,12 @@ void Simulator::run(
             cfg.thrust_tau,
             cfg.thrust_slew
         );
+
+        // Prefault lagged command. Residuals compare the IMU to this ask,
+        // so a thrust_drop shows up as a sharp negative body-Z residual.
+        const double Fx_act_prefault = Fx_act;
+        const double Fy_act_prefault = Fy_act;
+        const double Fz_act_prefault = Fz_act;
 
         // Partial cluster flameout: cap delivered thrust after the lag.
         // Severity is capped at 0.9 so a test can model 10% to 90% ceiling loss
@@ -688,7 +913,7 @@ void Simulator::run(
             double ex = 0.0;
             double ey = 0.0;
             double ez = 0.0;
-            attitude_error_body(quat_from_state(state), attitude_cmd, ex, ey, ez);
+            attitude_error_body(quat_from_state(nav_state), attitude_cmd, ex, ey, ez);
             // (kp/kd) times the error is the rate this loop settles to. A half
             // turn at the old gains asked for hundreds of degrees per second.
             // Hold that settled rate near 35 deg/s so the flip takes several
@@ -701,9 +926,9 @@ void Simulator::run(
             ex = std::clamp(ex, -max_error, max_error);
             ey = std::clamp(ey, -max_error, max_error);
             ez = std::clamp(ez, -max_error, max_error);
-            double tau_x = tau_kp * ex - tau_kd * state[WX];
-            double tau_y = tau_kp * ey - tau_kd * state[WY];
-            double tau_z = tau_kp_z * ez - tau_kd_z * state[WZ];
+            double tau_x = tau_kp * ex - tau_kd * nav_state[WX];
+            double tau_y = tau_kp * ey - tau_kd * nav_state[WY];
+            double tau_z = tau_kp_z * ez - tau_kd_z * nav_state[WZ];
             const bool cancel_gimbal =
                 cfg.rcs_cancel_gimbal &&
                 !(fault_active && (cfg.fault_type == "gimbal_stuck" || cfg.fault_type == "cg_shift"));
@@ -806,6 +1031,16 @@ void Simulator::run(
         prev_gimbal_x = gimbal_x;
         prev_gimbal_y = gimbal_y;
 
+        // Sample, predict, and update after the plant step. Truth mode still
+        // runs this so residuals stream; only "mekf" feeds the estimate back.
+        run_nav(
+            t,
+            dt_inner_v,
+            nav_predicted,
+            Fx_log, Fy_log, Fz_log,
+            Fx_act_prefault, Fy_act_prefault, Fz_act_prefault
+        );
+
 #ifndef ICARUS_NO_RERUN
         if (logger != nullptr) {
             logger->log(t, state, Fx_log, Fy_log, Fz_log, pad_pos[0], pad_pos[1], ref_vel_z, guidance.ref_vel_target());
@@ -818,12 +1053,14 @@ void Simulator::run(
             Eigen::Vector2d pad_now = landing_pad.pad_position(t);
             Eigen::Vector3d wind_now = wind_model.wind_velocity(t);
             const bool side_drag = cfg.aero || entry_phase == EntryPhase::Belly;
-            (*emit)(sample_from(
+            FlightSample sample = sample_from(
                 t, state, Fx_log, Fy_log, Fz_log, pad_now[0], pad_now[1], gimbal_x, gimbal_y,
                 (use_mpc || use_scvx) ? &last_plan : nullptr, cfg.gravity, planet_frame,
                 wind_now, side_drag, cfg.drag_scale, shield_load, cfg.shield_capacity,
                 gimbal_travel, heat_failed
-            ));
+            );
+            fill_nav_sample(sample, state, mekf, last_sensor, last_res_ax, last_res_az);
+            (*emit)(sample);
         }
     }
 }

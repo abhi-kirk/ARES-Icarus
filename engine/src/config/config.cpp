@@ -113,6 +113,48 @@ bool apply_config(const json& j, Config& config) {
         config.simulation.rcs_max_torque = j["simulation"].value("rcs_max_torque", 0.0);
         if (config.simulation.rcs_max_torque < 0.0) config.simulation.rcs_max_torque = 0.0;
 
+        // Defaults keep a case that omits these fields on exact state and exact wind.
+        config.simulation.nav_mode = j["simulation"].value("nav_mode", std::string("truth"));
+        if (config.simulation.nav_mode != "mekf") {
+            config.simulation.nav_mode = "truth";
+        }
+        config.simulation.wind_to_planner = j["simulation"].value("wind_to_planner", std::string("true"));
+        if (config.simulation.wind_to_planner != "mean" &&
+            config.simulation.wind_to_planner != "zero") {
+            config.simulation.wind_to_planner = "true";
+        }
+        config.simulation.sensor_seed = j["simulation"].value("sensor_seed", 42UL);
+
+        config.simulation.imu_gyro_noise = j["simulation"].value("imu_gyro_noise", 0.002);
+        if (config.simulation.imu_gyro_noise < 0.0) config.simulation.imu_gyro_noise = 0.0;
+        config.simulation.imu_gyro_bias_rw = j["simulation"].value("imu_gyro_bias_rw", 0.0001);
+        if (config.simulation.imu_gyro_bias_rw < 0.0) config.simulation.imu_gyro_bias_rw = 0.0;
+        config.simulation.imu_accel_noise = j["simulation"].value("imu_accel_noise", 0.05);
+        if (config.simulation.imu_accel_noise < 0.0) config.simulation.imu_accel_noise = 0.0;
+        config.simulation.imu_accel_bias_step = j["simulation"].value("imu_accel_bias_step", 0.0);
+
+        config.simulation.alt_dt = j["simulation"].value("alt_dt", 0.1);
+        if (config.simulation.alt_dt < 1e-6) {
+            config.simulation.alt_dt = 0.1;
+        } else if (config.simulation.alt_dt < 0.02) {
+            config.simulation.alt_dt = 0.02;
+        }
+        config.simulation.alt_noise_m = j["simulation"].value("alt_noise_m", 0.5);
+        if (config.simulation.alt_noise_m < 0.0) config.simulation.alt_noise_m = 0.0;
+        config.simulation.alt_dropout_min_z = j["simulation"].value("alt_dropout_min_z", 0.0);
+        if (config.simulation.alt_dropout_min_z < 0.0) config.simulation.alt_dropout_min_z = 0.0;
+        config.simulation.alt_dropout_max_z = j["simulation"].value("alt_dropout_max_z", 0.0);
+        if (config.simulation.alt_dropout_max_z < 0.0) config.simulation.alt_dropout_max_z = 0.0;
+
+        config.simulation.nav_pos_dt = j["simulation"].value("nav_pos_dt", 0.1);
+        if (config.simulation.nav_pos_dt < 1e-6) {
+            config.simulation.nav_pos_dt = 0.1;
+        } else if (config.simulation.nav_pos_dt < 0.02) {
+            config.simulation.nav_pos_dt = 0.02;
+        }
+        config.simulation.nav_pos_noise_m = j["simulation"].value("nav_pos_noise_m", 0.5);
+        if (config.simulation.nav_pos_noise_m < 0.0) config.simulation.nav_pos_noise_m = 0.0;
+
         config.simulation.use_rerun          = j["simulation"].value("use_rerun", false);
         config.simulation.rerun_spawn_viewer = j["simulation"].value("rerun_spawn_viewer", true);
         config.simulation.rerun_save_rrd     = j["simulation"].value("rerun_save_rrd", true);

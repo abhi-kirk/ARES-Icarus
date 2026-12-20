@@ -57,6 +57,15 @@ struct FlightSample {
     double heat_frac = 0.0;      // shield_load / shield_capacity (0 if capacity <= 0)
     double gimbal_travel = 0.0;  // Cumulative |delta_gx| + |delta_gy| (rad)
     bool exceed_heat = false;    // True once shield_load > shield_capacity
+    // Slice E2: MEKF estimation errors & residuals.
+    double est_pos_err = 0.0;     // ||p_est - p_true|| (m)
+    double est_vel_err = 0.0;     // ||v_est - v_true|| (m/s)
+    double est_att_err_deg = 0.0; // attitude angle error (deg)
+    double nis_alt = 0.0;         // altimeter NIS (r^2 / S); 0 when not updated
+    double nis_pos = 0.0;         // 3D position NIS (r^T S^-1 r); 0 when not updated
+    double res_ax = 0.0;          // body-X specific-force residual (m/s^2)
+    double res_az = 0.0;          // body-Z specific-force residual (m/s^2)
+    bool alt_dropped = false;     // true when altimeter update was dropped out
     // MPC predicted position at this sample (inertial). Valid when plan_valid.
     double plan_x = 0.0;
     double plan_y = 0.0;
