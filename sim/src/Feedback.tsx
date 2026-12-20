@@ -50,7 +50,7 @@ export function Feedback() {
 
   return (
     <div className="feedback" ref={root}>
-      <button type="button" className="feedback-open" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+      <button type="button" className="topbar-ghost" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
         Feedback
       </button>
       {open ? (

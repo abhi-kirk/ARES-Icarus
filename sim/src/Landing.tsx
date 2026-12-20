@@ -340,7 +340,15 @@ export function Landing() {
             </div>
           </Tooltip.Provider>
           {note ? <p className="nav-note">{note}</p> : null}
-          <p className="landing-byline">Abhi Jain</p>
+          <p className="landing-byline">
+            <span>Abhi Jain</span>
+            <span className="landing-dot" aria-hidden="true">·</span>
+            <a href="https://github.com/abhi-kirk/ARES-Icarus" target="_blank" rel="noreferrer">GitHub</a>
+            <span className="landing-dot" aria-hidden="true">·</span>
+            <a href="https://www.linkedin.com/in/ncsuajain/" target="_blank" rel="noreferrer">LinkedIn</a>
+            <span className="landing-dot" aria-hidden="true">·</span>
+            <a href="mailto:abhikirk@icloud.com">Email</a>
+          </p>
         </div>
         <div className="landing-mark" ref={mark} />
       </div>
