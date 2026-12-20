@@ -32,7 +32,7 @@ import { vehicleAt } from "./vehiclePlant";
 import { getKnobs, getScene, getTime, setKnob, setTime, useKnobs, useScene } from "./sceneStore";
 import { unlock } from "./sound";
 
-const NIGHT = "#000000";
+const NIGHT = "#090b0e";
 const GOLD = "#f0c15a";
 const PALE = "#d7ded8";
 const METAL = "#d7dfda";

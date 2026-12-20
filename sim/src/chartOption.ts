@@ -13,6 +13,7 @@ import {
   springRate,
   type Column,
   type Knobs,
+  type Row,
   type SceneId,
 } from "./scenes";
 import { freqBode } from "./frequencyPlant";
@@ -74,6 +75,26 @@ function formatAxisValue(value: number): string {
 
 const LIVE_WINDOW_S = 1;
 
+/** One-entry memo so playback can reuse the last (scene, knobs) rows. */
+let rowMemo: { scene: SceneId; knobs: Knobs; rows: Row[] } | null = null;
+
+function cachedRows(scene: SceneId, knobs: Knobs): Row[] {
+  if (rowMemo && rowMemo.scene === scene && rowMemo.knobs === knobs) return rowMemo.rows;
+  const rows = rowsFor(scene, knobs);
+  rowMemo = { scene, knobs, rows };
+  return rows;
+}
+
+/** Frequency charts ignore the clock. Keep the last Bode option so playback can reuse it. */
+let bodeMemo: { scene: SceneId; knobs: Knobs; option: EChartsOption } | null = null;
+
+function liveBodeOption(scene: SceneId, knobs: Knobs): EChartsOption {
+  if (bodeMemo && bodeMemo.scene === scene && bodeMemo.knobs === knobs) return bodeMemo.option;
+  const option = bodeOption(scene, knobs);
+  bodeMemo = { scene, knobs, option };
+  return option;
+}
+
 export function liveDomain(scene: SceneId, time: number): number {
   const duration = durationOf(scene);
   const minimum = Math.min(duration, LIVE_WINDOW_S);
@@ -91,7 +112,7 @@ export function liveOption(scene: SceneId, knobs: Knobs, time: number): EChartsO
   if (scene === "step") {
     return stepPhaseOption(knobs, spec.chartTitle, time);
   }
-  if (isFrequencyScene(scene)) return bodeOption(scene, knobs);
+  if (isFrequencyScene(scene)) return liveBodeOption(scene, knobs);
   return option(scene, spec.live, knobs, time, spec.chartTitle, time, true, liveDomain(scene, time), true);
 }
 
@@ -101,7 +122,7 @@ function bodeOption(scene: SceneId, knobs: Knobs): EChartsOption {
   const curve = freqBode(scene, knobs);
   const margins = curve.margins;
   const labelFont = { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 };
-  const axisLabel = { ...labelFont, formatter: (value: number) => formatAxisValue(value) };
+  const axisLabel = { ...labelFont, hideOverlap: true, formatter: (value: number) => formatAxisValue(value) };
   let phaseLo = -190;
   let phaseHi = -80;
   let magLo = -12;
@@ -153,12 +174,12 @@ function bodeOption(scene: SceneId, knobs: Knobs): EChartsOption {
     legend: {
       left: 8,
       top: 26,
-      textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11, fontWeight: 700 },
+      textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11, fontWeight: 400 },
       itemWidth: 26,
       itemHeight: 5,
       itemGap: 18,
     },
-    grid: { left: 64, right: 64, top: 52, bottom: 36 },
+    grid: { left: 64, right: 64, top: 56, bottom: 36 },
     tooltip: {
       show: true,
       trigger: "axis",
@@ -280,6 +301,9 @@ function bodeOption(scene: SceneId, knobs: Knobs): EChartsOption {
             color: MUTED,
             fontFamily: "Fragment Mono, monospace",
             fontSize: 10,
+            position: "insideStartTop",
+            backgroundColor: PANEL,
+            padding: [1, 4],
           },
           lineStyle: { color: MUTED, type: "dashed", width: 1 },
           data: [{ yAxis: -180 }],
@@ -325,7 +349,7 @@ function option(
   const rightUnit = axisUnit(series, 1);
   const markers = chartMarkers(scene, knobs).filter((item) => item.t <= xMax + 1e-9);
   const labelFont = { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 };
-  const axisLabel = { ...labelFont, formatter: (value: number) => formatAxisValue(value) };
+  const axisLabel = { ...labelFont, hideOverlap: true, formatter: (value: number) => formatAxisValue(value) };
   // A hidden 0-to-1 axis sticks around and steals the series, so only the
   // scales a series actually uses go into the chart.
   const yAxis: EChartsOption["yAxis"] = [
@@ -382,7 +406,7 @@ function option(
         color: INK,
         fontFamily: "Fragment Mono, monospace",
         fontSize: 11,
-        fontWeight: 700,
+        fontWeight: 400,
       },
       itemWidth: 26,
       itemHeight: 5,
@@ -391,7 +415,7 @@ function option(
     grid: {
       left: leftUnit ? 64 : 52,
       right: hasSecond ? (rightUnit ? 64 : 52) : 16,
-      top: 52,
+      top: 56,
       bottom: 36,
     },
     tooltip: interactive ? {
@@ -526,7 +550,7 @@ function phaseOption(
   title: string,
   mark: number,
 ): EChartsOption {
-  const rows = rowsFor(scene, knobs);
+  const rows = cachedRows(scene, knobs);
   const selected: Column[] = columns.length ? columns : ["rate"];
   const current = rows.reduce((chosen, row) => (row.t <= mark + 1e-9 ? row : chosen), rows[0]);
   const xValues = rows.map((row) => row[x]);
@@ -546,12 +570,12 @@ function phaseOption(
     legend: {
       left: 8,
       top: 26,
-      textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11, fontWeight: 700 },
+      textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11, fontWeight: 400 },
       itemWidth: 26,
       itemHeight: 5,
       itemGap: 18,
     },
-    grid: { left: 52, right: 16, top: 48, bottom: 36 },
+    grid: { left: 52, right: 24, top: 48, bottom: 36 },
     tooltip: {
       trigger: "item",
       confine: true,
@@ -571,7 +595,13 @@ function phaseOption(
       nameTextStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 11 },
       axisLine: { lineStyle: { color: GRID } },
       axisTick: { show: false },
-      axisLabel: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+      axisLabel: {
+        color: MUTED,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 10,
+        hideOverlap: true,
+        formatter: (value: number) => formatAxisValue(value),
+      },
       splitLine: { lineStyle: { color: GRID } },
     },
     yAxis: {
@@ -580,7 +610,13 @@ function phaseOption(
       max: yAxis[1],
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+      axisLabel: {
+        color: MUTED,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 10,
+        hideOverlap: true,
+        formatter: (value: number) => formatAxisValue(value),
+      },
       splitLine: { lineStyle: { color: GRID } },
     },
     color: [...STAGE_DATA_COLORS],
@@ -619,7 +655,7 @@ function padValues(values: number[]): [number, number] {
 }
 
 function stepPhaseOption(knobs: Knobs, title: string, mark: number): EChartsOption {
-  const rows = rowsFor("step", knobs);
+  const rows = cachedRows("step", knobs);
   const current = rows.reduce((chosen, row) => (row.t <= mark + 1e-9 ? row : chosen), rows[0]);
   const truth: [number, number][] = [];
   const end = durationOf("step");
@@ -644,12 +680,12 @@ function stepPhaseOption(knobs: Knobs, title: string, mark: number): EChartsOpti
     legend: {
       left: 8,
       top: 26,
-      textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11, fontWeight: 700 },
+      textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11, fontWeight: 400 },
       itemWidth: 26,
       itemHeight: 5,
       itemGap: 18,
     },
-    grid: { left: 52, right: 16, top: 48, bottom: 36 },
+    grid: { left: 52, right: 24, top: 48, bottom: 36 },
     tooltip: {
       trigger: "item",
       confine: true,
@@ -669,7 +705,13 @@ function stepPhaseOption(knobs: Knobs, title: string, mark: number): EChartsOpti
       nameTextStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 11 },
       axisLine: { lineStyle: { color: GRID } },
       axisTick: { show: false },
-      axisLabel: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+      axisLabel: {
+        color: MUTED,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 10,
+        hideOverlap: true,
+        formatter: (value: number) => formatAxisValue(value),
+      },
       splitLine: { lineStyle: { color: GRID } },
     },
     yAxis: {
@@ -682,7 +724,13 @@ function stepPhaseOption(knobs: Knobs, title: string, mark: number): EChartsOpti
       nameTextStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 11 },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+      axisLabel: {
+        color: MUTED,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 10,
+        hideOverlap: true,
+        formatter: (value: number) => formatAxisValue(value),
+      },
       splitLine: { lineStyle: { color: GRID } },
     },
     color: [...STAGE_DATA_COLORS],

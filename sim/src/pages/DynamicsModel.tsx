@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChartView } from "../ChartView";
 import { ChatDock } from "../chat/ChatDock";
 import { liveOption, liveSeriesColor } from "../chartOption";
-import { CHAPTERS, chapterForSceneId, pathForEntry, readyScenesInChapter } from "../catalog";
+import { CHAPTERS, chapterForSceneId, nextSceneGlobal, pathForEntry, prevSceneGlobal, readyScenesInChapter } from "../catalog";
 import { Essay } from "../Essay";
 import { pathForScene } from "../paths";
 import { dragHint, durationOf, isFrequencyScene, knobsOf, readout, sceneById, type SceneId } from "../scenes";
@@ -15,6 +15,10 @@ import { visit } from "../route";
 import { Viewport } from "../Viewport";
 
 const HINT_KEY = "icarus-drag-hint";
+
+function beatLabel(name: string): string {
+  return name.replace(/^The /, "").replace(/^./, (letter) => letter.toUpperCase());
+}
 
 function fillOf(value: number, min: number, max: number): CSSProperties {
   const span = max - min;
@@ -39,8 +43,10 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
   const chapter = chapterForSceneId(scene);
   const beats = readyScenesInChapter(chapter.id);
   const sceneIndex = beats.findIndex((item) => item.sceneId === scene);
-  const prevBeat = sceneIndex > 0 ? beats[sceneIndex - 1] : null;
-  const nextBeat = sceneIndex >= 0 && sceneIndex < beats.length - 1 ? beats[sceneIndex + 1] : null;
+  const prevBeat = prevSceneGlobal(scene);
+  const nextBeat = nextSceneGlobal(scene);
+  const prevCrosses = Boolean(prevBeat && prevBeat.chapter.id !== chapter.id);
+  const nextCrosses = Boolean(nextBeat && nextBeat.chapter.id !== chapter.id);
   const readingScrollRef = useRef<HTMLDivElement>(null);
   const beatsRef = useRef<HTMLElement>(null);
   const telemetryRef = useRef<HTMLDivElement>(null);
@@ -51,7 +57,8 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
     if (!first) return null;
     return { id: item.id, title: item.title, href: pathForEntry(item.slug, first.slug) };
   }).filter(Boolean) as { id: string; title: string; href: string }[];
-  const live = useMemo(() => liveOption(scene, knobs, time), [scene, knobs, time]);
+  const chartTime = isFrequencyScene(scene) ? 0 : time;
+  const live = useMemo(() => liveOption(scene, knobs, chartTime), [scene, knobs, chartTime]);
   const controls = knobsOf(scene, knobs);
   const lines = readout(scene, time, knobs).map((line) => ({
     ...line,
@@ -206,13 +213,34 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
     }, SCENE_VEIL_IN_MS);
   }
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
+      }
+      const dest = event.key === "ArrowLeft" ? prevBeat : nextBeat;
+      if (!dest?.sceneId) return;
+      event.preventDefault();
+      openScene(dest.sceneId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prevBeat?.sceneId, nextBeat?.sceneId, scene]);
+
   return (
     <div
       ref={frameRef}
       className={resizing ? "frame is-resizing" : "frame"}
       style={{ gridTemplateColumns: `${readingPx}px 6px minmax(0, 1fr)` }}
     >
-      <main className="reading">
+      <a className="skip-link" href="#reading-main">
+        Skip to lesson
+      </a>
+      <main className="reading" id="reading-main" tabIndex={-1}>
         <header className="reading-head">
           <nav className="chapter-links" aria-label="Chapters">
             {chapterLinks.map((item) => (
@@ -242,7 +270,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
                 aria-current={item.sceneId === scene ? "page" : undefined}
                 onClick={() => openScene(item.sceneId)}
               >
-                {item.name.replace(/^The /, "").replace(/^./, (letter) => letter.toUpperCase())}
+                {beatLabel(item.name)}
               </button>
             ))}
           </nav>
@@ -258,7 +286,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
               disabled={!prevBeat?.sceneId}
               onClick={() => prevBeat?.sceneId && openScene(prevBeat.sceneId)}
             >
-              Previous
+              {prevCrosses && prevBeat ? `← Previous: ${beatLabel(prevBeat.name)}` : "Previous"}
             </button>
             <p className="scene-step-progress">
               {sceneIndex >= 0 ? sceneIndex + 1 : 0} / {beats.length}
@@ -269,7 +297,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
               disabled={!nextBeat?.sceneId}
               onClick={() => nextBeat?.sceneId && openScene(nextBeat.sceneId)}
             >
-              Next
+              {nextCrosses && nextBeat ? `Next: ${beatLabel(nextBeat.name)} →` : "Next"}
             </button>
           </nav>
         </div>

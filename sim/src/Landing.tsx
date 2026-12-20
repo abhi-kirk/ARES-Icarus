@@ -109,7 +109,7 @@ function frameAt(frames: Frame[], time: number): Frame {
 function draw(ctx: CanvasRenderingContext2D, width: number, height: number, time: number, x: number) {
   const narrow = width < 860;
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = "#000000";
+  ctx.fillStyle = "#090b0e";
   ctx.fillRect(0, 0, width, height);
 
   const padY = narrow ? height * 0.58 : height * 0.8;

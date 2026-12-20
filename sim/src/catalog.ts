@@ -3,6 +3,9 @@ import type { SceneId } from "./scenes";
 /** Story order for Rocket Dynamics. URL segment is `slug`. */
 export type ChapterId = "state" | "loop" | "frequency" | "turn" | "vehicle" | "descent" | "propellant";
 
+/** Part I is flight dynamics. Part II is the reliability track. */
+export type CatalogPart = "dynamics" | "reliability";
+
 export type CatalogScene = {
   slug: string;
   name: string;
@@ -15,6 +18,7 @@ export type CatalogChapter = {
   id: ChapterId;
   slug: string;
   title: string;
+  part: CatalogPart;
   scenes: CatalogScene[];
 };
 
@@ -23,6 +27,7 @@ export const CHAPTERS: CatalogChapter[] = [
     id: "state",
     slug: "state",
     title: "The state",
+    part: "dynamics",
     scenes: [
       { slug: "spring", name: "The spring", sceneId: "state", ready: true },
       { slug: "step", name: "The step", sceneId: "step", ready: true },
@@ -34,6 +39,7 @@ export const CHAPTERS: CatalogChapter[] = [
     id: "loop",
     slug: "loop",
     title: "The loop",
+    part: "dynamics",
     scenes: [
       { slug: "open-loop", name: "Open loop", sceneId: "loopOpen", ready: true },
       { slug: "error-response", name: "Three reactions to an error", sceneId: "loopError", ready: true },
@@ -47,6 +53,7 @@ export const CHAPTERS: CatalogChapter[] = [
     id: "frequency",
     slug: "frequency",
     title: "The frequency",
+    part: "dynamics",
     scenes: [
       { slug: "margins", name: "The margins", sceneId: "freqMargin", ready: true },
       { slug: "delay", name: "Delay", sceneId: "freqDelay", ready: true },
@@ -57,6 +64,7 @@ export const CHAPTERS: CatalogChapter[] = [
     id: "turn",
     slug: "turn",
     title: "The turn",
+    part: "dynamics",
     scenes: [
       { slug: "frames", name: "Frames", sceneId: "turnFrames", ready: true },
       { slug: "gimbal-lock", name: "Gimbal lock", sceneId: "turnLock", ready: true },
@@ -72,6 +80,7 @@ export const CHAPTERS: CatalogChapter[] = [
     id: "vehicle",
     slug: "vehicle",
     title: "The vehicle",
+    part: "dynamics",
     scenes: [
       { slug: "ascent", name: "Ascent", sceneId: "vehAscent", ready: true },
       { slug: "thrust-axis", name: "Thrust along the nose", sceneId: "vehNose", ready: true },
@@ -85,6 +94,7 @@ export const CHAPTERS: CatalogChapter[] = [
     id: "descent",
     slug: "descent",
     title: "The best descent",
+    part: "dynamics",
     scenes: [
       { slug: "cost", name: "A cost that makes a gain", sceneId: "desCost", ready: true },
       { slug: "constraints", name: "A path under constraints", sceneId: "desPath", ready: true },
@@ -99,6 +109,7 @@ export const CHAPTERS: CatalogChapter[] = [
     id: "propellant",
     slug: "propellant",
     title: "The propellant",
+    part: "dynamics",
     scenes: [
       { slug: "equation", name: "The rocket equation", sceneId: "propEq", ready: true },
       { slug: "nozzle", name: "The nozzle", sceneId: "propNozzle", ready: true },
@@ -115,6 +126,10 @@ export const DEFAULT_SCENE: SceneId = "state";
 
 export function chapterBySlug(slug: string): CatalogChapter | undefined {
   return CHAPTERS.find((chapter) => chapter.slug === slug);
+}
+
+export function chaptersForPart(part: CatalogPart): CatalogChapter[] {
+  return CHAPTERS.filter((chapter) => chapter.part === part);
 }
 
 export function chapterById(id: ChapterId): CatalogChapter {
@@ -161,6 +176,28 @@ export function readyScenesInChapter(chapterId: ChapterId): ReadyScene[] {
   return chapterById(chapterId).scenes.filter(
     (scene): scene is ReadyScene => scene.ready && scene.sceneId !== undefined,
   );
+}
+
+export type ReadySceneRef = ReadyScene & { chapter: CatalogChapter };
+
+function readyScenesGlobal(): ReadySceneRef[] {
+  return CHAPTERS.flatMap((chapter) =>
+    readyScenesInChapter(chapter.id).map((scene) => ({ ...scene, chapter })),
+  );
+}
+
+export function prevSceneGlobal(id: SceneId): ReadySceneRef | null {
+  const all = readyScenesGlobal();
+  const index = all.findIndex((scene) => scene.sceneId === id);
+  if (index <= 0) return null;
+  return all[index - 1];
+}
+
+export function nextSceneGlobal(id: SceneId): ReadySceneRef | null {
+  const all = readyScenesGlobal();
+  const index = all.findIndex((scene) => scene.sceneId === id);
+  if (index < 0 || index >= all.length - 1) return null;
+  return all[index + 1];
 }
 
 export function sceneIdFromPath(path: string): SceneId | null {

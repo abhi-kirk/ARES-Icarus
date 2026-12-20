@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Feedback } from "./Feedback";
 import { COMING_SOON, DOORS } from "./doors";
 import { follow } from "./route";
@@ -15,6 +15,29 @@ export function TopBar({
   onAsk: () => void;
 }) {
   const [note, setNote] = useState("");
+  const comingSoonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!note) return;
+
+    const clearIfElsewhere = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (comingSoonRef.current?.contains(target)) return;
+      setNote("");
+    };
+
+    const clearOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNote("");
+    };
+
+    window.addEventListener("pointerdown", clearIfElsewhere);
+    window.addEventListener("keydown", clearOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", clearIfElsewhere);
+      window.removeEventListener("keydown", clearOnEscape);
+    };
+  }, [note]);
 
   return (
     <header className="topbar">
@@ -37,18 +60,29 @@ export function TopBar({
                 {door.name}
               </a>
             ) : (
-              <button key={door.id} className="nav-link" type="button" onClick={() => setNote(COMING_SOON)}>
+              <button
+                key={door.id}
+                ref={comingSoonRef}
+                className="nav-link"
+                type="button"
+                title={COMING_SOON}
+                onClick={() => setNote(COMING_SOON)}
+              >
                 {door.name}
               </button>
             ),
           )}
-          {note ? <span className="nav-note">{note}</span> : null}
         </nav>
+        {note ? (
+          <p className="nav-note" role="status" aria-live="polite">
+            {note}
+          </p>
+        ) : null}
       </div>
       <div className="bar-end">
         {dynamics ? (
           <button type="button" className="ask" data-ask-toggle aria-pressed={asking} onClick={onAsk}>
-            {asking ? "Close" : "Ask"}
+            Ask
           </button>
         ) : null}
         <Feedback />

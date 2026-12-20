@@ -15,6 +15,7 @@ export function ChartView({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
+  const lastOption = useRef<EChartsOption | null>(null);
   const scrubRef = useRef(onScrub);
   scrubRef.current = onScrub;
 
@@ -65,10 +66,13 @@ export function ChartView({
       observer.disconnect();
       instance.dispose();
       chart.current = null;
+      lastOption.current = null;
     };
   }, []);
 
   useEffect(() => {
+    if (lastOption.current === option) return;
+    lastOption.current = option;
     chart.current?.setOption(option, { replaceMerge: ["xAxis", "yAxis", "series", "tooltip", "legend"], lazyUpdate: false });
   }, [option]);
 

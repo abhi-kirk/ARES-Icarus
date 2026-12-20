@@ -67,8 +67,10 @@ export function ChatDock({
 
   const thread = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const streamedRef = useRef("");
+  const wasOpen = useRef(false);
 
   useEffect(() => {
     setMessages(loadThread(path).map((item) => ({ ...item, id: nextId() })));
@@ -82,6 +84,19 @@ export function ChatDock({
     const box = thread.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [messages, open, liveText]);
+
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      const frame = window.requestAnimationFrame(() => {
+        composer.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    document.querySelector<HTMLElement>("[data-ask-toggle]")?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -386,6 +401,7 @@ export function ChatDock({
           <label className="composer-field">
             <span className="field field-textarea">
               <textarea
+                ref={composer}
                 rows={2}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}

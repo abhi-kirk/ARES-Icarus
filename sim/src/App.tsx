@@ -1,12 +1,21 @@
-import { useEffect, useState } from "react";
-import { Landing } from "./Landing";
-import { DynamicsModel } from "./pages/DynamicsModel";
-import { CoastLook } from "./pages/CoastLook";
-import { SimulatorPage } from "./pages/Simulator";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { TopBar } from "./TopBar";
 import { isDynamicsPath, redirectForPath, sceneFromPath } from "./paths";
 import { usePath, visit } from "./route";
 import { setScene } from "./sceneStore";
+
+const Landing = lazy(() => import("./Landing").then((mod) => ({ default: mod.Landing })));
+const DynamicsModel = lazy(() => import("./pages/DynamicsModel").then((mod) => ({ default: mod.DynamicsModel })));
+const CoastLook = lazy(() => import("./pages/CoastLook").then((mod) => ({ default: mod.CoastLook })));
+const SimulatorPage = lazy(() => import("./pages/Simulator").then((mod) => ({ default: mod.SimulatorPage })));
+
+function RouteFallback() {
+  return (
+    <p className="stage-fallback" role="status">
+      Loading
+    </p>
+  );
+}
 
 export function App() {
   const path = usePath();
@@ -39,7 +48,9 @@ export function App() {
         asking={asking}
         onAsk={() => setAsking((open) => !open)}
       />
-      {coast ? <CoastLook /> : simulator ? <SimulatorPage /> : dynamics ? <DynamicsModel open={asking} onClose={() => setAsking(false)} /> : <Landing />}
+      <Suspense fallback={<RouteFallback />}>
+        {coast ? <CoastLook /> : simulator ? <SimulatorPage /> : dynamics ? <DynamicsModel open={asking} onClose={() => setAsking(false)} /> : <Landing />}
+      </Suspense>
     </div>
   );
 }
