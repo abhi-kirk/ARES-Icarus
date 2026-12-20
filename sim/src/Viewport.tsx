@@ -46,8 +46,8 @@ const ROCKET_SCALE = 0.4;
 // NOZZLE_Y is below the mesh origin. Lifting the drawing by this amount puts the
 // nozzle on height 0. The state itself stays the center of mass.
 const NOZZLE_LIFT = -NOZZLE_Y * ROCKET_SCALE;
-const CAMERA = { position: [3.05, 0.32, 4.5] as [number, number, number], fov: 36 };
-const TARGET: [number, number, number] = [0, 0.2, 0];
+const CAMERA = { position: [3.65, 0.42, 5.4] as [number, number, number], fov: 35 };
+const TARGET: [number, number, number] = [0, 0.05, 0];
 const POLAR = Math.acos(
   (CAMERA.position[1] - TARGET[1]) / Math.hypot(CAMERA.position[0], CAMERA.position[1] - TARGET[1], CAMERA.position[2]),
 );
@@ -76,9 +76,10 @@ function viewY(height: number, scene: SceneId, knobs: Knobs): number {
   const span = viewSpan(scene, knobs);
   const spanSize = Math.max(span.max - span.min, 1e-6);
   const fraction = (height - span.min) / spanSize;
-  // Leave headroom so the mesh above the CoM stays in frame at the top of the climb.
-  if (scene === "state" || scene === "step") return -1.15 + fraction * 1.0;
-  return -1.25 + fraction * 2.35;
+  // Keep vertical motion comfortably inside the pulled-back frustum so neither
+  // the spring ceiling/mass nor the rocket nose/plume clip at top or bottom.
+  if (scene === "state" || scene === "step") return -1.05 + fraction * 1.0;
+  return -1.0 + fraction * 1.9;
 }
 
 function dragValue(dy: number, scene: SceneId): void {
@@ -287,7 +288,9 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
       rocket.current.visible = !showRig;
       rocket.current.scale.setScalar(ROCKET_SCALE);
       if (turn) {
-        rocket.current.position.set(0, viewY(0, scene, knobs) + 0.55, 0);
+        // Center turn scenes symmetrically about y = 0 so the nose arrow and
+        // aft skirt stay framed with even margin top and bottom.
+        rocket.current.position.set(0, 0, 0);
         rocket.current.rotation.set(0, body.yaw, body.tilt);
       } else if (vehicle) {
         const span = viewSpan(scene, knobs);
@@ -592,7 +595,7 @@ function TurnWorldMarks() {
     const on = id === "turnFrames" || id === "turnLock" || id === "turnQuat";
     if (root.current) {
       root.current.visible = on;
-      root.current.position.y = viewY(0, id, getKnobs()) + 0.55;
+      root.current.position.y = 0;
       root.current.scale.setScalar(ROCKET_SCALE);
     }
     if (!on) return;
@@ -819,7 +822,7 @@ function FirstFrame({ target }: { target: [number, number, number] }) {
   return null;
 }
 
-/** Keep the orbit target near the moving body so climbs stay in frame. */
+/** Keep the orbit target calm and centered so chapter switches do not jolt. */
 function FollowCam({ orbit }: { orbit: RefObject<OrbitRig | null> }) {
   useFrame(() => {
     const controls = orbit.current;
@@ -830,12 +833,21 @@ function FollowCam({ orbit }: { orbit: RefObject<OrbitRig | null> }) {
     const y = viewY(body.height, scene, knobs);
     const span = viewSpan(scene, knobs);
     const reach = Math.max(span.max - span.min, 1);
-    const x = isVehicleScene(scene) || isDescentScene(scene) ? (body.drift / reach) * 1.1 : 0;
-    // Aim a little above the nozzle / mass so the nose has room.
-    const aimY = scene === "state" || scene === "step" ? y + 0.15 : y + NOZZLE_LIFT + 0.45;
-    controls.target.x += (x - controls.target.x) * 0.12;
-    controls.target.y += (aimY - controls.target.y) * 0.12;
-    controls.target.z += (0 - controls.target.z) * 0.12;
+    const x = isVehicleScene(scene) || isDescentScene(scene) ? (body.drift / reach) * 0.8 : 0;
+    let aimY = 0.05;
+    if (scene === "state" || scene === "step") {
+      // Midpoint of the hanging mass range and top mount bar (CEILING = 1.62).
+      aimY = 0.23;
+    } else if (isTurnScene(scene)) {
+      aimY = 0.05;
+    } else {
+      // Stay on a steady horizon while inside the frustum; gently follow only near edges.
+      const center = y + NOZZLE_LIFT;
+      aimY = Math.max(-0.25, Math.min(0.45, center * 0.35));
+    }
+    controls.target.x += (x - controls.target.x) * 0.1;
+    controls.target.y += (aimY - controls.target.y) * 0.1;
+    controls.target.z += (0 - controls.target.z) * 0.1;
     controls.update();
   });
   return null;

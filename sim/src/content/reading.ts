@@ -83,11 +83,11 @@ $t$ is the slider time.`,
           },
           {
             kind: "trace",
-            text: "The live chart is that pair as one point: rate against height. The gold dot is the state now, and as time moves the point loops. A larger $|x_0|$ or $|v_0|$ opens a bigger ellipse.",
+            text: "The live chart is that pair as one point: rate against height. The white dot is the state now, and as time moves the point loops. A larger $|x_0|$ or $|v_0|$ opens a bigger ellipse.",
           },
           {
             kind: "trace",
-            text: "Set the same $x_0$ with two different $v_0$ values. The gold dot leaves that height in two directions on the phase loop.",
+            text: "Set the same $x_0$ with two different $v_0$ values. The white dot leaves that height in two directions on the phase loop.",
           },
         ],
       },
@@ -100,7 +100,7 @@ $t$ is the slider time.`,
         ["Both updates use the old state", "That freezes a stale force, so energy grows"],
         [
           "This scene uses [explicit Euler](https://en.wikipedia.org/wiki/Euler_method): both the new rate and the new height are written from the values at the start of the step. The force is frozen for a whole $\\Delta t$, so the gold mass keeps a push that the true spring has already changed.",
-          "On an undamped spring that frozen force adds mechanical energy. The pale ellipse is the true orbit. The gold path spirals out as energy grows. Semi-implicit Euler updates the rate first, then the height with that new rate, and stays nearer the ellipse. The Method knob switches those two updates.",
+          "On an undamped spring that frozen force adds mechanical energy. The pale ellipse is the true orbit. The blue path spirals out as energy grows. Semi-implicit Euler updates the rate first, then the height with that new rate, and stays nearer the ellipse. The Method knob switches those two updates.",
         ],
       ),
       {
@@ -110,7 +110,7 @@ $t$ is the slider time.`,
         segments: [
           {
             kind: "look",
-            text: "The gold mass is the numerical orbit and the wire box follows the true spring, so on the chart the pale curve is the closed ellipse and the gold curve is the stepped orbit.",
+            text: "The gold mass is the numerical orbit and the wire box follows the true spring, so on the chart the pale curve is the closed ellipse and the blue curve is the stepped orbit.",
           },
           {
             kind: "look",
@@ -1557,7 +1557,7 @@ Quarter thrust reaches liftoff mass at 289 s.`,
         segments: [
           {
             kind: "look",
-            text: "The gold curve is magnitude in decibels and the teal curve is phase in degrees, with a mark at the gain crossover, and the clock keeps playing the hover because a click on this plot does not set the time.",
+            text: "The blue curve is magnitude in decibels and the amber curve is phase in degrees, with a mark at the gain crossover, and the clock keeps playing the hover because a click on this plot does not set the time.",
           },
           {
             kind: "relation",
@@ -1626,7 +1626,7 @@ Equal times do not cost equal phase, because the hold is about half the delay.`,
         segments: [
           {
             kind: "look",
-            text: "With the notch off the gold curve has a spike and the height grows, and with the notch on at a bend of 8 rad/s the spike is gone and the hover settles, until the bend is dragged off 8 and the spike returns.",
+            text: "With the notch off the blue curve has a spike and the height grows, and with the notch on at a bend of 8 rad/s the spike is gone and the hover settles, until the bend is dragged off 8 and the spike returns.",
           },
           {
             kind: "relation",

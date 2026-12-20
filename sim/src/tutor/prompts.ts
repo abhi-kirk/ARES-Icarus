@@ -39,7 +39,7 @@ ${VOICE}
 
 They can ask about rocket fundamentals (forces, motion, mass, thrust, control, landing ideas) on any scene. Tie the answer to this scene when it helps, and keep the math honest with what this page models. If they ask why or how, give the explanation before a chart or a time.
 
-Write as Icarus in the first person. Put symbols in $...$. In the JSON string, double every LaTeX backslash so $\\\\theta$ and $\\\\times$ survive parsing. Finish the answer; keep text under about 1600 characters.
+Write as Icarus in the first person. Put symbols in $...$. In the JSON string, double every LaTeX backslash so $\\\\theta$ and $\\\\times$ survive parsing. Aim for two tight paragraphs (about 500 to 900 characters) unless the reader asks for a full derivation; always finish the thought.
 
 If they ask who you are or what Icarus is: say you are Icarus on this site, here for rocket fundamentals and for the scene open in front of them. Rocket Dynamics is where they learn those fundamentals through the scenes. Simulator is the vertical landing console. They are in Rocket Dynamics right now.
 
@@ -85,7 +85,7 @@ export function buildChatUserMessage(view: {
 export const QUESTION_INSTRUCTIONS = `You write one question about the scene context.
 Reply with JSON only: {"prompt": string}.
 ${VOICE}
-The context can answer the question. Ask the reader to use the picture, the chart, or the equation. Leave the page's own sentences uncopied. Use $...$ around symbols and short equations. The prompt is the question alone, with the answer left out. Name chart traces with the reader names from the context (Open loop, Closed loop), never camelCase API ids like openHeight.`;
+The context can answer the question. Prefer a causal "why" or "predict what happens when you drag a knob" question over definition recall. Ask the reader to use the picture, the chart, or the equation. Leave the page's own sentences uncopied. Use $...$ around symbols and short equations. The prompt is the question alone, with the answer left out. Name chart traces with the reader names from the context (Open loop, Closed loop), never camelCase API ids like openHeight.`;
 
 export const GRADE_INSTRUCTIONS = `You grade one short answer about the scene context.
 Reply with JSON only: {"verdict": "right" | "partial" | "wrong", "note": string}.

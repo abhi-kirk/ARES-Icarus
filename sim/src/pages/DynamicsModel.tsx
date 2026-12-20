@@ -1,9 +1,19 @@
-import { Pause, Play, Volume2, VolumeX } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import { ChevronDown, List, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChartView } from "../ChartView";
 import { ChatDock } from "../chat/ChatDock";
 import { liveOption, liveSeriesColor } from "../chartOption";
-import { CHAPTERS, chapterForSceneId, nextSceneGlobal, pathForEntry, prevSceneGlobal, readyScenesInChapter } from "../catalog";
+import {
+  CHAPTERS,
+  chapterForSceneId,
+  chaptersForPart,
+  nextSceneGlobal,
+  pathForEntry,
+  prevSceneGlobal,
+  readyScenesInChapter,
+  type CatalogPart,
+} from "../catalog";
 import { Essay } from "../Essay";
 import { pathForScene } from "../paths";
 import { dragHint, durationOf, isFrequencyScene, knobsOf, readout, sceneById, type SceneId } from "../scenes";
@@ -48,15 +58,25 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
   const prevCrosses = Boolean(prevBeat && prevBeat.chapter.id !== chapter.id);
   const nextCrosses = Boolean(nextBeat && nextBeat.chapter.id !== chapter.id);
   const readingScrollRef = useRef<HTMLDivElement>(null);
-  const beatsRef = useRef<HTMLElement>(null);
   const telemetryRef = useRef<HTMLDivElement>(null);
-  const [beatsScrolls, setBeatsScrolls] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [telemetryScrolls, setTelemetryScrolls] = useState(false);
-  const chapterLinks = CHAPTERS.map((item) => {
-    const first = item.scenes.find((entry) => entry.ready && entry.sceneId);
-    if (!first) return null;
-    return { id: item.id, title: item.title, href: pathForEntry(item.slug, first.slug) };
-  }).filter(Boolean) as { id: string; title: string; href: string }[];
+  const allReadyScenes = useMemo(
+    () => CHAPTERS.flatMap((item) => readyScenesInChapter(item.id)),
+    [],
+  );
+  const globalIndex = allReadyScenes.findIndex((item) => item.sceneId === scene);
+  const coursePct =
+    allReadyScenes.length > 0 && globalIndex >= 0
+      ? ((globalIndex + 1) / allReadyScenes.length) * 100
+      : 0;
+  const partGroups = useMemo(() => {
+    const groups: { part: CatalogPart; label: string; chapters: ReturnType<typeof chaptersForPart> }[] = [
+      { part: "dynamics", label: "Part I · Flight Dynamics", chapters: chaptersForPart("dynamics") },
+      { part: "reliability", label: "Part II · Reliability", chapters: chaptersForPart("reliability") },
+    ];
+    return groups.filter((group) => group.chapters.length > 0);
+  }, []);
   const chartTime = isFrequencyScene(scene) ? 0 : time;
   const live = useMemo(() => liveOption(scene, knobs, chartTime), [scene, knobs, chartTime]);
   const controls = knobsOf(scene, knobs);
@@ -109,16 +129,6 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
   useEffect(() => {
     const box = readingScrollRef.current;
     if (box) box.scrollTop = 0;
-  }, [scene]);
-
-  useEffect(() => {
-    const row = beatsRef.current;
-    if (!row) return;
-    const measure = () => setBeatsScrolls(row.scrollWidth > row.clientWidth + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    return () => observer.disconnect();
   }, [scene]);
 
   useLayoutEffect(() => {
@@ -242,38 +252,92 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
       </a>
       <main className="reading" id="reading-main" tabIndex={-1}>
         <header className="reading-head">
-          <nav className="chapter-links" aria-label="Chapters">
-            {chapterLinks.map((item) => (
-              <a
-                key={item.id}
-                href={item.href}
-                className={item.id === chapter.id ? "chapter-link is-current" : "chapter-link"}
-                aria-current={item.id === chapter.id ? "page" : undefined}
-                onClick={(event) => {
-                  event.preventDefault();
-                  visit(item.href);
-                }}
-              >
-                {item.title.replace(/^The /, "")}
-              </a>
-            ))}
-          </nav>
-          <nav
-            className={beatsScrolls ? "beats is-scroll" : "beats"}
-            aria-label="Scenes"
-            ref={beatsRef}
-          >
-            {beats.map((item) => (
-              <button
-                key={item.sceneId}
-                type="button"
-                aria-current={item.sceneId === scene ? "page" : undefined}
-                onClick={() => openScene(item.sceneId)}
-              >
-                {beatLabel(item.name)}
-              </button>
-            ))}
-          </nav>
+          <div className="curriculum-bar">
+            <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
+              <Popover.Trigger asChild>
+                <button
+                  type="button"
+                  className="curriculum-trigger"
+                  aria-label="Open chapters and scenes"
+                >
+                  <List size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Chapters</span>
+                  <ChevronDown size={13} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  className="curriculum-popover"
+                  align="start"
+                  sideOffset={8}
+                  collisionPadding={12}
+                >
+                  <nav aria-label="Course outline">
+                    {partGroups.map((group) => (
+                      <section className="curriculum-part" key={group.part}>
+                        <p className="curriculum-part-label">{group.label}</p>
+                        {group.chapters.map((ch, idx) => {
+                          const chScenes = readyScenesInChapter(ch.id);
+                          const activeCh = ch.id === chapter.id;
+                          return (
+                            <div
+                              className={activeCh ? "curriculum-chapter is-current" : "curriculum-chapter"}
+                              key={ch.id}
+                            >
+                              <a
+                                href={chScenes[0] ? pathForEntry(ch.slug, chScenes[0].slug) : "#"}
+                                className="curriculum-chapter-title"
+                                onClick={(event) => {
+                                  if (!chScenes[0]?.sceneId) return;
+                                  event.preventDefault();
+                                  setMenuOpen(false);
+                                  openScene(chScenes[0].sceneId);
+                                }}
+                              >
+                                <span className="curriculum-num">{String(idx + 1).padStart(2, "0")}</span>
+                                <span>{beatLabel(ch.title)}</span>
+                              </a>
+                              <div className="curriculum-scenes">
+                                {chScenes.map((entry) => {
+                                  const isHere = entry.sceneId === scene;
+                                  return (
+                                    <button
+                                      key={entry.sceneId}
+                                      ref={isHere ? (el) => { el?.scrollIntoView({ block: "center" }); } : undefined}
+                                      type="button"
+                                      className={isHere ? "curriculum-scene is-current" : "curriculum-scene"}
+                                      aria-current={isHere ? "page" : undefined}
+                                      onClick={() => {
+                                        setMenuOpen(false);
+                                        openScene(entry.sceneId);
+                                      }}
+                                    >
+                                      {beatLabel(entry.name)}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </section>
+                    ))}
+                  </nav>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+            <p className="curriculum-crumb" aria-label="Current location">
+              <span className="curriculum-crumb-chapter">{beatLabel(chapter.title)}</span>
+              <span className="curriculum-crumb-sep" aria-hidden="true">/</span>
+              <span className="curriculum-crumb-scene">{beatLabel(spec.name)}</span>
+            </p>
+            <span className="curriculum-count" aria-label={`Scene ${sceneIndex + 1} of ${beats.length} in chapter`}>
+              {sceneIndex >= 0 ? sceneIndex + 1 : 0} / {beats.length}
+            </span>
+          </div>
+          <div className="course-progress" aria-hidden="true">
+            <span style={{ width: `${coursePct.toFixed(1)}%` }} />
+          </div>
         </header>
         <div className="reading-scroll" ref={readingScrollRef}>
           <h1>{spec.title}</h1>
@@ -333,33 +397,21 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
             </div>
             <div className="controls">
               <div className="slider-row is-time">
-                <div className="knob-name">
-                  <label htmlFor="time">Time</label>
-                  <output>{clock?.text}</output>
-                </div>
-                <div className="transport">
-                  <button
-                    type="button"
-                    className="play"
-                    aria-label={playing ? "Pause" : "Play"}
-                    aria-pressed={playing}
-                    onClick={() => {
-                      void unlock();
-                      togglePlay();
-                    }}
-                  >
-                    {playing ? <Pause size={14} strokeWidth={1.75} /> : <Play size={14} strokeWidth={1.75} />}
-                  </button>
-                  <button
-                    type="button"
-                    className="play sound"
-                    aria-label={hear ? "Sound" : "Muted"}
-                    aria-pressed={hear}
-                    onClick={() => setHear(toggleSound())}
-                  >
-                    {hear ? <Volume2 size={14} strokeWidth={1.75} /> : <VolumeX size={14} strokeWidth={1.75} />}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="play-primary"
+                  aria-label={playing ? "Pause" : "Play"}
+                  aria-pressed={playing}
+                  onClick={() => {
+                    void unlock();
+                    togglePlay();
+                  }}
+                >
+                  {playing ? <Pause size={14} strokeWidth={2.2} fill="currentColor" /> : <Play size={14} strokeWidth={2.2} fill="currentColor" />}
+                </button>
+                <output className="time-clock" htmlFor="time">
+                  {clock?.text}
+                </output>
                 <input
                   id="time"
                   type="range"
@@ -375,6 +427,15 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
                     setTime(Number(event.target.value));
                   }}
                 />
+                <button
+                  type="button"
+                  className="play sound"
+                  aria-label={hear ? "Sound" : "Muted"}
+                  aria-pressed={hear}
+                  onClick={() => setHear(toggleSound())}
+                >
+                  {hear ? <Volume2 size={15} strokeWidth={1.75} /> : <VolumeX size={15} strokeWidth={1.75} />}
+                </button>
               </div>
               <div
                 className={telemetryScrolls ? "telemetry is-scroll" : "telemetry"}
@@ -392,7 +453,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
                 <div className="knob-name">
                   <label htmlFor={`knob-${knob.key}`}>{knob.label}</label>
                   <output>{knob.show}</output>
-                  {knob.aside ? <span className="knob-aside">{knob.aside}</span> : null}
+                  {knob.aside ? <span className="knob-aside" title={knob.aside}>{knob.aside}</span> : null}
                 </div>
                 <input
                     id={`knob-${knob.key}`}

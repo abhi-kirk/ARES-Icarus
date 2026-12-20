@@ -133,18 +133,9 @@ export function QaCard({
 
   return (
     <section className="qa" aria-label="Icarus Q&A">
-      <p className="meta">Icarus Q&A</p>
       <Tabs.Root value={level} onValueChange={(value) => setLevel(value as LevelId)}>
-        <div className="qa-bar">
-          {shown.length > 1 ? (
-            <Tabs.List className="qa-tabs" aria-label="Difficulty">
-              {shown.map((item) => (
-                <Tabs.Trigger className="qa-trigger" value={item.id} key={item.id}>
-                  {item.label}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-          ) : null}
+        <div className="qa-head">
+          <p className="meta qa-title">Icarus Q&A</p>
           <button
             type="button"
             className="qa-refresh"
@@ -155,7 +146,18 @@ export function QaCard({
             <RefreshCw size={14} className={current.busy === "question" ? "spin" : undefined} />
           </button>
         </div>
-        <Tabs.Content value={level} className="qa-body">
+        {shown.length > 1 ? (
+          <div className="qa-bar">
+            <Tabs.List className="qa-tabs" aria-label="Difficulty">
+              {shown.map((item) => (
+                <Tabs.Trigger className="qa-trigger" value={item.id} key={item.id}>
+                  {item.label}
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+          </div>
+        ) : null}
+        <Tabs.Content value={level} className={shown.length > 1 ? "qa-body is-multi" : "qa-body"}>
           {current.busy === "question" && !current.prompt ? <p className="qa-wait">Writing a question.</p> : null}
           {current.prompt ? (
             <form onSubmit={(event) => void check(event)}>
@@ -164,7 +166,7 @@ export function QaCard({
               </p>
               <div className="qa-answer">
                 <textarea
-                  rows={level === "beginner" ? 1 : 3}
+                  rows={2}
                   value={current.draft}
                   onChange={(event) => patch(level, { draft: event.target.value })}
                   aria-label="Your answer"

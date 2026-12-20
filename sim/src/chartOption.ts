@@ -18,14 +18,16 @@ import {
 } from "./scenes";
 import { freqBode } from "./frequencyPlant";
 
-const GOLD = "#e2a43a";
-const INK = "#d7ded8";
-const GRID = "#243038";
-const MUTED = "#8b9690";
-const PANEL = "rgba(12, 16, 20, 0.94)";
+const ACCENT = "#5cb8e4";
+const AMBER = "#e2a43a";
+const GOLD = AMBER;
+const INK = "#e2e8f0";
+const GRID = "#1f2933";
+const MUTED = "#94a3b8";
+const PANEL = "rgba(18, 21, 26, 0.96)";
 
-/** Data traces on #000: hues spaced so neighbors are never two warm tones. */
-export const STAGE_DATA_COLORS = ["#e2a43a", "#5eead4", "#c084fc", "#86efac", "#f472b6", "#d7ded8"] as const;
+/** Data traces on #090b0e: cool primary blue, amber secondary, spaced hues thereafter. */
+export const STAGE_DATA_COLORS = ["#5cb8e4", "#e2a43a", "#5eead4", "#a78bfa", "#f472b6", "#cbd5e1"] as const;
 
 const MUTED_COLUMNS = new Set<Column>(["reference", "truth", "command"]);
 
@@ -636,10 +638,17 @@ function phaseOption(
       {
         name: "Current state",
         type: "scatter" as const,
-        symbolSize: 8,
+        z: 10,
+        symbolSize: 13,
         data: selected.slice(0, 1).map((column) => [current[x], current[column]]),
-        color: GOLD,
-        itemStyle: { color: GOLD },
+        color: "#f8fafc",
+        itemStyle: {
+          color: "#f8fafc",
+          borderColor: ACCENT,
+          borderWidth: 2.5,
+          shadowBlur: 12,
+          shadowColor: "rgba(92, 184, 228, 0.75)",
+        },
       },
     ],
   };
@@ -749,17 +758,24 @@ function stepPhaseOption(knobs: Knobs, title: string, mark: number): EChartsOpti
         type: "line" as const,
         showSymbol: false,
         data: stepped,
-        color: GOLD,
-        itemStyle: { color: GOLD },
-        lineStyle: { color: GOLD, width: DATA_LINE_WIDTH, type: "solid" },
+        color: ACCENT,
+        itemStyle: { color: ACCENT },
+        lineStyle: { color: ACCENT, width: DATA_LINE_WIDTH, type: "solid" },
       },
       {
         name: "Current state",
         type: "scatter" as const,
-        symbolSize: 8,
+        z: 10,
+        symbolSize: 13,
         data: [[current.height, current.rate]],
-        color: GOLD,
-        itemStyle: { color: GOLD },
+        color: "#f8fafc",
+        itemStyle: {
+          color: "#f8fafc",
+          borderColor: ACCENT,
+          borderWidth: 2.5,
+          shadowBlur: 12,
+          shadowColor: "rgba(92, 184, 228, 0.75)",
+        },
       },
     ],
   };

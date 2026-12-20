@@ -89,13 +89,13 @@ export function ChatDock({
     if (open) {
       wasOpen.current = true;
       const frame = window.requestAnimationFrame(() => {
-        composer.current?.focus();
+        composer.current?.focus({ preventScroll: true });
       });
       return () => window.cancelAnimationFrame(frame);
     }
     if (!wasOpen.current) return;
     wasOpen.current = false;
-    document.querySelector<HTMLElement>("[data-ask-toggle]")?.focus();
+    document.querySelector<HTMLElement>("[data-ask-toggle]")?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {

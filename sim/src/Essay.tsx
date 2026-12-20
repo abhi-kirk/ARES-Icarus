@@ -1,3 +1,5 @@
+import * as Popover from "@radix-ui/react-popover";
+import { SlidersHorizontal } from "lucide-react";
 import { chapterCloser } from "./chapterCloser";
 import { Formula, MathText } from "./Formula";
 import { InfoTip } from "./InfoTip";
@@ -24,12 +26,24 @@ export function Essay({
 
   return (
     <div className="essay">
-      <details className="model-panel">
-        <summary>Model and parameters</summary>
-        <p className="prose model-panel-body">
-          <MathText text={model} />
-        </p>
-      </details>
+      <div className="model-bar">
+        <Popover.Root>
+          <Popover.Trigger asChild>
+            <button type="button" className="model-trigger">
+              <SlidersHorizontal size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span>Model and parameters</span>
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content className="model-popover" align="start" sideOffset={8} collisionPadding={12}>
+              <p className="model-popover-title">Model and parameters</p>
+              <p className="prose model-panel-body">
+                <MathText text={model} />
+              </p>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      </div>
       {page.threads.map((thread) => (
         <section className="scene-thread" key={`${scene}-${thread.id}`}>
           <h2>{thread.title}</h2>
