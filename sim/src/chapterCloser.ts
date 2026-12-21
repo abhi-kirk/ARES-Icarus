@@ -32,6 +32,12 @@ const RECAP: Record<CatalogChapter["id"], string> = {
     "Dynamic pressure is half density times speed squared and peaks at Max-Q, the product of that pressure and angle of attack is the bending load, and entry trades axial g against a heat fraction that must stay inside the shield.",
   fatigue:
     "Basquin's law turns a higher cyclic stress into a much shorter life, Miner adds each flight as a fraction of the life at that stress, and a factor of safety still leaves a failure probability once load and strength both scatter.",
+  weibull:
+    "The Weibull shape β sets whether the hazard falls, stays flat, or climbs, B10 is the flight count where 90% of the fleet still survives, and a right-censored MLE keeps the still-flying boosters in the scale estimate.",
+  systems:
+    "A series chain multiplies part reliabilities, parallel lanes fail only when every branch fails unless a common-cause path takes them together, and a k-of-9 octaweb still flies when at least k engines run.",
+  diagnostics:
+    "An innovation residual trips a gate when the sensor leaves the estimate, a lower ROC gate trades missed faults for false alarms, and a persistence window waits N samples so a short glitch does not abort the flight.",
 };
 
 /** Closing card on the last ready scene of a chapter. */

@@ -1921,6 +1921,351 @@ $FS$ is the FS knob, 1.1 to 2.0.`,
       },
     ],
   },
+  weibHazard: {
+    threads: [
+      plain(
+        "The next-flight failure chance",
+        ["Hazard is the chance a still-flying booster fails on the next flight", "Shape β decides whether that chance falls, stays flat, or climbs"],
+        [
+          "A booster that has already flown several times can be safer, equally risky, or closer to wear-out than a new one. [The hazard rate is that next-flight failure chance among the units still flying](https://en.wikipedia.org/wiki/Failure_rate).",
+          "The streamed flight count is the age on this chart. Drag the rack to change the Weibull shape β, and watch whether early failures or late failures dominate the 20-unit fleet.",
+        ],
+      ),
+      {
+        id: "shape",
+        title: "Shape β sets the slope of h(t)",
+        focus: ["h(t) = (β/η) (t/η)^{β−1}", "β < 1 is infant mortality", "β > 1 is wear-out"],
+        segments: [
+          {
+            kind: "look",
+            text: "At the default β = 1.8 and η = 18 flights the hazard climbs with age. At t = 18 flights, h(t) reads 0.100 per flight. The pale dashed line is the memoryless β = 1 baseline 1/η = 0.056 per flight.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`h(t) = \frac{\beta}{\eta}\left(\frac{t}{\eta}\right)^{\beta-1}`,
+            stake: "The hazard $h(t)$ is the Weibull failure rate at flight $t$. The shape $\\beta$ sits in the exponent: when $\\beta < 1$ the power is negative and $h$ falls, when $\\beta = 1$ the power is zero and $h$ stays at $1/\\eta$, and when $\\beta > 1$ the hazard climbs.",
+            gloss: String.raw`$t$ is flights, starting at 0.5 so the $\beta < 1$ curve stays finite.
+$\beta$ is the Shape knob, 0.6 to 3.5, default 1.8.
+$\eta$ is the Scale knob, 8 to 30 flights, default 18.
+The Regime readout is Infant below 0.9, Random from 0.9 to 1.1, and Wear-out above 1.1.`,
+          },
+          {
+            kind: "contrast",
+            tex: String.raw`h(\eta) = \frac{\beta}{\eta}`,
+            stake: "At $t = \\eta$ the power term is 1, so $h(\\eta) = \\beta/\\eta$. With $\\beta = 1.8$ and $\\eta = 18$ that is $1.8/18 = 0.10$ per flight. Lower $\\beta$ to 0.7 and the same fleet fails early, which is infant mortality on a wear-out chart.",
+          },
+          {
+            kind: "trace",
+            text: "Set Shape β to 1.0. The sky-blue hazard sits on the pale baseline for every flight, and the Regime readout says Random. Raise β toward 3.5 and the late hazard climbs steeply, so the rack stays sky-blue early and then turns red in a bunch.",
+          },
+        ],
+      },
+    ],
+  },
+  weibSurvival: {
+    threads: [
+      plain(
+        "How many are still flying",
+        ["Survival R(t) is the share of the fleet still flying", "B10 is the flight count where 10% have already failed"],
+        [
+          "A fleet does not fail all at once. After a few flights some boosters are gone and the rest are still flying, and [the survival curve is that remaining share](https://en.wikipedia.org/wiki/Survival_function).",
+          "B10 is a life number operators actually use: the flight count at which 90% of the fleet still survives. Drag the rack to change β, and watch B10 move.",
+        ],
+      ),
+      {
+        id: "b10",
+        title: "B10 is where R falls to 90%",
+        focus: ["R(t) = 100 exp(−(t/η)^β)", "B10 = η (−ln 0.9)^{1/β}", "Default B10 is 5.16 flights"],
+        segments: [
+          {
+            kind: "look",
+            text: "The sky-blue survival starts at 100% and falls. The pale horizontal line sits at 90%. At the default β = 1.8 and η = 18, that line is crossed at B10 = 5.16 flights. The amber failed curve is 100% minus survival.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`R(t) = 100\, e^{-(t/\eta)^{\beta}},\qquad B_{10} = \eta \left(-\ln 0.9\right)^{1/\beta}`,
+            stake: "Survival $R(t)$ is the Weibull reliability in percent. Setting $R = 90$ and solving for $t$ gives B10. A larger $\\beta$ with the same $\\eta$ holds survival high for longer and then drops it faster, so B10 moves.",
+            gloss: String.raw`$R$ is the Survive readout, in percent.
+$F = 100 - R$ is the Failed readout.
+$B_{10}$ is the flight count where 90% still survive.
+The 20-unit rack lights surviving tubes sky-blue and failed tubes red.`,
+          },
+          {
+            kind: "trace",
+            text: "Leave β at 1.8 and raise η from 18 to 30. B10 grows in proportion to η, from 5.16 flights to 8.59 flights. Lower β toward 0.6 and B10 shrinks, because infant failures eat the first 10% of the fleet sooner.",
+          },
+        ],
+      },
+    ],
+  },
+  weibCensor: {
+    threads: [
+      plain(
+        "Still-flying boosters still count",
+        ["A cutoff leaves some units still flying", "Those survivors are right-censored, and they still carry life information"],
+        [
+          "A fleet review rarely waits until every booster has failed. Some units are still flying at the cutoff, and [those unfinished lives are right-censored](https://en.wikipedia.org/wiki/Censoring_(statistics)).",
+          "A failed-only average uses only the units that already died, so it sits too low. Drag the red cutoff wall, and watch the MLE η̂ stay near the true scale while the naive mean stays under the cutoff.",
+        ],
+      ),
+      {
+        id: "mle",
+        title: "The MLE keeps the survivors",
+        focus: ["True lives come from Weibull η = 22, β = 2", "η̂ = sqrt(sum min(T_i, c)^2 / r)", "Failed-only mean uses only T_i ≤ c"],
+        segments: [
+          {
+            kind: "look",
+            text: "Twenty lifetime bars run toward the red wall. At the default cutoff of 14 flights, 7 units have failed and 13 are still flying. The MLE η̂ reads 21.46 flights, close to the true η = 22. The failed-only mean reads 9.24 flights.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`\hat\eta(c) = \sqrt{\frac{1}{r}\sum_{i=1}^{20} \min(T_i, c)^2}`,
+            stake: "With known shape $\\beta = 2$, the Weibull scale MLE is the root-mean-square of the observed lives, using the cutoff $c$ for every survivor. The failed count $r$ is how many true lives $T_i$ sit at or left of the wall. A survivor contributes $c^2$, which is less than its unknown $T_i^2$ and still more than leaving that unit out.",
+            gloss: String.raw`$T_i$ is the true life of unit $i$, drawn from Weibull $\eta = 22$, $\beta = 2$.
+$c$ is the Cutoff knob, 6 to 28 flights, default 14.
+$r$ is the Failed readout, as a count out of 20.
+The pale horizontal line is the true $\eta = 22$.`,
+          },
+          {
+            kind: "contrast",
+            tex: String.raw`\bar T_{\mathrm{fail}}(c) = \frac{1}{r}\sum_{T_i \le c} T_i`,
+            stake: "The naive mean averages only the failed lives, so every term is at most $c$. At $c = 14$ that mean is 9.24 flights, well below 22. The MLE stays near 22 because the 13 survivors still pull the estimate up through $\\min(T_i, c) = c$.",
+          },
+          {
+            kind: "trace",
+            text: "Drag the cutoff from 14 toward 28. More bars pick up red failure dots, the failed-only mean climbs, and the MLE stays near 22. Drop the cutoff toward 6 and most bars stay open-ended sky-blue past the wall, which is the right-censored fleet.",
+          },
+        ],
+      },
+    ],
+  },
+  sysSeries: {
+    threads: [
+      plain(
+        "Every part has to work",
+        ["A series chain works only while every part works", "One weak part sets the chain"],
+        [
+          "A flight computer, a valve, and a gimbal in one path form a series chain: the path is up only while every part is up. [Reliability block diagrams draw that as parts in a line](https://en.wikipedia.org/wiki/Reliability_block_diagram).",
+          "If each part is 97% reliable, six of them in a line are already down near 83%. Drag the chain to change the part reliability, and add parts with the n knob.",
+        ],
+      ),
+      {
+        id: "product",
+        title: "Chain R is p to the n",
+        focus: ["R = p^n", "At p = 0.97 and n = 6, R = 83.30%", "At n = 20, R = 54.38%"],
+        segments: [
+          {
+            kind: "look",
+            text: "The sky-blue chain reliability falls as n grows. The pale dashed line is the single-part reliability. At the default p = 0.97 and n = 6, Chain R reads 83.30%. One pulsing block is the weakest link, and the downstream bus goes dim.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`R_{\mathrm{series}} = p^{n}`,
+            stake: "Independent parts in series multiply. Each extra part multiplies by another $p < 1$, so the chain can only lose reliability as $n$ grows. The Drop readout is $(p - p^n) \\times 100$, the percentage-point gap from one part to the chain.",
+            gloss: String.raw`$p$ is the Part p knob, 0.85 to 0.995, default 0.97.
+$n$ is the Parts n knob, 1 to 20, default 6.
+The pale dashed line is $100p$, the single-part reliability.`,
+          },
+          {
+            kind: "trace",
+            text: "Keep p at 0.97 and raise n to 20. Chain R falls to 54.38%. Raise p to 0.995 with n = 6 and the chain recovers toward 97%. A long chain of merely good parts is weaker than one excellent part.",
+          },
+        ],
+      },
+    ],
+  },
+  sysParallel: {
+    threads: [
+      plain(
+        "A spare lane can save the path",
+        ["Parallel branches fail only when every lane fails", "A shared common-cause path can still take the group down together"],
+        [
+          "Two valves in parallel keep flow if either valve stays open. [That is parallel redundancy](https://en.wikipedia.org/wiki/Redundancy_(engineering)): the group fails only when every branch fails.",
+          "A shared power bus, a shared tank, or a shared sensor can still kill every lane at once. That shared path is common cause. Drag a lane to change the branch count, and raise the CCF β to brighten the amber trunk.",
+        ],
+      ),
+      {
+        id: "ccf",
+        title: "Common cause cuts the parallel gain",
+        focus: ["Lane p is fixed at 0.90", "Ideal R = 1 − (1 − p)^m", "CCF multiplies by 1 − β(1 − p)"],
+        segments: [
+          {
+            kind: "look",
+            text: "Each lane is 90% reliable. Two independent lanes give Ideal R = 99.00%. At the default common-cause β = 0.08, With CCF reads 98.21%. The amber trunk along the top is that shared path.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`R_{\mathrm{ideal}} = 1 - (1-p)^{m},\qquad R_{\mathrm{CCF}} = \bigl(1 - \beta(1-p)\bigr)\, R_{\mathrm{ideal}}`,
+            stake: "The ideal parallel reliability is 1 minus the chance that every lane fails. The beta-factor model then multiplies by $1 - \\beta(1-p)$, so a larger common-cause $\\beta$ pulls the group reliability down toward a single shared failure.",
+            gloss: String.raw`$p = 0.90$ is the fixed lane reliability.
+$m$ is the Branches knob, 1 to 5, default 2.
+$\beta$ is the CCF β knob, 0 to 0.25, default 0.08.
+The pale dashed line is the independent ideal.`,
+          },
+          {
+            kind: "contrast",
+            tex: String.raw`R(m=2,\beta=0) = 99.00\%,\qquad R(m=2,\beta=0.10) = 98.01\%`,
+            stake: "With $\\beta = 0$ the two lanes are independent and $R = 99.00\\%$. Raise $\\beta$ to 0.10 and $R$ falls to 98.01%. Extra lanes still help, and the shared trunk still taxes every extra lane.",
+          },
+          {
+            kind: "trace",
+            text: "Set Branches to 5 and CCF β to 0. Ideal R is 99.999%, and the CCF factor still multiplies that ideal down. Set CCF β to 0.25 and the amber trunk is brightest, which is the picture of a shared path that can take every lane.",
+          },
+        ],
+      },
+    ],
+  },
+  sysKofN: {
+    threads: [
+      plain(
+        "The cluster can lose an engine",
+        ["A k-of-n cluster flies when at least k of n engines run", "Requiring fewer than all nine engines raises mission reliability"],
+        [
+          "An octaweb with nine engines does not have to lose the mission when one engine goes out, as long as the remaining thrust still flies the profile. [That vote is a k-out-of-n system](https://en.wikipedia.org/wiki/K-out-of-n_system).",
+          "Requiring all nine engines is the harsh vote. Requiring eight of nine lets one engine-out still count as a success. Drag the octaweb to change k.",
+        ],
+      ),
+      {
+        id: "vote",
+        title: "Sum the ways at least k engines run",
+        focus: ["n = 9 engines", "R = sum_{j=k}^{9} C(9,j) p^j (1−p)^{9−j}", "At p = 0.97 and k = 8, R = 97.18% versus 76.02% for all nine"],
+        segments: [
+          {
+            kind: "look",
+            text: "Nine Rao bells face the viewer. At the default k = 8, one outer bell glows amber as a tolerated failure and eight bells stay sky-blue. Mission R reads 97.18% at p = 0.97, while All 9 req. reads 76.02%.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`R(k,9,p) = \sum_{j=k}^{9} \binom{9}{j} p^{j} (1-p)^{9-j}`,
+            stake: "Each term is the chance that exactly $j$ engines run. The mission succeeds when $j$ is at least $k$, so the sum starts at $k$ and ends at 9. Lowering $k$ adds more successful engine-out patterns, which raises $R$.",
+            gloss: String.raw`$p$ is the Engine p knob, 0.85 to 0.995, default 0.97.
+$k$ is the Require k knob, 6 to 9, default 8.
+The pale dashed line is $p^9$, the all-nine requirement.
+Engines out is $9 - k$.`,
+          },
+          {
+            kind: "trace",
+            text: "Set Require k to 9. The sky-blue curve sits on the pale all-nine line, and Mission R falls to 76.02% at p = 0.97. Set k to 6 and three outer bells glow as tolerated failures, and mission reliability climbs because more engine-out patterns still fly.",
+          },
+        ],
+      },
+    ],
+  },
+  diagRes: {
+    threads: [
+      plain(
+        "The leftover after the estimate",
+        ["An innovation residual is the sensor minus the estimate", "A gate trips when that leftover grows past the expected noise"],
+        [
+          "A filter predicts the next sensor reading and then looks at the leftover. [That leftover is the innovation residual](https://en.wikipedia.org/wiki/Kalman_filter). Small ripple is normal. A sudden step is a fault.",
+          "On this rocket the residual is a vertical acceleration leftover in m/s². Drag the engine to change the thrust-drop fraction, and watch the residual jump at 4 s.",
+        ],
+      ),
+      {
+        id: "gate",
+        title: "Trip when |residual| exceeds the gate",
+        focus: ["Noise is 0.14 sin(17.3 t) + 0.08 sin(41.7 t)", "At t ≥ 4 s the drop adds 16 × diagDrop", "Alarm when |residual| > gate"],
+        segments: [
+          {
+            kind: "look",
+            text: "Before 4 s the sky-blue |residual| stays inside a few tenths of a m/s². At 4 s a thrust drop steps the residual up. At the default drop 0.35 the step is 5.6 m/s², and the default gate is 1.2 m/s², so the Alarm readout says Tripped and the engine node flashes red.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`r(t) = n(t) - d(t),\qquad n(t) = 0.14\sin(17.3 t) + 0.08\sin(41.7 t)`,
+            stake: "The residual $r$ is the deterministic sensor ripple $n$ minus the thrust-drop step $d$. The drop is zero before 4 s and $16 \\times$ the Drop knob after 4 s. The chart draws $|r|$. A $\\chi^2$ gate is a threshold on that leftover: here the gate is a level in m/s².",
+            gloss: String.raw`$n(t)$ is the small sensor ripple.
+$d(t) = 16 \times$ Drop after 4 s, and 0 before.
+The Drop knob runs 0 to 0.5, default 0.35.
+The Gate knob runs 0.2 to 6.0 m/s², default 1.2.
+At Drop 0.40 the step is 6.4 m/s², matching a $-6.5$ m/s² residual on a real thrust-drop channel.`,
+          },
+          {
+            kind: "trace",
+            text: "Set Drop to 0. The residual stays on the ripple and the Alarm readout stays Nominal. Set Drop to 0.40 and the step is 6.4 m/s². Raise the Gate above that step and the alarm clears, which is the trade of a quieter detector against a missed thrust loss.",
+          },
+        ],
+      },
+    ],
+  },
+  diagRoc: {
+    threads: [
+      plain(
+        "Catching faults versus crying wolf",
+        ["A lower gate catches more real faults", "The same lower gate also fires more false alarms"],
+        [
+          "A detector has to choose a threshold. Drop the threshold and more true faults cross it, and more healthy noise crosses it too. [That trade is the ROC curve](https://en.wikipedia.org/wiki/Receiver_operating_characteristic).",
+          "Here the healthy leftover and the fault leftover are two normal hills separated by the Separation knob. Drag the board to change that separation, and move the active gate τ.",
+        ],
+      ),
+      {
+        id: "trade",
+        title: "TPR and FPR both fall as τ rises",
+        focus: ["FPR = 100 (1 − Φ(τ))", "TPR = 100 (1 − Φ(τ − separation))", "Default TPR 81.59% and FPR 6.68%"],
+        segments: [
+          {
+            kind: "look",
+            text: "The sky-blue detection curve and the amber false-alarm curve both fall as the gate τ rises. At the default separation 2.4 σ and gate 1.5 σ, Detect reads 81.59% and False reads 6.68%. The pale vertical line is the active gate.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`\mathrm{FPR}(\tau) = 100\bigl(1-\Phi(\tau)\bigr),\qquad \mathrm{TPR}(\tau) = 100\bigl(1-\Phi(\tau - s)\bigr)`,
+            stake: "False-alarm rate is the healthy tail beyond $\\tau$. Detection rate is the fault tail beyond $\\tau$, and the fault hill sits $s$ standard deviations to the right of the healthy hill. Raising $\\tau$ shrinks both tails. Widening $s$ lifts detection without lifting false alarms.",
+            gloss: String.raw`$\Phi$ is the standard normal CDF.
+$\tau$ is the Gate τ knob, 0.2 to 4.0 σ, default 1.5.
+$s$ is the Separation knob, 0.8 to 4.0, default 2.4.
+Miss FNR is $100 - \mathrm{TPR}$.
+The 2×2 board tiles are TP, FP, FN, and TN.`,
+          },
+          {
+            kind: "trace",
+            text: "Raise Gate τ toward 3.0. False alarms fall, and detection falls with them, so Miss grows. Raise Separation toward 4.0 and the sky-blue detection curve stays high even at a quieter gate, because the fault hill has moved farther from the healthy hill.",
+          },
+        ],
+      },
+    ],
+  },
+  diagDelay: {
+    threads: [
+      plain(
+        "Wait for the fault to stay",
+        ["A persistence window counts consecutive samples above the gate", "A short glitch can be ignored while a real fault still confirms"],
+        [
+          "One noisy sample above the gate is a poor reason to abort. [A persistence window waits for N samples in a row](https://en.wikipedia.org/wiki/Outlier) before it trips, so a two-sample spike can be filtered.",
+          "This scene plants a 2.8 glitch at 2.0 s that lasts two samples, then a 3.2 fault that starts at 5.0 s and stays. Drag the LED strip to change N.",
+        ],
+      ),
+      {
+        id: "persist",
+        title: "N samples in a row, then the alarm",
+        focus: ["Count increments while |residual| > gate and resets below", "N = 3 filters the 2.0 s glitch", "N = 3 trips at 5.2 s, a 0.2 s delay"],
+        segments: [
+          {
+            kind: "look",
+            text: "The sky-blue |residual| sits near 0.3, spikes to 2.8 from 2.0 s to 2.2 s, then steps to 3.2 at 5.0 s. The amber count climbs while the residual is above the gate and drops to 0 when it falls back. At the default N = 3 the glitch never fills the strip, and the alarm trips at 5.2 s.",
+          },
+          {
+            kind: "relation",
+            tex: String.raw`c(t) = \begin{cases} c(t-\Delta t)+1 & |r| > g \\ 0 & |r| \le g \end{cases},\qquad \mathrm{trip\ when\ } c \ge N`,
+            stake: "The count $c$ is consecutive samples above the gate $g$. A sample at or below the gate resets $c$ to 0. The alarm trips when $c$ reaches $N$. The Delay readout is $(N-1)\\times 0.1$ s, the wait after the first fault sample.",
+            gloss: String.raw`$N$ is the Persist N knob, 1 to 8 samples, default 3.
+$g$ is the Gate knob.
+$\Delta t = 0.1$ s, and the chart holds 101 samples from 0 to 10 s.
+Glitch trip is Yes when $N \le 2$, and Filtered when $N \ge 3$.`,
+          },
+          {
+            kind: "contrast",
+            tex: String.raw`N = 2 \Rightarrow \mathrm{glitch\ trip},\qquad N = 3 \Rightarrow \mathrm{trip\ at\ } 5.2\,\mathrm{s}`,
+            stake: "The glitch occupies two samples, at 2.0 s and 2.1 s. With $N = 2$ those two samples fill the window and the alarm trips on a spike. With $N = 3$ the count reaches 2 and then resets, and the real fault needs samples at 5.0, 5.1, and 5.2 s.",
+          },
+          {
+            kind: "trace",
+            text: "Set Persist N to 2. The Glitch trip readout says Yes, and the LED strip fills red on the 2.0 s spike. Set N back to 3. The glitch lights two amber LEDs and then clears, and the strip fills red only after 5.2 s, which is the 0.2 s confirmation delay.",
+          },
+        ],
+      },
+    ],
+  },
 };
 
 export function readingFor(id: SceneId) {

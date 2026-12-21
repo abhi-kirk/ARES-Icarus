@@ -20,6 +20,7 @@ import {
   clampKnob,
   clampNamed,
   isDescentScene,
+  isReliability2Scene,
   isTurnScene,
   isVehicleScene,
   springHeight,
@@ -33,7 +34,10 @@ import { AeroShellStage } from "./stages/AeroShellStage";
 import { FatigueCouponRig } from "./stages/FatigueCouponRig";
 import { FlexBendingRocket } from "./stages/FlexBendingRocket";
 import { GimbalRingRig } from "./stages/GimbalRingRig";
+import { BlockDiagramRig } from "./stages/BlockDiagramRig";
+import { DiagnosticsRig } from "./stages/DiagnosticsRig";
 import { LoadStrengthScale } from "./stages/LoadStrengthScale";
+import { WeibullFleetRig } from "./stages/WeibullFleetRig";
 import { PartOneOverlays } from "./stages/PartOneOverlays";
 import { TankCutawayRocket } from "./stages/TankCutawayRocket";
 import { ThreeLaneRockets } from "./stages/ThreeLaneRockets";
@@ -148,6 +152,14 @@ function dragValue(dy: number, scene: SceneId): void {
   if (scene === "fatSN") setKnob("relStress", clampKnob(scene, knobs.relStress + dy * 0.3));
   if (scene === "fatMiner") setKnob("hardCount", Math.round(clampKnob(scene, knobs.hardCount + dy * 0.04)));
   if (scene === "fatMargin") setKnob("relScatter", clampKnob(scene, knobs.relScatter + dy * 0.08));
+  if (scene === "weibHazard" || scene === "weibSurvival") setKnob("weibBeta", clampKnob(scene, knobs.weibBeta + dy * 0.012));
+  if (scene === "weibCensor") setKnob("censorAt", clampKnob(scene, knobs.censorAt + dy * 0.08));
+  if (scene === "sysSeries") setKnob("partRel", clampKnob(scene, knobs.partRel + dy * 0.0006));
+  if (scene === "sysParallel") setKnob("redCount", Math.round(clampKnob(scene, knobs.redCount + dy * 0.02)));
+  if (scene === "sysKofN") setKnob("kReq", Math.round(clampKnob(scene, knobs.kReq + dy * 0.02)));
+  if (scene === "diagRes") setKnob("diagDrop", clampKnob(scene, knobs.diagDrop + dy * 0.002));
+  if (scene === "diagRoc") setKnob("rocSep", clampKnob(scene, knobs.rocSep + dy * 0.012));
+  if (scene === "diagDelay") setKnob("persistN", Math.round(clampKnob(scene, knobs.persistN + dy * 0.03)));
 }
 
 // Coil from the mount down to the mass. The ends pull in to the center line
@@ -276,8 +288,10 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     const y = viewY(body.height, scene, knobs);
     const showRig = scene === "state" || scene === "step";
     const isFatigue = scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin";
+    const isRig2 = isReliability2Scene(scene);
     const hideRocket =
       isFatigue ||
+      isRig2 ||
       scene === "mass" ||
       scene === "propEq" ||
       scene === "desMiss" ||
@@ -292,6 +306,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
       scene === "turnGimbal";
     const hideGround =
       isFatigue ||
+      isRig2 ||
       scene === "engine" ||
       scene === "loopError" ||
       scene === "loopHover" ||
@@ -475,6 +490,36 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
         }}
       />
       <LoadStrengthScale
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <WeibullFleetRig
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <BlockDiagramRig
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <DiagnosticsRig
         onPointerDown={onPointerDown}
         onPointerOver={(event) => {
           event.stopPropagation();
@@ -893,6 +938,7 @@ function StageGuide() {
 
   if (isTurnScene(scene)) return null;
   if (scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin") return null;
+  if (isReliability2Scene(scene)) return null;
   if (
     scene === "engine" ||
     scene === "loopError" ||
@@ -970,8 +1016,10 @@ function FollowCam({ orbit }: { orbit: RefObject<OrbitRig | null> }) {
     const span = viewSpan(scene, knobs);
     const reach = Math.max(span.max - span.min, 1);
     const isFatigue = scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin";
+    const isRig2 = isReliability2Scene(scene);
     const calmRig =
       isFatigue ||
+      isRig2 ||
       scene === "engine" ||
       scene === "loopError" ||
       scene === "loopHover" ||

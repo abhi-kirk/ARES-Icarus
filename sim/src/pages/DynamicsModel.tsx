@@ -17,7 +17,7 @@ import {
 import { Essay } from "../Essay";
 import { pathForScene } from "../paths";
 import { StageHud } from "../stages/StageHud";
-import { dragHint, durationOf, isFrequencyScene, knobsOf, readout, sceneById, type SceneId } from "../scenes";
+import { dragHint, durationOf, isFrequencyScene, isStaticChart, knobsOf, readout, sceneById, type SceneId } from "../scenes";
 import { SCENE_VEIL_IN_MS, SCENE_VEIL_OUT_MS, sceneMotionOk } from "../sceneTransition";
 import { setKnob, setTime, togglePlay, useKnobs, usePlaying, useScene, useTime } from "../sceneStore";
 import { soundOn, toggleSound, unlock } from "../sound";
@@ -398,7 +398,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
               <StageHud />
             </div>
             <div className="controls">
-              {scene !== "fatMargin" ? (
+              {!isStaticChart(scene) ? (
                 <div className="slider-row is-time">
                   <button
                     type="button"
@@ -479,7 +479,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
               layoutKey={readingPx}
               sceneKey={scene}
               onScrub={
-                isFrequencyScene(scene) || scene === "fatMargin"
+                isFrequencyScene(scene) || isStaticChart(scene)
                   ? undefined
                   : (next) => {
                       void unlock();

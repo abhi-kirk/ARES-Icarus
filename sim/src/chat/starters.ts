@@ -52,6 +52,21 @@ const BY_CHAPTER: Record<ChapterId, string[]> = {
     "How does Miner's rule add mixed flights?",
     "Why can a factor of safety of 1.4 still fail?",
   ],
+  weibull: [
+    "What does the Weibull shape β do to the hazard rate?",
+    "What is B10 life on a survival curve?",
+    "Why does a failed-only mean sit below the true scale η?",
+  ],
+  systems: [
+    "Why does a longer series chain lose reliability?",
+    "How does a common-cause β cut parallel redundancy?",
+    "What does requiring 8 of 9 engines change versus requiring all 9?",
+  ],
+  diagnostics: [
+    "What is an innovation residual on this rocket?",
+    "Why does lowering the gate raise both detection and false alarms?",
+    "How does a persistence window filter a short glitch?",
+  ],
 };
 
 export function startersForChapter(chapterId: ChapterId): string[] {

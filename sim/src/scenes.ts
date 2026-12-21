@@ -75,6 +75,25 @@ import {
   type ReliabilityId,
   type ReliabilitySample,
 } from "./reliabilityPlant";
+import {
+  censorEstimates,
+  delayCountAt,
+  delayInfo,
+  hazardRegime,
+  kOfNRel,
+  parallelCcf,
+  parallelIdeal,
+  reliability2At,
+  reliability2Brief,
+  reliability2Duration,
+  reliability2Rows,
+  rocMetrics,
+  seriesRel,
+  weibB10,
+  weibullHazard,
+  type Reliability2Id,
+  type Reliability2Sample,
+} from "./reliabilityPlant2";
 
 
 export type SceneId =
@@ -121,7 +140,16 @@ export type SceneId =
   | "loadEnv"
   | "fatSN"
   | "fatMiner"
-  | "fatMargin";
+  | "fatMargin"
+  | "weibHazard"
+  | "weibSurvival"
+  | "weibCensor"
+  | "sysSeries"
+  | "sysParallel"
+  | "sysKofN"
+  | "diagRes"
+  | "diagRoc"
+  | "diagDelay";
 
 export type Column =
   | "height"
@@ -170,7 +198,18 @@ export type Column =
   | "gAxial"
   | "damage"
   | "loadPdf"
-  | "strengthPdf";
+  | "strengthPdf"
+  | "hazard"
+  | "survival"
+  | "failure"
+  | "etaEst"
+  | "naiveEst"
+  | "sysRel"
+  | "idealRel"
+  | "resMag"
+  | "persistCnt"
+  | "tpr"
+  | "fpr";
 
 export type Row = {
   t: number;
@@ -221,6 +260,17 @@ export type Row = {
   damage: number;
   loadPdf: number;
   strengthPdf: number;
+  hazard: number;
+  survival: number;
+  failure: number;
+  etaEst: number;
+  naiveEst: number;
+  sysRel: number;
+  idealRel: number;
+  resMag: number;
+  persistCnt: number;
+  tpr: number;
+  fpr: number;
 };
 
 export type Knobs = {
@@ -301,6 +351,25 @@ export type Knobs = {
   hardStress: number;
   relScatter: number;
   relFS: number;
+  // The Weibull. Shape β, scale η (flights), and the right-censor cutoff.
+  weibBeta: number;
+  weibEta: number;
+  censorAt: number;
+  // The systems. Series part reliability and chain length, parallel branch
+  // count and common-cause β, octaweb k and single-engine reliability.
+  partRel: number;
+  chainLen: number;
+  redCount: number;
+  ccfBeta: number;
+  kReq: number;
+  engRel: number;
+  // The diagnostics. Thrust-drop fraction, residual gate (m/s²), ROC
+  // separation (σ), active gate τ (σ), and persistence sample count.
+  diagDrop: number;
+  diagGate: number;
+  rocSep: number;
+  rocTau: number;
+  persistN: number;
 };
 
 export const KNOBS: Knobs = {
@@ -369,6 +438,20 @@ export const KNOBS: Knobs = {
   hardStress: 160,
   relScatter: 12,
   relFS: 1.4,
+  weibBeta: 2.6,
+  weibEta: 18,
+  censorAt: 14,
+  partRel: 0.97,
+  chainLen: 6,
+  redCount: 2,
+  ccfBeta: 0.08,
+  kReq: 8,
+  engRel: 0.97,
+  diagDrop: 0.35,
+  diagGate: 1.2,
+  rocSep: 2.4,
+  rocTau: 1.5,
+  persistN: 3,
 };
 
 // Undamped spring. Mass 1 kg, stiffness 1 N/m, so one swing takes 2π seconds.
@@ -449,7 +532,21 @@ export type KnobKey =
   | "hardCount"
   | "hardStress"
   | "relScatter"
-  | "relFS";
+  | "relFS"
+  | "weibBeta"
+  | "weibEta"
+  | "censorAt"
+  | "partRel"
+  | "chainLen"
+  | "redCount"
+  | "ccfBeta"
+  | "kReq"
+  | "engRel"
+  | "diagDrop"
+  | "diagGate"
+  | "rocSep"
+  | "rocTau"
+  | "persistN";
 
 const LIMITS: Record<KnobKey, { min: number; max: number }> = {
   dt: { min: 0.05, max: 0.5 },
@@ -527,6 +624,20 @@ const LIMITS: Record<KnobKey, { min: number; max: number }> = {
   hardStress: { min: 120, max: 200 },
   relScatter: { min: 5, max: 35 },
   relFS: { min: 1.1, max: 2 },
+  weibBeta: { min: 0.6, max: 3.5 },
+  weibEta: { min: 8, max: 30 },
+  censorAt: { min: 6, max: 28 },
+  partRel: { min: 0.85, max: 0.995 },
+  chainLen: { min: 1, max: 20 },
+  redCount: { min: 1, max: 5 },
+  ccfBeta: { min: 0, max: 0.25 },
+  kReq: { min: 6, max: 9 },
+  engRel: { min: 0.85, max: 0.995 },
+  diagDrop: { min: 0, max: 0.5 },
+  diagGate: { min: 0.2, max: 6 },
+  rocSep: { min: 0.8, max: 4 },
+  rocTau: { min: 0.2, max: 4 },
+  persistN: { min: 1, max: 8 },
 };
 
 export function clampNamed(key: KnobKey, value: number): number {
@@ -1029,6 +1140,105 @@ export const SCENES: {
     chartTitle: "Load vs strength distributions",
     visual: "Twenty-four amber rods sit on a 50 to 250 MPa rack. The sky-blue load zone widens with scatter. Rods inside the high load tail turn red and split. The failure bar is P(fail).",
   },
+  {
+    id: "weibHazard",
+    name: "The hazard rate and shape β",
+    title: "The hazard rate and shape β",
+    lede: "The hazard rate is the chance a still-flying booster fails on the next flight, and the Weibull shape β decides whether that chance falls, stays flat, or climbs with age.",
+    opener: "The sky-blue trace is h(t) and the pale dashed line is the memoryless β = 1 baseline 1/η, so drag the rack to change the shape β or raise the scale η.",
+    live: ["hazard", "reference"],
+    askable: ["hazard", "reference"],
+    chartTitle: "Hazard rate h(t) (1/flight)",
+    visual: "Twenty miniature boosters sit in a 2×10 rack. Each unit stays sky-blue until its Weibull life, then turns red and drops into the bay. Raising β past 1 makes late failures bunch up.",
+  },
+  {
+    id: "weibSurvival",
+    name: "Survival curve and B10 life",
+    title: "Survival curve and B10 life",
+    lede: "Survival R(t) is the share of the fleet still flying after t flights, and B10 is the flight count at which 10% have already failed.",
+    opener: "The sky-blue trace is survival R and the amber trace is failed F, so drag the rack to change the shape β or raise the scale η.",
+    live: ["survival", "failure"],
+    askable: ["survival", "failure"],
+    chartTitle: "Survival R(t) and failed F(t) (%)",
+    visual: "The same 20-unit rack counts surviving sky-blue tubes against failed red ones. The pale line at 90% is B10, about 5.16 flights at the default β = 1.8 and η = 18.",
+  },
+  {
+    id: "weibCensor",
+    name: "Right-censored fleets",
+    title: "Right-censored fleets",
+    lede: "A fleet inspection stops at a cutoff, so boosters still flying are right-censored, and a failed-only average throws those survivors away.",
+    opener: "The sky-blue trace is the Weibull MLE η̂ and the amber trace is the failed-only mean, so drag the cutoff wall to change how far the fleet has flown.",
+    live: ["etaEst", "naiveEst"],
+    askable: ["etaEst", "naiveEst", "reference"],
+    chartTitle: "MLE η̂ versus failed-only mean",
+    visual: "Twenty lifetime bars run toward a red cutoff wall. Bars that end left of the wall cap with a red failure dot. Bars still active past the wall stay sky-blue and open-ended.",
+  },
+  {
+    id: "sysSeries",
+    name: "Series chains and weakest links",
+    title: "Series chains and weakest links",
+    lede: "A series chain works only while every part works, so the chain reliability is the part reliability raised to the number of parts.",
+    opener: "The sky-blue trace is chain R and the pale dashed line is one part, so drag the chain to change the part reliability p or add parts with the n knob.",
+    live: ["sysRel", "reference"],
+    askable: ["sysRel", "reference"],
+    chartTitle: "Series chain reliability (%)",
+    visual: "Machined modules sit on a steel bus. One central block pulses amber and red, and every block downstream of that break goes dim, because one open part drops the chain.",
+  },
+  {
+    id: "sysParallel",
+    name: "Parallel redundancy and common cause",
+    title: "Parallel redundancy and common cause",
+    lede: "Parallel branches fail only when every lane fails, and a shared common-cause path can still take the whole group down together.",
+    opener: "The sky-blue trace is reliability with common cause and the pale dashed line is the independent parallel ideal, so drag a lane to change the branch count or raise the CCF β.",
+    live: ["sysRel", "reference"],
+    askable: ["sysRel", "idealRel", "reference"],
+    chartTitle: "Parallel reliability with common cause (%)",
+    visual: "Stacked sky-blue lanes run between two bus bars. An amber power trunk along the top glows brighter as the common-cause β rises.",
+  },
+  {
+    id: "sysKofN",
+    name: "Engine-out: k-of-n voting",
+    title: "Engine-out: k-of-n voting",
+    lede: "A k-of-n cluster still flies when at least k of n engines run, so requiring fewer than all nine engines raises mission reliability.",
+    opener: "The sky-blue trace is k-of-9 reliability and the pale dashed line is the all-nine requirement, so drag the octaweb to change k or lower the engine reliability p.",
+    live: ["sysRel", "reference"],
+    askable: ["sysRel", "reference"],
+    chartTitle: "k-of-9 mission reliability (%)",
+    visual: "Nine Rao bells face the viewer, eight around one center. The 9 − k outer bells glow amber or red as tolerated failures, and the remaining k bells stay sky-blue.",
+  },
+  {
+    id: "diagRes",
+    name: "Innovation residuals and χ² gates",
+    title: "Innovation residuals and χ² gates",
+    lede: "An innovation residual is the gap between the sensor and the estimate, and a gate trips when that gap grows past the noise the filter still expects.",
+    opener: "The sky-blue trace is |residual| and the pale dashed line is the gate, so drag the engine to change the thrust-drop fraction or raise the gate.",
+    live: ["resMag", "reference"],
+    askable: ["resMag", "reference"],
+    chartTitle: "Innovation residual |r| (m/s²)",
+    visual: "A cutaway fuselage holds an upper IMU node and a lower engine node. At 4 s the residual steps up, and the engine node plus the alarm ring flash red once |residual| exceeds the gate.",
+  },
+  {
+    id: "diagRoc",
+    name: "False alarms vs. missed faults",
+    title: "False alarms vs. missed faults",
+    lede: "A lower detection gate catches more real faults and also fires more false alarms, so the gate is a trade between those two errors.",
+    opener: "The sky-blue trace is detection TPR and the amber trace is false-alarm FPR, so drag the board to change the separation or move the active gate τ.",
+    live: ["tpr", "fpr"],
+    askable: ["tpr", "fpr"],
+    chartTitle: "Detection and false-alarm rates (%)",
+    visual: "A 2×2 confusion board scales each tile with its live probability: TP sky-blue, FP amber, FN red, TN slate. Raising τ shrinks the false-alarm tile and grows the miss tile.",
+  },
+  {
+    id: "diagDelay",
+    name: "Persistence windows and safe aborts",
+    title: "Persistence windows and safe aborts",
+    lede: "A persistence window waits for N samples above the gate before it trips, so a two-sample glitch can be ignored while a real fault still confirms.",
+    opener: "The sky-blue trace is |residual| and the amber trace is the consecutive count, so drag the LED strip to change N or raise the gate.",
+    live: ["resMag", "persistCnt"],
+    askable: ["resMag", "persistCnt", "reference"],
+    chartTitle: "Residual and persistence count",
+    visual: "A cutaway avionics view sits above an N-LED strip. The count lights amber sample by sample, resets after the 2.0 s glitch when N is at least 3, then fills red and fires the alarm after the 5.0 s fault.",
+  },
 ];
 
 export function sceneById(id: SceneId) {
@@ -1053,6 +1263,7 @@ export function durationOf(id: SceneId): number {
   if (isPropellantScene(id)) return propDuration(id);
   if (isFrequencyScene(id)) return FREQ_TIME;
   if (isReliabilityScene(id)) return reliabilityDuration(id);
+  if (isReliability2Scene(id)) return reliability2Duration(id);
   return 5;
 }
 
@@ -1082,6 +1293,21 @@ export function isFrequencyScene(id: SceneId): id is FreqId {
 
 export function isReliabilityScene(id: SceneId): id is ReliabilityId {
   return id.startsWith("load") || id.startsWith("fat");
+}
+
+export function isReliability2Scene(id: SceneId): id is Reliability2Id {
+  return id.startsWith("weib") || id.startsWith("sys") || id.startsWith("diag");
+}
+
+export function isStaticChart(id: SceneId): boolean {
+  return (
+    id === "fatMargin" ||
+    id === "weibCensor" ||
+    id === "sysSeries" ||
+    id === "sysParallel" ||
+    id === "sysKofN" ||
+    id === "diagRoc"
+  );
 }
 
 export function clampKnob(id: SceneId, value: number): number {
@@ -1128,6 +1354,14 @@ export function clampKnob(id: SceneId, value: number): number {
   if (id === "fatSN") return clampNamed("relStress", value);
   if (id === "fatMiner") return Math.round(clampNamed("hardCount", value));
   if (id === "fatMargin") return clampNamed("relScatter", value);
+  if (id === "weibHazard" || id === "weibSurvival") return clampNamed("weibBeta", value);
+  if (id === "weibCensor") return clampNamed("censorAt", value);
+  if (id === "sysSeries") return clampNamed("partRel", value);
+  if (id === "sysParallel") return Math.round(clampNamed("redCount", value));
+  if (id === "sysKofN") return Math.round(clampNamed("kReq", value));
+  if (id === "diagRes") return clampNamed("diagDrop", value);
+  if (id === "diagRoc") return clampNamed("rocSep", value);
+  if (id === "diagDelay") return Math.round(clampNamed("persistN", value));
   return value;
 }
 
@@ -1185,6 +1419,17 @@ function blank(t: number): Row {
     damage: 0,
     loadPdf: 0,
     strengthPdf: 0,
+    hazard: 0,
+    survival: 0,
+    failure: 0,
+    etaEst: 0,
+    naiveEst: 0,
+    sysRel: 0,
+    idealRel: 0,
+    resMag: 0,
+    persistCnt: 0,
+    tpr: 0,
+    fpr: 0,
   };
 }
 
@@ -1202,6 +1447,23 @@ function fromReliabilitySample(row: ReliabilitySample): Row {
   next.reference = row.reference;
   next.loadPdf = row.loadPdf;
   next.strengthPdf = row.strengthPdf;
+  return next;
+}
+
+function fromReliability2Sample(row: Reliability2Sample): Row {
+  const next = blank(row.t);
+  next.hazard = row.hazard;
+  next.survival = row.survival;
+  next.failure = row.failure;
+  next.etaEst = row.etaEst;
+  next.naiveEst = row.naiveEst;
+  next.sysRel = row.sysRel;
+  next.idealRel = row.idealRel;
+  next.resMag = row.resMag;
+  next.persistCnt = row.persistCnt;
+  next.tpr = row.tpr;
+  next.fpr = row.fpr;
+  next.reference = row.reference;
   return next;
 }
 
@@ -1482,7 +1744,7 @@ function fromPropSample(row: PropSample): Row {
 }
 
 export function rowsFor(id: SceneId, knobs: Knobs): Row[] {
-  const key = `${id}|${knobs.dt}|${knobs.thrust}|${knobs.tau}|${knobs.ask}|${knobs.kp}|${knobs.ki}|${knobs.kd}|${knobs.perturb}|${knobs.unstable}|${knobs.coupling}|${knobs.extraThrust}|${knobs.yaw}|${knobs.pitch}|${knobs.tumble}|${knobs.rate}|${knobs.inertia}|${knobs.gimbal}|${knobs.margin}|${knobs.slosh}|${knobs.lift}|${knobs.lean}|${knobs.wind}|${knobs.trust}|${knobs.kick}|${knobs.hold}|${knobs.care}|${knobs.spend}|${knobs.cone}|${knobs.floor}|${knobs.pass}|${knobs.region}|${knobs.gust}|${knobs.fuel}|${knobs.noise}|${knobs.schedule}|${knobs.twist}|${knobs.method}|${knobs.x0}|${knobs.v0}|${knobs.lead}|${knobs.cause}|${knobs.ratio}|${knobs.isp}|${knobs.expand}|${knobs.split}|${knobs.structure}|${knobs.throttle}|${knobs.gain}|${knobs.damp}|${knobs.lag}|${knobs.sample}|${knobs.bend}|${knobs.notch}|${knobs.climbAcc}|${knobs.qBucket}|${knobs.relWind}|${knobs.relGust}|${knobs.entrySpeed}|${knobs.shieldCap}|${knobs.relStress}|${knobs.snSlope}|${knobs.hardCount}|${knobs.hardStress}|${knobs.relScatter}|${knobs.relFS}`;
+  const key = `${id}|${knobs.dt}|${knobs.thrust}|${knobs.tau}|${knobs.ask}|${knobs.kp}|${knobs.ki}|${knobs.kd}|${knobs.perturb}|${knobs.unstable}|${knobs.coupling}|${knobs.extraThrust}|${knobs.yaw}|${knobs.pitch}|${knobs.tumble}|${knobs.rate}|${knobs.inertia}|${knobs.gimbal}|${knobs.margin}|${knobs.slosh}|${knobs.lift}|${knobs.lean}|${knobs.wind}|${knobs.trust}|${knobs.kick}|${knobs.hold}|${knobs.care}|${knobs.spend}|${knobs.cone}|${knobs.floor}|${knobs.pass}|${knobs.region}|${knobs.gust}|${knobs.fuel}|${knobs.noise}|${knobs.schedule}|${knobs.twist}|${knobs.method}|${knobs.x0}|${knobs.v0}|${knobs.lead}|${knobs.cause}|${knobs.ratio}|${knobs.isp}|${knobs.expand}|${knobs.split}|${knobs.structure}|${knobs.throttle}|${knobs.gain}|${knobs.damp}|${knobs.lag}|${knobs.sample}|${knobs.bend}|${knobs.notch}|${knobs.climbAcc}|${knobs.qBucket}|${knobs.relWind}|${knobs.relGust}|${knobs.entrySpeed}|${knobs.shieldCap}|${knobs.relStress}|${knobs.snSlope}|${knobs.hardCount}|${knobs.hardStress}|${knobs.relScatter}|${knobs.relFS}|${knobs.weibBeta}|${knobs.weibEta}|${knobs.censorAt}|${knobs.partRel}|${knobs.chainLen}|${knobs.redCount}|${knobs.ccfBeta}|${knobs.kReq}|${knobs.engRel}|${knobs.diagDrop}|${knobs.diagGate}|${knobs.rocSep}|${knobs.rocTau}|${knobs.persistN}`;
   if (rowCache && rowCache.key === key) return rowCache.rows;
 
   let rows: Row[];
@@ -1496,6 +1758,7 @@ export function rowsFor(id: SceneId, knobs: Knobs): Row[] {
   else if (isPropellantScene(id)) rows = propRows(id, knobs).map(fromPropSample);
   else if (isFrequencyScene(id)) rows = freqRows(id, knobs).map(fromFreqSample);
   else if (isReliabilityScene(id)) rows = reliabilityRows(id, knobs).map(fromReliabilitySample);
+  else if (isReliability2Scene(id)) rows = reliability2Rows(id, knobs).map(fromReliability2Sample);
   else rows = loopRowsFor(id, knobs).map(fromLoopRow);
 
   rowCache = { key, rows };
@@ -1611,6 +1874,9 @@ export function bodyAt(id: SceneId, t: number, knobs: Knobs): BodyDraw {
       estimate: sample.height,
     };
   }
+  if (isReliability2Scene(id)) {
+    return still(0, 0, 0);
+  }
   if (isPropellantScene(id)) {
     const sample = propAt(id, t, knobs);
     // Staging is a speed picture: the frame is Δv, so the drop and the gap read.
@@ -1667,7 +1933,9 @@ export type ColumnUnit =
   | "g"
   | "%"
   | "MPa"
-  | "%/MPa";
+  | "%/MPa"
+  | "1/flight"
+  | "flights";
 
 export const COLUMNS: Record<Column, { name: string; label: string; unit: ColumnUnit; words: string[] }> = {
   height: { name: "Height", label: "Height (m)", unit: "m", words: ["height", "state", "position"] },
@@ -1717,6 +1985,17 @@ export const COLUMNS: Record<Column, { name: string; label: string; unit: Column
   damage: { name: "Damage", label: "Damage", unit: "unitless", words: ["damage", "life", "miner"] },
   loadPdf: { name: "Load", label: "Load density", unit: "%/MPa", words: ["load", "pdf", "scatter"] },
   strengthPdf: { name: "Strength", label: "Strength density", unit: "%/MPa", words: ["strength", "pdf", "margin"] },
+  hazard: { name: "Hazard", label: "Hazard h(t)", unit: "1/flight", words: ["hazard", "weibull", "rate"] },
+  survival: { name: "Survive", label: "Survival R (%)", unit: "%", words: ["survival", "reliability", "weibull"] },
+  failure: { name: "Failed", label: "Failed F (%)", unit: "%", words: ["failure", "failed", "cdf"] },
+  etaEst: { name: "MLE η̂", label: "MLE η̂ (flights)", unit: "flights", words: ["mle", "eta", "censor"] },
+  naiveEst: { name: "Failed-only", label: "Failed-only mean", unit: "flights", words: ["naive", "mean", "failed"] },
+  sysRel: { name: "System R", label: "System R (%)", unit: "%", words: ["system", "reliability", "series"] },
+  idealRel: { name: "Ideal R", label: "Ideal R (%)", unit: "%", words: ["ideal", "parallel", "independent"] },
+  resMag: { name: "|Residual|", label: "|Residual| (m/s²)", unit: "m/s2", words: ["residual", "innovation", "gate"] },
+  persistCnt: { name: "Count", label: "Count", unit: "unitless", words: ["count", "persist", "window"] },
+  tpr: { name: "Detection", label: "Detection %", unit: "%", words: ["tpr", "detection", "roc"] },
+  fpr: { name: "False alarm", label: "False alarm %", unit: "%", words: ["fpr", "false", "alarm"] },
 };
 
 export function columnName(column: Column): string {
@@ -1745,8 +2024,10 @@ export function visualContext(id: SceneId): string {
 
 export function seriesPoints(id: SceneId, column: Column, knobs: Knobs, until: number): [number, number][] {
   if (id === "step" && column === "stepped") return stairPoints(knobs.dt, until, knobs.method);
-  // fatMargin stores stress in t, starting at 50 MPa, so the live curtain must not hide the bells.
-  const rows = rowsFor(id, knobs).filter((row) => id === "fatMargin" || row.t <= until + 1e-9);
+  // Static full-domain charts store a non-time axis in t, so the live curtain must not hide the curve.
+  // weibHazard starts at 0.5 flights, so a clock at 0 still shows the first sample.
+  const liveUntil = id === "weibHazard" ? Math.max(until, 0.5) : until;
+  const rows = rowsFor(id, knobs).filter((row) => isStaticChart(id) || row.t <= liveUntil + 1e-9);
   // Estimate scene: chart sensor and estimate as errors from truth so the wave is visible.
   const points = rows.map((row) => {
     let value = row[column];
@@ -1788,6 +2069,10 @@ export function plotOf(id: SceneId, columns: Column[], knobs: Knobs, until: numb
     if (id === "loadMaxQ" || id === "loadQAlpha" || id === "fatSN" || id === "fatMiner" || id === "fatMargin") axis = 0;
     if (id === "loadEnv" && column === "heatFrac") axis = 0;
     if (id === "loadEnv" && column === "gAxial") axis = 1;
+    if (id === "weibHazard" || id === "weibSurvival" || id === "weibCensor" || id === "sysSeries" || id === "sysParallel" || id === "sysKofN" || id === "diagRes" || id === "diagRoc") axis = 0;
+    if (id === "diagDelay" && column === "resMag") axis = 0;
+    if (id === "diagDelay" && column === "persistCnt") axis = 1;
+    if (id === "diagDelay" && column === "reference") axis = 0;
     if (id === "vehAuto" && column === "estimate") axis = 1;
     if (id === "vehAuto" && column === "pitch") axis = 0;
     let name = COLUMNS[column].label;
@@ -1817,6 +2102,24 @@ export function plotOf(id: SceneId, columns: Column[], knobs: Knobs, until: numb
     if (id === "fatMiner" && column === "reference") name = "All-nominal D";
     if (id === "fatMargin" && column === "loadPdf") name = "Load";
     if (id === "fatMargin" && column === "strengthPdf") name = "Strength";
+    if (id === "weibHazard" && column === "hazard") name = "h(t) (1/flight)";
+    if (id === "weibHazard" && column === "reference") name = "β = 1 baseline";
+    if (id === "weibSurvival" && column === "survival") name = "Survive R (%)";
+    if (id === "weibSurvival" && column === "failure") name = "Failed F (%)";
+    if (id === "weibCensor" && column === "etaEst") name = "MLE η̂";
+    if (id === "weibCensor" && column === "naiveEst") name = "Failed-only";
+    if (id === "sysSeries" && column === "sysRel") name = "Chain R (%)";
+    if (id === "sysSeries" && column === "reference") name = "Single part";
+    if (id === "sysParallel" && column === "sysRel") name = "With CCF (%)";
+    if (id === "sysParallel" && column === "reference") name = "Ideal parallel";
+    if (id === "sysKofN" && column === "sysRel") name = "k-of-9 (%)";
+    if (id === "sysKofN" && column === "reference") name = "All 9 req. (%)";
+    if (id === "diagRes" && column === "resMag") name = "|Residual|";
+    if (id === "diagRes" && column === "reference") name = "Gate";
+    if (id === "diagRoc" && column === "tpr") name = "Detection %";
+    if (id === "diagRoc" && column === "fpr") name = "False alarm %";
+    if (id === "diagDelay" && column === "resMag") name = "|Residual|";
+    if (id === "diagDelay" && column === "persistCnt") name = "Count";
     return {
       name,
       column,
@@ -1835,7 +2138,13 @@ export function plotOf(id: SceneId, columns: Column[], knobs: Knobs, until: numb
         column === "qAlpha" ||
         column === "heatFrac" ||
         column === "damage" ||
-        column === "loadPdf",
+        column === "loadPdf" ||
+        column === "hazard" ||
+        column === "survival" ||
+        column === "etaEst" ||
+        column === "sysRel" ||
+        column === "resMag" ||
+        column === "tpr",
       points: seriesPoints(id, column, knobs, until),
       axis,
     };
@@ -1888,6 +2197,38 @@ export function axisOf(id: SceneId, columns: Column[], knobs: Knobs): { y: [numb
     return { y: pad([0, hi], true) };
   }
   if (id === "fatMargin") return { y: pad(primary, true) };
+  if (id === "weibHazard") {
+    let infantHi = 0;
+    for (let i = 0; i < 201; i++) {
+      const t = 0.5 + (i / 200) * 29.5;
+      infantHi = Math.max(infantHi, weibullHazard(t, 0.6, knobs.weibEta));
+    }
+    const hi = Math.max(0.12, infantHi, ...primary);
+    return { y: pad([0, hi], true) };
+  }
+  if (id === "weibSurvival" || id === "sysSeries" || id === "sysKofN" || id === "diagRoc") {
+    return { y: [0, 100] };
+  }
+  if (id === "sysParallel") {
+    const lo = primary.length ? Math.min(...primary) : 90;
+    return { y: [Math.floor(Math.min(88, lo) - 1), 100] };
+  }
+  if (id === "weibCensor") {
+    const hi = Math.max(40, ...primary);
+    return { y: pad([0, hi], true) };
+  }
+  if (id === "diagRes") {
+    const hi = Math.max(knobs.diagGate, ...primary, 1);
+    return { y: pad([0, hi], true) };
+  }
+  if (id === "diagDelay") {
+    const mag = full.filter((series) => series.column === "resMag" || series.column === "reference").flatMap((series) => series.points.map((point) => point[1]));
+    const count = full.filter((series) => series.column === "persistCnt").flatMap((series) => series.points.map((point) => point[1]));
+    return {
+      y: pad([0, Math.max(3.4, knobs.diagGate, ...mag)], true),
+      y2: count.length ? [0, Math.max(4, Math.round(knobs.persistN) + 1)] : undefined,
+    };
+  }
   return {
     y: pad(primary, true),
     y2: secondary.length ? pad(secondary, false) : undefined,
@@ -2037,9 +2378,111 @@ function reliabilityReadout(id: ReliabilityId, t: number, knobs: Knobs): Readout
   ];
 }
 
+function reliability2Readout(id: Reliability2Id, t: number, knobs: Knobs): ReadoutLine[] {
+  if (id === "weibHazard") {
+    const here = reliability2At(id, Math.max(t, 0.5), knobs);
+    return [
+      { name: "Time", text: `${t.toFixed(1)}` },
+      { name: "Flights", text: `${t.toFixed(1)}` },
+      { name: "Shape β", text: knobs.weibBeta.toFixed(2) },
+      { name: "Scale η", text: `${knobs.weibEta.toFixed(1)}` },
+      { name: "h(t)", text: `${here.hazard.toFixed(3)} 1/flight`, column: "hazard" },
+      { name: "Regime", text: hazardRegime(knobs.weibBeta) },
+    ];
+  }
+  if (id === "weibSurvival") {
+    const here = reliability2At(id, t, knobs);
+    const b10 = weibB10(knobs.weibBeta, knobs.weibEta);
+    return [
+      { name: "Time", text: `${t.toFixed(1)}` },
+      { name: "Flights", text: `${t.toFixed(1)}` },
+      { name: "Survive R", text: `${here.survival.toFixed(1)}%`, column: "survival" },
+      { name: "Failed F", text: `${here.failure.toFixed(1)}%`, column: "failure" },
+      { name: "B10", text: `${b10.toFixed(2)} flights` },
+    ];
+  }
+  if (id === "weibCensor") {
+    const fit = censorEstimates(knobs.censorAt);
+    return [
+      { name: "Time", text: `${knobs.censorAt.toFixed(1)}` },
+      { name: "Cutoff", text: `${knobs.censorAt.toFixed(1)}` },
+      { name: "Failed", text: `${fit.failed}/20` },
+      { name: "MLE η̂", text: `${fit.etaMle.toFixed(2)}`, column: "etaEst" },
+      { name: "Naive mean", text: `${fit.naiveMean.toFixed(2)}`, column: "naiveEst" },
+      { name: "True η", text: "22" },
+    ];
+  }
+  if (id === "sysSeries") {
+    const n = Math.round(knobs.chainLen);
+    const chain = 100 * seriesRel(knobs.partRel, n);
+    const drop = (knobs.partRel - seriesRel(knobs.partRel, n)) * 100;
+    return [
+      { name: "Time", text: `${n}` },
+      { name: "Parts n", text: `${n}` },
+      { name: "Part p", text: knobs.partRel.toFixed(3) },
+      { name: "Chain R", text: `${chain.toFixed(2)}%`, column: "sysRel" },
+      { name: "Drop", text: `${drop.toFixed(2)}%` },
+    ];
+  }
+  if (id === "sysParallel") {
+    const m = Math.round(knobs.redCount);
+    const ideal = 100 * parallelIdeal(m);
+    const withCcf = 100 * parallelCcf(m, knobs.ccfBeta);
+    return [
+      { name: "Time", text: `${m}` },
+      { name: "Branches", text: `${m}` },
+      { name: "Ideal R", text: `${ideal.toFixed(2)}%`, column: "reference" },
+      { name: "With CCF", text: `${withCcf.toFixed(2)}%`, column: "sysRel" },
+      { name: "CCF penalty", text: `${(ideal - withCcf).toFixed(2)}%` },
+    ];
+  }
+  if (id === "sysKofN") {
+    const k = Math.round(knobs.kReq);
+    const mission = 100 * kOfNRel(k, 9, knobs.engRel);
+    const all = 100 * Math.pow(knobs.engRel, 9);
+    return [
+      { name: "Time", text: knobs.engRel.toFixed(3) },
+      { name: "Engines out", text: `${9 - k}` },
+      { name: "Mission R", text: `${mission.toFixed(2)}%`, column: "sysRel" },
+      { name: "All 9 req.", text: `${all.toFixed(2)}%`, column: "reference" },
+      { name: "Engine p", text: knobs.engRel.toFixed(3) },
+    ];
+  }
+  if (id === "diagRes") {
+    const here = reliability2At(id, t, knobs);
+    const alarm = here.resMag > knobs.diagGate ? "Tripped" : "Nominal";
+    return [
+      { name: "Time", text: `${t.toFixed(2)} s` },
+      { name: "|Residual|", text: `${here.resMag.toFixed(2)} m/s²`, column: "resMag" },
+      { name: "Gate", text: `${knobs.diagGate.toFixed(2)} m/s²`, column: "reference" },
+      { name: "Alarm", text: alarm },
+    ];
+  }
+  if (id === "diagRoc") {
+    const fit = rocMetrics(knobs.rocSep, knobs.rocTau);
+    return [
+      { name: "Time", text: knobs.rocTau.toFixed(2) },
+      { name: "Gate τ", text: `${knobs.rocTau.toFixed(2)} σ` },
+      { name: "Detect (TPR)", text: `${fit.tpr.toFixed(2)}%`, column: "tpr" },
+      { name: "False (FPR)", text: `${fit.fpr.toFixed(2)}%`, column: "fpr" },
+      { name: "Miss (FNR)", text: `${fit.fnr.toFixed(2)}%` },
+    ];
+  }
+  const now = delayCountAt(t, knobs);
+  const info = delayInfo(knobs);
+  const persistN = Math.round(knobs.persistN);
+  return [
+    { name: "Time", text: `${t.toFixed(2)} s` },
+    { name: "Count", text: `${now.count} / ${persistN}`, column: "persistCnt" },
+    { name: "Glitch trip", text: info.glitchTrip ? "Yes" : "Filtered" },
+    { name: "Delay", text: `${info.delayS.toFixed(1)} s` },
+  ];
+}
+
 export function readout(id: SceneId, t: number, knobs: Knobs): ReadoutLine[] {
   if (isFrequencyScene(id)) return freqReadout(id, t, knobs);
   if (isReliabilityScene(id)) return reliabilityReadout(id, t, knobs);
+  if (isReliability2Scene(id)) return reliability2Readout(id, t, knobs);
   if (id === "state") {
     return [
       { name: "Time", text: `${t.toFixed(2)} s` },
@@ -2535,7 +2978,67 @@ export function knobsOf(id: SceneId, knobs: Knobs): KnobControl[] {
   }
   if (isFrequencyScene(id)) return freqKnobs(id, knobs);
   if (isReliabilityScene(id)) return reliabilityKnobs(id, knobs);
+  if (isReliability2Scene(id)) return reliability2Knobs(id, knobs);
   return [];
+}
+
+function reliability2Knobs(id: Reliability2Id, knobs: Knobs): KnobControl[] {
+  if (id === "weibHazard" || id === "weibSurvival") {
+    const b10 = weibB10(knobs.weibBeta, knobs.weibEta);
+    return [
+      knob("weibBeta", "Shape β", knobs.weibBeta, LIMITS.weibBeta.min, LIMITS.weibBeta.max, 0.05, knobs.weibBeta.toFixed(2), hazardRegime(knobs.weibBeta)),
+      knob("weibEta", "Scale η", knobs.weibEta, LIMITS.weibEta.min, LIMITS.weibEta.max, 0.5, `${knobs.weibEta.toFixed(1)}`, `B10 ${b10.toFixed(2)}`),
+    ];
+  }
+  if (id === "weibCensor") {
+    const fit = censorEstimates(knobs.censorAt);
+    return [
+      knob("censorAt", "Cutoff", knobs.censorAt, LIMITS.censorAt.min, LIMITS.censorAt.max, 0.5, `${knobs.censorAt.toFixed(1)}`, `failed ${fit.failed}/20`),
+    ];
+  }
+  if (id === "sysSeries") {
+    const n = Math.round(knobs.chainLen);
+    const chain = 100 * seriesRel(knobs.partRel, n);
+    return [
+      knob("partRel", "Part p", knobs.partRel, LIMITS.partRel.min, LIMITS.partRel.max, 0.005, knobs.partRel.toFixed(3), `chain ${chain.toFixed(1)}%`),
+      knob("chainLen", "Parts n", knobs.chainLen, LIMITS.chainLen.min, LIMITS.chainLen.max, 1, `${n}`, `R ${chain.toFixed(1)}%`),
+    ];
+  }
+  if (id === "sysParallel") {
+    const m = Math.round(knobs.redCount);
+    const ideal = 100 * parallelIdeal(m);
+    const withCcf = 100 * parallelCcf(m, knobs.ccfBeta);
+    return [
+      knob("redCount", "Branches", knobs.redCount, LIMITS.redCount.min, LIMITS.redCount.max, 1, `${m}`, `R ${withCcf.toFixed(1)}%`),
+      knob("ccfBeta", "CCF β", knobs.ccfBeta, LIMITS.ccfBeta.min, LIMITS.ccfBeta.max, 0.01, knobs.ccfBeta.toFixed(2), `penalty ${(ideal - withCcf).toFixed(2)}%`),
+    ];
+  }
+  if (id === "sysKofN") {
+    const k = Math.round(knobs.kReq);
+    const mission = 100 * kOfNRel(k, 9, knobs.engRel);
+    return [
+      knob("kReq", "Require k", knobs.kReq, LIMITS.kReq.min, LIMITS.kReq.max, 1, `${k}`, `${9 - k} out OK`),
+      knob("engRel", "Engine p", knobs.engRel, LIMITS.engRel.min, LIMITS.engRel.max, 0.005, knobs.engRel.toFixed(3), `R ${mission.toFixed(1)}%`),
+    ];
+  }
+  if (id === "diagRes") {
+    return [
+      knob("diagDrop", "Drop", knobs.diagDrop, LIMITS.diagDrop.min, LIMITS.diagDrop.max, 0.01, knobs.diagDrop.toFixed(2), `step ${(16 * knobs.diagDrop).toFixed(1)} m/s²`),
+      knob("diagGate", "Gate", knobs.diagGate, LIMITS.diagGate.min, LIMITS.diagGate.max, 0.05, `${knobs.diagGate.toFixed(2)} m/s²`, "χ² gate"),
+    ];
+  }
+  if (id === "diagRoc") {
+    const fit = rocMetrics(knobs.rocSep, knobs.rocTau);
+    return [
+      knob("rocSep", "Separation", knobs.rocSep, LIMITS.rocSep.min, LIMITS.rocSep.max, 0.05, `${knobs.rocSep.toFixed(2)} σ`, `TPR ${fit.tpr.toFixed(1)}%`),
+      knob("rocTau", "Gate τ", knobs.rocTau, LIMITS.rocTau.min, LIMITS.rocTau.max, 0.05, `${knobs.rocTau.toFixed(2)} σ`, `FPR ${fit.fpr.toFixed(1)}%`),
+    ];
+  }
+  const persistN = Math.round(knobs.persistN);
+  return [
+    knob("persistN", "Persist N", knobs.persistN, LIMITS.persistN.min, LIMITS.persistN.max, 1, `${persistN}`, `${((persistN - 1) * 0.1).toFixed(1)} s delay`),
+    knob("diagGate", "Gate", knobs.diagGate, 0.5, 3, 0.05, knobs.diagGate.toFixed(2), persistN <= 2 ? "glitch trips" : "glitch filtered"),
+  ];
 }
 
 function reliabilityKnobs(id: ReliabilityId, knobs: Knobs): KnobControl[] {
@@ -2763,6 +3266,14 @@ export function dragHint(id: SceneId): string {
   if (id === "fatSN") return "Drag specimen to set cyclic stress";
   if (id === "fatMiner") return "Drag specimen to set hard landings";
   if (id === "fatMargin") return "Drag rack to widen load scatter";
+  if (id === "weibHazard" || id === "weibSurvival") return "Drag rack to set shape β";
+  if (id === "weibCensor") return "Drag wall to set the cutoff";
+  if (id === "sysSeries") return "Drag chain to set part reliability";
+  if (id === "sysParallel") return "Drag lane to set branch count";
+  if (id === "sysKofN") return "Drag octaweb to set required k";
+  if (id === "diagRes") return "Drag engine to set the thrust drop";
+  if (id === "diagRoc") return "Drag board to set the separation";
+  if (id === "diagDelay") return "Drag strip to set persist N";
   return "Drag the rocket";
 }
 
@@ -2786,6 +3297,7 @@ export function viewSpan(id: SceneId, knobs: Knobs): { min: number; max: number 
     return { min: 0, max: 2.4 };
   }
   if (id === "fatSN" || id === "fatMiner" || id === "fatMargin") return { min: 0, max: 4 };
+  if (isReliability2Scene(id)) return { min: 0, max: 4 };
   if (id === "loadEnv") return { min: 0, max: 2500 };
   const rows = rowsFor(id, knobs);
   if (id === "propStage") {
@@ -2889,6 +3401,11 @@ export function chartMarkers(id: SceneId, knobs: Knobs): ChartMarker[] {
   if (id === "loadEnv") return [{ t: 0, label: "Shield limit", y: 1 }];
   if (id === "fatSN") return [{ t: 0, label: "Failure (100%)", y: 100 }];
   if (id === "fatMiner") return [{ t: 0, label: "Failure (D = 1)", y: 1 }];
+  if (id === "weibSurvival") return [{ t: 0, label: "B10 (90% survive)", y: 90 }];
+  if (id === "weibCensor") return [{ t: 0, label: "True η = 22", y: 22 }];
+  if (id === "diagRoc") return [{ t: knobs.rocTau, label: "Active gate" }];
+  if (id === "diagDelay") return [{ t: 0, label: "Gate", y: knobs.diagGate }];
+  if (id === "diagRes") return [{ t: 4, label: "thrust drop" }];
   if (id === "loopSample") {
     const markers: ChartMarker[] = [{ t: 1, label: "target step" }];
     for (let t = knobs.dt; t < durationOf(id) - 1e-9; t += knobs.dt) {
@@ -2956,6 +3473,14 @@ export function chatBrief(id: SceneId, knobs: Knobs): string {
           ? " The horizontal axis is flights."
           : "";
     return `${reliabilityBrief(id, knobs)} Allowed chart columns: ${allowedList(id)}.${clock}`;
+  }
+  if (isReliability2Scene(id)) {
+    const clock = isStaticChart(id)
+      ? " The live chart is a full-domain curve, so a click on it does not set a flight time."
+      : id === "weibHazard" || id === "weibSurvival"
+        ? " The horizontal axis is flights."
+        : "";
+    return `${reliability2Brief(id, knobs)} Allowed chart columns: ${allowedList(id)}.${clock}`;
   }
   return `${scene.title}. Allowed chart columns: ${allowedList(id)}.`;
 }

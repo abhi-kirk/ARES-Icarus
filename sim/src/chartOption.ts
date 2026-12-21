@@ -6,6 +6,7 @@ import {
   columnUnit,
   durationOf,
   isFrequencyScene,
+  isStaticChart,
   plotOf,
   rowsFor,
   sceneById,
@@ -17,6 +18,7 @@ import {
   type SceneId,
 } from "./scenes";
 import { freqBode } from "./frequencyPlant";
+import { weibullHazard } from "./reliabilityPlant2";
 
 const ACCENT = "#5cb8e4";
 const AMBER = "#e2a43a";
@@ -105,13 +107,23 @@ export function liveDomain(scene: SceneId, time: number): number {
 }
 
 function xAxisName(scene: SceneId): string {
-  if (scene === "fatSN" || scene === "fatMiner") return "Flights";
+  if (scene === "fatSN" || scene === "fatMiner" || scene === "weibHazard" || scene === "weibSurvival") return "Flights";
   if (scene === "fatMargin") return "Stress (MPa)";
+  if (scene === "weibCensor") return "Cutoff (flights)";
+  if (scene === "sysSeries") return "Parts (n)";
+  if (scene === "sysParallel") return "Branches (m)";
+  if (scene === "sysKofN") return "Engine R (p)";
+  if (scene === "diagRoc") return "Gate τ (σ)";
   return "t (s)";
 }
 
 function xAxisMin(scene: SceneId): number {
-  return scene === "fatMargin" ? 50 : 0;
+  if (scene === "fatMargin") return 50;
+  if (scene === "weibHazard") return 0;
+  if (scene === "weibCensor") return 6;
+  if (scene === "sysSeries" || scene === "sysParallel") return 1;
+  if (scene === "sysKofN") return 0.85;
+  return 0;
 }
 
 export function liveOption(scene: SceneId, knobs: Knobs, time: number): EChartsOption {
@@ -125,9 +137,13 @@ export function liveOption(scene: SceneId, knobs: Knobs, time: number): EChartsO
     return stepPhaseOption(knobs, spec.chartTitle, time);
   }
   if (isFrequencyScene(scene)) return liveBodeOption(scene, knobs);
-  // Interference bells are a stress axis, not a clock. Show 50..250 MPa at once.
-  if (scene === "fatMargin") {
+  // Static full-domain charts are not a clock. Show the whole horizontal axis at once.
+  if (isStaticChart(scene)) {
     return option(scene, spec.live, knobs, durationOf(scene), spec.chartTitle, -1, true, durationOf(scene), false);
+  }
+  // Hazard keeps the moving time cursor for the fleet rack, but draws the full 0..30 curve at once.
+  if (scene === "weibHazard") {
+    return option(scene, spec.live, knobs, durationOf(scene), spec.chartTitle, time, true, durationOf(scene), true);
   }
   return option(scene, spec.live, knobs, time, spec.chartTitle, time, true, liveDomain(scene, time), true);
 }
@@ -336,7 +352,9 @@ export function chartOption(scene: SceneId, knobs: Knobs, columns: Column[], tit
 
 function axisUnit(series: { column: Column; axis: number }[], axisIndex: number, scene?: SceneId): string {
   const units = new Set<string>();
-  const reliability = Boolean(scene && (scene.startsWith("load") || scene.startsWith("fat")));
+  const reliability = Boolean(
+    scene && (scene.startsWith("load") || scene.startsWith("fat") || scene.startsWith("weib") || scene.startsWith("sys") || scene.startsWith("diag")),
+  );
   for (const item of series) {
     if (item.axis !== axisIndex) continue;
     if (reliability && item.column === "reference") continue;
@@ -460,8 +478,13 @@ function option(
           fontSize: 10,
           formatter: (params) => {
             const value = typeof params.value === "number" ? params.value : Number(params.value);
-            if (scene === "fatSN" || scene === "fatMiner") return `n = ${formatAxisValue(value)}`;
+            if (scene === "fatSN" || scene === "fatMiner" || scene === "weibHazard" || scene === "weibSurvival") return `n = ${formatAxisValue(value)}`;
             if (scene === "fatMargin") return `S = ${formatAxisValue(value)} MPa`;
+            if (scene === "weibCensor") return `c = ${formatAxisValue(value)}`;
+            if (scene === "sysSeries") return `n = ${formatAxisValue(value)}`;
+            if (scene === "sysParallel") return `m = ${formatAxisValue(value)}`;
+            if (scene === "sysKofN") return `p = ${formatAxisValue(value)}`;
+            if (scene === "diagRoc") return `τ = ${formatAxisValue(value)} σ`;
             return `t = ${formatAxisValue(value)} s`;
           },
         },
@@ -477,8 +500,30 @@ function option(
             : Array.isArray(head.data)
               ? (head.data as [number, number])[0]
               : 0;
-        const axisName = scene === "fatSN" || scene === "fatMiner" ? "n" : scene === "fatMargin" ? "S" : "t";
-        const axisUnit = scene === "fatSN" || scene === "fatMiner" ? "" : scene === "fatMargin" ? " MPa" : " s";
+        const axisName =
+          scene === "fatSN" || scene === "fatMiner" || scene === "weibHazard" || scene === "weibSurvival" || scene === "sysSeries"
+            ? "n"
+            : scene === "fatMargin"
+              ? "S"
+              : scene === "weibCensor"
+                ? "c"
+                : scene === "sysParallel"
+                  ? "m"
+                  : scene === "sysKofN"
+                    ? "p"
+                    : scene === "diagRoc"
+                      ? "τ"
+                      : "t";
+        const axisUnit =
+          scene === "fatSN" || scene === "fatMiner" || scene === "weibHazard" || scene === "weibSurvival" || scene === "sysSeries" || scene === "sysParallel" || scene === "sysKofN"
+            ? ""
+            : scene === "fatMargin"
+              ? " MPa"
+              : scene === "weibCensor"
+                ? " flights"
+                : scene === "diagRoc"
+                  ? " σ"
+                  : " s";
         const lines = [`<span style="color:${MUTED}">${axisName}</span> = ${formatAxisValue(t)}${axisUnit}`];
         for (const item of items) {
           const pair = item.data as [number, number] | number;
@@ -504,7 +549,22 @@ function option(
     },
     yAxis,
     color: [...STAGE_DATA_COLORS],
-    series: series.map((item, index) => {
+    series: drawnSeries(scene, knobs, columns, series, tip, mark, verticalMarks, horizontalMarks, labelFont),
+  };
+}
+
+function drawnSeries(
+  scene: SceneId,
+  knobs: Knobs,
+  columns: Column[],
+  series: ReturnType<typeof plotOf>,
+  tip: boolean,
+  mark: number,
+  verticalMarks: { t: number; label: string; y?: number }[],
+  horizontalMarks: { t: number; label: string; y?: number }[],
+  labelFont: { color: string; fontFamily: string; fontSize: number },
+) {
+  const drawn = series.map((item, index) => {
       const look = seriesLook(columns, index);
       return {
       name: item.name,
@@ -541,7 +601,15 @@ function option(
                         label: {
                           show: true,
                           formatter:
-                            scene === "fatSN" || scene === "fatMiner"
+                            scene === "fatSN" ||
+                            scene === "fatMiner" ||
+                            scene === "weibHazard" ||
+                            scene === "weibSurvival" ||
+                            scene === "weibCensor" ||
+                            scene === "sysSeries" ||
+                            scene === "sysParallel" ||
+                            scene === "sysKofN" ||
+                            scene === "diagRoc"
                               ? `${formatAxisValue(mark)}`
                               : `${formatAxisValue(mark)} s`,
                           position: "insideEndTop" as const,
@@ -582,8 +650,27 @@ function option(
             }
           : undefined,
     };
-    }),
-  };
+    });
+  if (scene === "weibHazard") {
+    const infant: [number, number][] = [];
+    for (let i = 0; i < 201; i++) {
+      const t = 0.5 + (i / 200) * 29.5;
+      infant.push([t, weibullHazard(t, 0.6, knobs.weibEta)]);
+    }
+    drawn.push({
+      name: "β = 0.6 infant",
+      type: "line" as const,
+      yAxisIndex: 0,
+      showSymbol: false,
+      data: infant,
+      color: MUTED,
+      itemStyle: { color: MUTED },
+      lineStyle: { color: MUTED, width: 2, type: "dashed" as const },
+      markPoint: undefined,
+      markLine: undefined,
+    });
+  }
+  return drawn;
 }
 
 function phaseOption(

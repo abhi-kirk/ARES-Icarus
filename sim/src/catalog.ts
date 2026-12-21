@@ -1,7 +1,7 @@
 import type { SceneId } from "./scenes";
 
 /** Story order for Rocket Dynamics. URL segment is `slug`. */
-export type ChapterId = "state" | "loop" | "frequency" | "turn" | "vehicle" | "descent" | "propellant" | "loads" | "fatigue";
+export type ChapterId = "state" | "loop" | "frequency" | "turn" | "vehicle" | "descent" | "propellant" | "loads" | "fatigue" | "weibull" | "systems" | "diagnostics";
 
 /** Part I is flight dynamics. Part II is the reliability track. */
 export type CatalogPart = "dynamics" | "reliability";
@@ -137,6 +137,39 @@ export const CHAPTERS: CatalogChapter[] = [
       { slug: "sn-curve", name: "Stress and cycles to failure", sceneId: "fatSN", ready: true },
       { slug: "miner", name: "Miner's rule across mixed flights", sceneId: "fatMiner", ready: true },
       { slug: "safety-factor", name: "Factor of safety and scatter", sceneId: "fatMargin", ready: true },
+    ],
+  },
+  {
+    id: "weibull",
+    slug: "weibull",
+    title: "The Weibull",
+    part: "reliability",
+    scenes: [
+      { slug: "hazard", name: "The hazard rate and shape β", sceneId: "weibHazard", ready: true },
+      { slug: "survival", name: "Survival curve and B10 life", sceneId: "weibSurvival", ready: true },
+      { slug: "censoring", name: "Right-censored fleets", sceneId: "weibCensor", ready: true },
+    ],
+  },
+  {
+    id: "systems",
+    slug: "systems",
+    title: "The systems",
+    part: "reliability",
+    scenes: [
+      { slug: "series", name: "Series chains and weakest links", sceneId: "sysSeries", ready: true },
+      { slug: "parallel", name: "Parallel redundancy and common cause", sceneId: "sysParallel", ready: true },
+      { slug: "k-of-n", name: "Engine-out: k-of-n voting", sceneId: "sysKofN", ready: true },
+    ],
+  },
+  {
+    id: "diagnostics",
+    slug: "diagnostics",
+    title: "The diagnostics",
+    part: "reliability",
+    scenes: [
+      { slug: "residuals", name: "Innovation residuals and χ² gates", sceneId: "diagRes", ready: true },
+      { slug: "roc", name: "False alarms vs. missed faults", sceneId: "diagRoc", ready: true },
+      { slug: "detection-delay", name: "Persistence windows and safe aborts", sceneId: "diagDelay", ready: true },
     ],
   },
 ];

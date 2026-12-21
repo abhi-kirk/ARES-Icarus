@@ -1,4 +1,17 @@
 import { reliabilityAt, interferencePf } from "../reliabilityPlant";
+import {
+  censorEstimates,
+  delayCountAt,
+  delayInfo,
+  fleetCounts,
+  hazardRegime,
+  kOfNRel,
+  parallelCcf,
+  residualMag,
+  rocMetrics,
+  seriesRel,
+  weibB10,
+} from "../reliabilityPlant2";
 import { loopRowAt, loopRowsFor } from "../loopPlant";
 import { turnAt } from "../turnPlant";
 import { descentAt, missOutcome } from "../descentPlant";
@@ -171,6 +184,78 @@ export function StageHud() {
       { label: "Load Band (±2σ)", color: SKY },
       { label: "Strength Rods", color: AMBER },
       { label: `P(fail) ${pct < 0.01 ? pct.toFixed(3) : pct.toFixed(2)}%`, color: FAIL, danger: pct >= 5 },
+    );
+  } else if (scene === "weibHazard") {
+    const counts = fleetCounts(time, knobs.weibBeta, knobs.weibEta);
+    pills.push(
+      { label: `β ${knobs.weibBeta.toFixed(2)} · ${hazardRegime(knobs.weibBeta)}`, color: SKY, active: true },
+      { label: `Surviving ${counts.surviving}`, color: SKY },
+      { label: `Failed ${counts.failed}`, color: counts.failed > 0 ? FAIL : PALE, danger: counts.failed > 0 },
+    );
+  } else if (scene === "weibSurvival") {
+    const counts = fleetCounts(time, knobs.weibBeta, knobs.weibEta);
+    const b10 = weibB10(knobs.weibBeta, knobs.weibEta);
+    pills.push(
+      { label: `Surviving ${counts.surviving}`, color: SKY, active: true },
+      { label: `Failed ${counts.failed}`, color: counts.failed > 0 ? FAIL : PALE, danger: counts.failed > 0 },
+      { label: `B10 ${b10.toFixed(2)}`, color: AMBER },
+    );
+  } else if (scene === "weibCensor") {
+    const fit = censorEstimates(knobs.censorAt);
+    pills.push(
+      { label: `Failed ${fit.failed}/20`, color: FAIL },
+      { label: `Censored ${fit.censored}`, color: SKY, active: true },
+      { label: `Cutoff ${knobs.censorAt.toFixed(1)}`, color: AMBER },
+    );
+  } else if (scene === "sysSeries") {
+    const n = Math.round(knobs.chainLen);
+    const chain = 100 * seriesRel(knobs.partRel, n);
+    pills.push(
+      { label: `n ${n}`, color: SKY, active: true },
+      { label: `Chain R ${chain.toFixed(1)}%`, color: chain < 90 ? AMBER : SKY },
+      { label: "Weakest link", color: FAIL },
+    );
+  } else if (scene === "sysParallel") {
+    const m = Math.round(knobs.redCount);
+    const withCcf = 100 * parallelCcf(m, knobs.ccfBeta);
+    pills.push(
+      { label: `${m} lanes`, color: SKY, active: true },
+      { label: `CCF β ${knobs.ccfBeta.toFixed(2)}`, color: AMBER },
+      { label: `R ${withCcf.toFixed(1)}%`, color: SKY },
+    );
+  } else if (scene === "sysKofN") {
+    const k = Math.round(knobs.kReq);
+    const mission = 100 * kOfNRel(k, 9, knobs.engRel);
+    pills.push(
+      { label: `${k}-of-9`, color: SKY, active: true },
+      { label: `${9 - k} out OK`, color: AMBER },
+      { label: `R ${mission.toFixed(1)}%`, color: SKY },
+    );
+  } else if (scene === "diagRes") {
+    const mag = residualMag(time, knobs.diagDrop);
+    const tripped = mag > knobs.diagGate;
+    pills.push(
+      { label: `|r| ${mag.toFixed(2)}`, color: tripped ? FAIL : SKY, danger: tripped, active: true },
+      { label: `Gate ${knobs.diagGate.toFixed(2)}`, color: PALE, dashed: true },
+      { label: tripped ? "Tripped" : "Nominal", color: tripped ? FAIL : SKY, danger: tripped },
+    );
+  } else if (scene === "diagRoc") {
+    const fit = rocMetrics(knobs.rocSep, knobs.rocTau);
+    pills.push(
+      { label: "Healthy", color: "#94a3b8" },
+      { label: "Faulted", color: SKY, active: true },
+      { label: `Gate τ ${knobs.rocTau.toFixed(2)}`, color: AMBER },
+      { label: `TP ${fit.tpr.toFixed(1)}%`, color: SKY },
+      { label: `FP ${fit.fpr.toFixed(1)}%`, color: AMBER },
+    );
+  } else if (scene === "diagDelay") {
+    const now = delayCountAt(time, knobs);
+    const info = delayInfo(knobs);
+    const persistN = Math.round(knobs.persistN);
+    pills.push(
+      { label: `Count ${Math.min(now.count, persistN)}/${persistN}`, color: now.tripped ? FAIL : AMBER, active: true, danger: now.tripped },
+      { label: info.glitchTrip ? "Glitch trips" : "Glitch filtered", color: info.glitchTrip ? FAIL : SKY, danger: info.glitchTrip },
+      { label: now.tripped ? "Alarm" : "Watching", color: now.tripped ? FAIL : SKY, danger: now.tripped },
     );
   } else if (scene === "loopOpen") {
     const row = loopRowAt(loopRowsFor("loopOpen", knobs), time);

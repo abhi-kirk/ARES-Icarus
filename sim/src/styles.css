@@ -2721,8 +2721,7 @@ body {
   padding: 0.15rem 1.1rem;
   font-family: var(--mono);
   font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .slider-row.is-time {
@@ -2918,8 +2917,7 @@ body {
 .readout-name {
   color: var(--instrument-dim);
   font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .viewport .chart {

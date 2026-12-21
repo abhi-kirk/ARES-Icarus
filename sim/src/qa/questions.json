@@ -463,5 +463,95 @@
     "eli5": {
       "beginner": "The average strength is higher than the average load. Why can the part still fail?"
     }
+  },
+  "weibHazard": {
+    "shape": {
+      "beginner": "In $h(t) = (\\beta/\\eta)(t/\\eta)^{\\beta-1}$, what does $\\beta$ decide about the hazard?",
+      "intermediate": "At $\\beta = 1.8$ and $\\eta = 18$ flights, what is $h(18)$?",
+      "advanced": "Set Shape $\\beta$ to 1.0. Why does the sky-blue hazard sit on the pale baseline, and what does the Regime readout say?"
+    },
+    "eli5": {
+      "beginner": "A booster has already flown several times. What does the hazard rate tell you about the next flight?"
+    }
+  },
+  "weibSurvival": {
+    "b10": {
+      "beginner": "What does B10 mean on this survival curve?",
+      "intermediate": "At the default $\\beta = 1.8$ and $\\eta = 18$, what is B10 in flights?",
+      "advanced": "Raise $\\eta$ from 18 to 30 and keep $\\beta$ at 1.8. How does B10 change, and why?"
+    },
+    "eli5": {
+      "beginner": "After several flights, some boosters have failed and some are still flying. What share does the survival curve show?"
+    }
+  },
+  "weibCensor": {
+    "mle": {
+      "beginner": "At a fleet cutoff, what is a right-censored booster?",
+      "intermediate": "At the default cutoff of 14 flights, how many of the 20 units have failed, and about what is the MLE $\\hat\\eta$?",
+      "advanced": "At cutoff 14, why does the failed-only mean sit below 14 while the MLE $\\hat\\eta$ stays close to 22?"
+    },
+    "eli5": {
+      "beginner": "The review stops while some boosters are still flying. Why should those unfinished lives still count?"
+    }
+  },
+  "sysSeries": {
+    "product": {
+      "beginner": "In a series chain, when is the path still working?",
+      "intermediate": "At part reliability 0.97 and 6 parts, what is the chain reliability?",
+      "advanced": "Keep $p = 0.97$ and raise $n$ to 20. What is the chain reliability, and why did it fall?"
+    },
+    "eli5": {
+      "beginner": "A computer, a valve, and a gimbal sit in one path. What happens to the path if one of them fails?"
+    }
+  },
+  "sysParallel": {
+    "ccf": {
+      "beginner": "When does a parallel pair of 90% lanes fail?",
+      "intermediate": "With two independent lanes at $p = 0.90$ and CCF $\\beta = 0$, what is the ideal reliability?",
+      "advanced": "Keep two lanes and raise CCF $\\beta$ to 0.10. What is the reliability with common cause, and why is it below 99%?"
+    },
+    "eli5": {
+      "beginner": "Two valves sit side by side. When can flow still get through, and what shared path can still kill both?"
+    }
+  },
+  "sysKofN": {
+    "vote": {
+      "beginner": "What does an 8-of-9 engine vote allow that an all-9 vote does not?",
+      "intermediate": "At engine reliability 0.97 and $k = 8$, what is the mission reliability, and what is the all-9 reliability?",
+      "advanced": "Set Require $k$ to 9. Why does the sky-blue curve sit on the pale all-nine line?"
+    },
+    "eli5": {
+      "beginner": "The octaweb has nine engines. Why can the mission still fly after one engine goes out?"
+    }
+  },
+  "diagRes": {
+    "gate": {
+      "beginner": "What is an innovation residual on this rocket?",
+      "intermediate": "At the default drop of 0.35, how large is the residual step after 4 s, and is the default gate 1.2 m/s² below that step?",
+      "advanced": "Set Drop to 0.40. About how large is the residual step, and what happens to the alarm if the gate sits above that step?"
+    },
+    "eli5": {
+      "beginner": "The filter has an estimate and the sensor has a reading. What leftover makes the alarm trip?"
+    }
+  },
+  "diagRoc": {
+    "trade": {
+      "beginner": "If the detection gate is lowered, what happens to false alarms?",
+      "intermediate": "At separation 2.4 $\\sigma$ and gate 1.5 $\\sigma$, about what are detection TPR and false-alarm FPR?",
+      "advanced": "Raise the gate $\\tau$ toward 3. Why do both detection and false alarms fall, and what happens to the miss rate?"
+    },
+    "eli5": {
+      "beginner": "A detector has to pick a threshold. What two errors grow or shrink together when that threshold moves?"
+    }
+  },
+  "diagDelay": {
+    "persist": {
+      "beginner": "What does a persistence window wait for before it trips?",
+      "intermediate": "With Persist N at 3, does the 2.0 s glitch trip the alarm, and at what time does the real fault confirm?",
+      "advanced": "Set Persist N to 2. Why does the glitch now trip, even though it lasts only two samples?"
+    },
+    "eli5": {
+      "beginner": "One noisy sample jumped over the gate. Why wait for more samples before aborting?"
+    }
   }
 }
