@@ -1810,7 +1810,7 @@ A real entry also carries $g_{\mathrm{lateral}}$ when the lift vector is tilted.
         ["A higher cyclic stress shortens the life", "Life consumed is flights flown divided by flights to failure"],
         [
           "A tank, a bracket, or a weld can survive one hard flight and still fail after many flights, because each cycle opens a little more damage. [The S-N curve is the plot of stress against cycles to failure](https://en.wikipedia.org/wiki/Fatigue_(material)).",
-          "The cyclic stress on a booster is set by the peaks of streamed $q\\alpha$ and $g_{\\mathrm{axial}}$ on that flight. Drag the rocket to change the flight peak stress, and watch how much faster the life is used.",
+          "The cyclic stress on a booster is set by the peaks of streamed $q\\alpha$ and $g_{\\mathrm{axial}}$ on that flight. Drag the specimen to change the flight peak stress, and watch how much faster the life is used.",
         ],
       ),
       {
@@ -1820,7 +1820,7 @@ A real entry also carries $g_{\mathrm{lateral}}$ when the lift vector is tilted.
         segments: [
           {
             kind: "look",
-            text: "The rocket sits on the pad. At 140 MPa and slope 4 the life is 1000 flights, so 100 flights use 10% of that life. The pale dashed line is that 140 MPa baseline. Raise the stress to 180 MPa and the sky-blue damage climbs about 2.7 times faster.",
+            text: "The dogbone coupon sits in the jaws and stretches in tension. At 140 MPa and slope 4 the life is 1000 flights, so 100 flights use 10% of that life. The pale dashed line is that 140 MPa baseline. Raise the stress to 180 MPa and the sky-blue damage climbs about 2.7 times faster.",
           },
           {
             kind: "relation",
@@ -1851,7 +1851,7 @@ The pale line at 100% is failure.`,
         ["Miner adds each flight as a fraction of the life at that stress", "Failure is when the sum reaches 1"],
         [
           "A fleet history is not one stress. Some flights are gentle and some are gusty, and each one spends a different share of life. [Miner's rule adds those shares](https://en.wikipedia.org/wiki/Palmgren%E2%80%93Miner_rule) and calls the part failed when the sum reaches 1.",
-          "A hard landing is a flight whose streamed $q\\alpha$ and gimbal travel both ran high. Drag the rocket to change how many of those hard flights sit in the 20-flight history.",
+          "A hard landing is a flight whose streamed $q\\alpha$ and gimbal travel both ran high. Drag the specimen to change how many of those hard flights sit in the 20-flight history.",
         ],
       ),
       {
@@ -1887,7 +1887,7 @@ The pale horizontal line is $D = 1$.`,
         ["Load and strength are both spreads, not single numbers", "Failure lives in the overlap of those two spreads"],
         [
           "A factor of safety of 1.4 means the average strength is 1.4 times the average load. Real parts and real flights still scatter around those averages, so a high load can meet a weak part even when the averages look safe.",
-          "The streamed peaks of $q\\alpha$ and $g_{\\mathrm{axial}}$ are the load on a flight, and the structure and the shield set the strength. Drag the rocket to widen the load scatter, and watch the failure probability grow.",
+          "The streamed peaks of $q\\alpha$ and $g_{\\mathrm{axial}}$ are the load on a flight, and the structure and the shield set the strength. Drag the rack to widen the load scatter, and watch the failure probability grow.",
         ],
       ),
       {

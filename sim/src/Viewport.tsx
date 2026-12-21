@@ -28,6 +28,9 @@ import {
   type SceneId,
   type Knobs,
 } from "./scenes";
+import { AeroShellStage } from "./stages/AeroShellStage";
+import { FatigueCouponRig } from "./stages/FatigueCouponRig";
+import { LoadStrengthScale } from "./stages/LoadStrengthScale";
 import { vehicleAt } from "./vehiclePlant";
 import { getKnobs, getScene, getTime, setKnob, setTime, useKnobs, useScene } from "./sceneStore";
 import { unlock } from "./sound";
@@ -265,6 +268,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     const body = bodyAt(scene, getTime(), knobs);
     const y = viewY(body.height, scene, knobs);
     const showRig = scene === "state" || scene === "step";
+    const isFatigue = scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin";
 
     if (rig.current) rig.current.visible = showRig;
     if (showRig && mass.current && spring.current && piston.current && ghost.current) {
@@ -291,7 +295,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     if (rocket.current) {
       const turn = isTurnScene(scene);
       const vehicle = isVehicleScene(scene) || isDescentScene(scene);
-      rocket.current.visible = !showRig;
+      rocket.current.visible = !showRig && !isFatigue;
       rocket.current.scale.setScalar(ROCKET_SCALE);
       if (turn) {
         // Center turn scenes symmetrically about y = 0 so the nose arrow and
@@ -307,13 +311,16 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
         const attached = body.drift < 0.02;
         rocket.current.position.set(0, y + NOZZLE_LIFT + (attached ? 0.28 : 0), 0);
         rocket.current.rotation.set(0, 0, 0);
+      } else if (scene === "loadQAlpha") {
+        rocket.current.position.set(Math.max(-0.45, Math.min(0.45, body.drift * 0.004)), y + NOZZLE_LIFT, 0);
+        rocket.current.rotation.set(0, 0, body.tilt);
       } else {
         rocket.current.position.set(0, y + NOZZLE_LIFT, 0);
         rocket.current.rotation.set(0, 0, 0);
       }
     }
     if (flame.current) {
-      const burning = !showRig && body.flame > 0.02;
+      const burning = !showRig && !isFatigue && body.flame > 0.02;
       flame.current.visible = burning;
       const flare = scene === "propNozzle" ? Math.max(0.55, body.cp) : 1;
       const width = (0.55 + body.flame * 0.45) * flare;
@@ -324,7 +331,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     }
     if (ground.current) {
       const freeSpace = scene === "propEq" || scene === "propStage";
-      ground.current.visible = !showRig && !freeSpace;
+      ground.current.visible = !showRig && !isFatigue && !freeSpace;
       ground.current.position.y = viewY(0, scene, knobs);
     }
   });
@@ -425,6 +432,27 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
       <VehicleWorldMarks />
       <DescentCone />
       <PropellantMarks />
+      <AeroShellStage />
+      <FatigueCouponRig
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <LoadStrengthScale
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
 
       <group ref={ground} visible={false}>
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
@@ -773,6 +801,7 @@ function StageGuide() {
   });
 
   if (isTurnScene(scene)) return null;
+  if (scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin") return null;
 
   if (rig) {
     return (
@@ -839,12 +868,13 @@ function FollowCam({ orbit }: { orbit: RefObject<OrbitRig | null> }) {
     const y = viewY(body.height, scene, knobs);
     const span = viewSpan(scene, knobs);
     const reach = Math.max(span.max - span.min, 1);
-    const x = isVehicleScene(scene) || isDescentScene(scene) ? (body.drift / reach) * 0.8 : 0;
+    const isFatigue = scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin";
+    const x = isFatigue ? 0 : isVehicleScene(scene) || isDescentScene(scene) ? (body.drift / reach) * 0.8 : 0;
     let aimY = 0.05;
     if (scene === "state" || scene === "step") {
       // Midpoint of the hanging mass range and top mount bar (CEILING = 1.62).
       aimY = 0.23;
-    } else if (isTurnScene(scene)) {
+    } else if (isTurnScene(scene) || isFatigue) {
       aimY = 0.05;
     } else {
       // Stay on a steady horizon while inside the frustum; gently follow only near edges.

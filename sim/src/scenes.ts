@@ -972,7 +972,7 @@ export const SCENES: {
     live: ["qKpa", "reference"],
     askable: ["qKpa", "reference", "height", "rate"],
     chartTitle: "Dynamic pressure (kPa)",
-    visual: "The rocket climbs. q rises with speed squared, peaks near 8.5 km, then falls as the air thins. The bucket cuts thrust from 25 s to 48 s.",
+    visual: "Density streaks thin as the rocket climbs. The bow shell grows and warms with q, then shrinks and cools when the bucket cuts thrust from 25 s to 48 s.",
   },
   {
     id: "loadQAlpha",
@@ -983,7 +983,7 @@ export const SCENES: {
     live: ["qAlpha", "reference"],
     askable: ["qAlpha", "reference", "attack", "qKpa"],
     chartTitle: "Bending load q·α (kPa·deg)",
-    visual: "The climb matches Max-Q at 22 m/s². Crosswind sets angle of attack. A gust at 40 s lifts q·α near the q peak.",
+    visual: "The rocket leans into the crosswind arrow. The skirt collar thickens with q·α. A gust at 40 s lifts q·α near the q peak and turns the arrow amber.",
   },
   {
     id: "loadEnv",
@@ -994,40 +994,40 @@ export const SCENES: {
     live: ["heatFrac", "gAxial"],
     askable: ["heatFrac", "gAxial", "height", "rate"],
     chartTitle: "Heat fraction and axial load",
-    visual: "The rocket falls from 2500 m. Drag brakes the speed. Heat accumulates. The pale line at 1.0 is the shield limit.",
+    visual: "Air streaks race up past the falling rocket. The aft shield heats from steel to amber to red, and the waist collar thickens with axial g.",
   },
   {
     id: "fatSN",
     name: "Stress and cycles to failure",
     title: "Stress and cycles to failure",
     lede: "A part that survives one flight can still fail after many, and Basquin's law says the flights to failure fall as a power of the cyclic stress.",
-    opener: "The sky-blue trace is life consumed and the pale dashed line is the 140 MPa baseline, so drag the rocket to change the flight peak stress.",
+    opener: "The sky-blue trace is life consumed and the pale dashed line is the 140 MPa baseline, so drag the specimen to change the flight peak stress.",
     live: ["damage", "reference"],
     askable: ["damage", "reference"],
     chartTitle: "Life consumed vs baseline (%)",
-    visual: "The rocket sits on the pad. Each flight adds a share of life. Raising stress from 140 MPa to 180 MPa with slope 4 uses life about 2.7 times faster.",
+    visual: "A dogbone coupon stretches in the jaws. The edge crack grows with life consumed. Raising stress from 140 MPa to 180 MPa with slope 4 uses life about 2.7 times faster.",
   },
   {
     id: "fatMiner",
     name: "Miner's rule across mixed flights",
     title: "Miner's rule across mixed flights",
     lede: "Miner adds each flight as one over the life at that flight's stress, so a hard landing spends several nominal flights of life in one step.",
-    opener: "The sky-blue staircase is cumulative damage D and the pale dashed line is the all-nominal baseline, so drag the rocket to change how many hard landings sit in the 20-flight history.",
+    opener: "The sky-blue staircase is cumulative damage D and the pale dashed line is the all-nominal baseline, so drag the specimen to change how many hard landings sit in the 20-flight history.",
     live: ["damage", "reference"],
     askable: ["damage", "reference"],
     chartTitle: "Cumulative Miner damage (D)",
-    visual: "Twenty flights. Hard landings sit evenly through the history and jump the staircase. Failure is D = 1.",
+    visual: "The coupon crack grows as the 20-flight strip lights. Hard landings are the tall amber bars. Failure is D = 1, and the coupon snaps.",
   },
   {
     id: "fatMargin",
     name: "Factor of safety and scatter",
     title: "Factor of safety and scatter",
     lede: "A factor of safety puts the mean strength above the mean load, and failure still happens in the overlap where a high load meets a weak part.",
-    opener: "The sky-blue bell is the load and the amber bell is the strength, so drag the rocket to widen the load scatter or raise the factor of safety.",
+    opener: "The sky-blue bell is the load and the amber bell is the strength, so drag the rack to widen the load scatter or raise the factor of safety.",
     live: ["loadPdf", "strengthPdf"],
     askable: ["loadPdf", "strengthPdf"],
     chartTitle: "Load vs strength distributions",
-    visual: "Both bells stay on screen from 50 MPa to 250 MPa. Wider load scatter grows the overlap. A higher factor of safety slides the strength bell right.",
+    visual: "Twenty-four amber rods sit on a 50 to 250 MPa rack. The sky-blue load zone widens with scatter. Rods inside the high load tail turn red and split. The failure bar is P(fail).",
   },
 ];
 
@@ -2747,12 +2747,12 @@ export function dragHint(id: SceneId): string {
   if (id === "freqMargin") return "Drag to add delay";
   if (id === "freqDelay") return "Drag to set the sample time";
   if (id === "freqNotch") return "Drag to move the bend";
-  if (id === "loadMaxQ") return "Drag to set the climb";
-  if (id === "loadQAlpha") return "Drag to set the wind";
-  if (id === "loadEnv") return "Drag to set the entry speed";
-  if (id === "fatSN") return "Drag to set the stress";
-  if (id === "fatMiner") return "Drag to set the hard flights";
-  if (id === "fatMargin") return "Drag to set the scatter";
+  if (id === "loadMaxQ") return "Drag to set climb acceleration";
+  if (id === "loadQAlpha") return "Drag to set crosswind";
+  if (id === "loadEnv") return "Drag to set entry speed";
+  if (id === "fatSN") return "Drag specimen to set cyclic stress";
+  if (id === "fatMiner") return "Drag specimen to set hard landings";
+  if (id === "fatMargin") return "Drag rack to widen load scatter";
   return "Drag the rocket";
 }
 
