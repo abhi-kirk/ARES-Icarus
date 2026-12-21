@@ -576,7 +576,7 @@ export const SCENES: {
     live: ["accel", "rate"],
     askable: ["height", "rate", "accel", "mass", "actual"],
     chartTitle: "Acceleration and rate",
-    visual: "The rocket rises or falls from the integrated motion. The live chart shows acceleration and rate so the burn story is visible before height finishes changing.",
+    visual: "The cutaway tank drains as the burn runs. The amber column is empty at 4 s, and the flame cuts out with it.",
   },
   {
     id: "engine",
@@ -587,7 +587,7 @@ export const SCENES: {
     live: ["actual", "command"],
     askable: ["actual", "command", "height", "rate", "accel"],
     chartTitle: "Command and actual",
-    visual: "Pale command vs gold actual thrust (ceiling 50 N). Lead mode steps the ask one lag-time early so F is farther along by the need mark.",
+    visual: "The pale command tick jumps on the force bar. The sky-blue piston lags by τ and stops at the 50 N pad. Lead moves the command step one τ early.",
   },
   {
     id: "loopOpen",
@@ -605,11 +605,11 @@ export const SCENES: {
     name: "Three reactions to an error",
     title: "Three reactions to an error",
     lede: "The target steps at two seconds, P, I, and D each fly alone while PID flies all three together, and I alone can run far so it sits on its own axis.",
-    opener: "P, D, and PID share the left axis and I is on the right, so drag the rocket to change Kp.",
+    opener: "P, D, and PID share the left axis and I is on the right, so drag a lane rocket to change Kp.",
     live: ["pHeight", "dHeight", "closedHeight", "iHeight"],
     askable: ["reference", "pHeight", "iHeight", "dHeight", "closedHeight", "height", "rate", "thrust"],
     chartTitle: "P, D, PID, and I",
-    visual: "Closed loop is the combined PID. I alone is on the right axis so P and D stay readable.",
+    visual: "Three lane rockets chase one target bar: pale P, amber D, sky-blue PID. The far-right tick is I alone.",
   },
   {
     id: "loopEquil",
@@ -627,33 +627,33 @@ export const SCENES: {
     name: "Hover that is unstable and still lands",
     title: "Hover that is unstable and still lands",
     lede: "Open loop has a wrong-sign term, so height runs away from equilibrium. With feedback on height, the same plant follows a landing profile and settles on the pad.",
-    opener: "Open loop runs away from the hover and closed loop follows the landing down to the pad, so drag the rocket to raise the open-loop growth μ.",
+    opener: "Open loop runs away from the hover and closed loop follows the landing down to the pad, so drag a lane rocket to raise the open-loop growth μ.",
     live: ["openHeight", "closedHeight"],
     askable: ["reference", "openHeight", "closedHeight", "height", "rate", "thrust"],
     chartTitle: "Open loop and closed loop",
-    visual: "The open-loop trace runs away from hover. The closed-loop trace follows a landing reference and settles on the pad.",
+    visual: "The pale open-loop rocket runs away and tints red at the frame edge. The sky-blue closed-loop rocket settles on the pad.",
   },
   {
     id: "loopMode",
     name: "A mode the loop misses",
     title: "A mode the loop misses",
     lede: "Height is what you measure, and a hidden flexible mode can grow on its own while feedback acts on that height.",
-    opener: "Measured height is what the loop sees and the hidden mode is internal, so drag the rocket to change how strongly the mode pushes on the motion.",
+    opener: "Measured height is what the loop sees and the hidden mode is internal, so drag the bending rocket to change how strongly the mode pushes on the motion.",
     live: ["measured", "hiddenMode"],
     askable: ["reference", "measured", "hiddenMode", "height", "rate", "thrust"],
     chartTitle: "Measured and hidden mode",
-    visual: "Measured height is what the controller sees. The hidden mode is internal motion that can grow while the sensor looks calm.",
+    visual: "The segmented spine bows with the hidden mode. The height marker stays on measured height while the flex tint runs from sky-blue to red.",
   },
   {
     id: "loopSample",
     name: "Sample time and delay",
     title: "Sample time and delay",
     lede: "Continuous feedback updates every instant, while discrete feedback holds the thrust between samples and delay uses an old height reading, so the same gains land differently.",
-    opener: "Continuous is the ideal loop and discrete uses a sample time and a delay, so drag the rocket to change how old the delayed height reading is.",
+    opener: "Continuous is the ideal loop and discrete uses a sample time and a delay, so drag a lane rocket to change how old the delayed height reading is.",
     live: ["continuous", "discrete"],
     askable: ["reference", "continuous", "discrete", "height", "rate", "command", "actual"],
     chartTitle: "Continuous and discrete",
-    visual: "The continuous trace updates every instant. The discrete trace holds thrust between samples and may act on delayed height.",
+    visual: "The pale continuous rocket updates every instant. The sky-blue discrete rocket holds thrust, and its base LED flashes white on each sample.",
   },
   {
     id: "freqMargin",
@@ -686,7 +686,7 @@ export const SCENES: {
     live: ["height"],
     askable: ["height", "rate"],
     chartTitle: "Bend and notch",
-    visual: "One resonance peak, notch fixed at 8 rad/s. Drag moves the bend. The rocket shows the height that peak produces.",
+    visual: "The spine rings at the bend frequency. Notch on at 8 rad/s straightens it. Dragging the bend off 8 brings the whip back.",
   },
   {
     id: "turnFrames",
@@ -704,22 +704,22 @@ export const SCENES: {
     name: "Gimbal lock",
     title: "Gimbal lock",
     lede: "Pitch tips the nose up from the horizon. At 90 degrees the nose lies on the vertical yaw axis, so a roll about the nose is the same turn as a yaw.",
-    opener: "Pitch is how far the nose has risen and the gap is the angle left between the nose and the vertical axis, so drag the rocket to change the final pitch.",
+    opener: "Pitch is how far the nose has risen and the gap is the angle left between the nose and the vertical axis, so drag the gimbal rings to change the final pitch.",
     live: ["pitch", "axisGap"],
     askable: ["pitch", "axisGap"],
     chartTitle: "Pitch and axis gap",
-    visual: "The pale arrow is the vertical yaw axis. The gold arrow is the nose. They meet when pitch reaches 90 degrees.",
+    visual: "Yaw, pitch, and roll rings hold a miniature rocket. Near 90° pitch the yaw and roll rings collapse into one plane and flash red.",
   },
   {
     id: "turnQuat",
     name: "Quaternions",
     title: "Quaternions",
     lede: "The same pitch, carried past vertical, stays a smooth pair of numbers. The cosine and sine of half the angle keep their roles and stay finite when the nose crosses the yaw axis.",
-    opener: "quatW and quatZ are one rotation about the pitch axis. Drag the rocket to change how far past vertical the nose goes.",
+    opener: "quatW and quatZ are one rotation about the pitch axis. Drag the miniature rocket to change how far past vertical the nose goes.",
     live: ["quatW", "quatZ"],
     askable: ["quatW", "quatZ", "pitch"],
     chartTitle: "Quaternion components",
-    visual: "The nose keeps a direction through and past the vertical. The chart holds the four-number rotation as two components of a unit quaternion.",
+    visual: "The miniature rocket sweeps past vertical. The unit-circle dot is (qw, qz) = (cos(θ/2), sin(θ/2)), with no hinge collapse.",
   },
   {
     id: "turnSpin",
@@ -748,11 +748,11 @@ export const SCENES: {
     name: "Gimbal and allocation",
     title: "Gimbal and allocation",
     lede: "Two engines share side-force and moment commands through an allocation matrix. Each gimbal is signed and clipped to ±15°. When the solve hits a limit, the delivered force and moment fall short of the ask.",
-    opener: "Side force and moment are what the allocated gimbals deliver. Drag the rocket to change the side-force command.",
+    opener: "Side force and moment are what the allocated gimbals deliver. Drag a nozzle bell to change the side-force command.",
     live: ["side", "moment"],
     askable: ["side", "moment", "pitch", "angle"],
     chartTitle: "Side force and moment",
-    visual: "Pitch is δ₁. Angle is δ₂. The gold arrow uses the mean tilt. Actuators stop at ±15°.",
+    visual: "Left bell is δ₁ and right bell is δ₂. Each plume follows its bell. The ±15° stops flash when that actuator saturates.",
   },
   {
     id: "turnAir",
@@ -913,11 +913,11 @@ export const SCENES: {
     name: "Runs that do not land",
     title: "Runs that do not land",
     lede: "A soft landing needs |rate| ≤ 0.5 m/s at the pad, and fuel-out or a ceiling that is too low both miss, which is what the Cause knob switches.",
-    opener: "Status is soft, miss, or INFEASIBLE. Drag the rocket to change the fuel, or flip Cause to a hard ceiling.",
+    opener: "Status is soft, miss, or INFEASIBLE. Drag the cutaway rocket to change the fuel, or flip Cause to a hard ceiling.",
     live: ["height", "rate"],
     askable: ["height", "rate", "thrust"],
     chartTitle: "Height and rate",
-    visual: "Fuel-out leaves speed at the pad. A low ceiling is INFEASIBLE: no soft landing exists under that thrust bound.",
+    visual: "The tank drains as the descent burns. Fuel-out or a low ceiling leaves a hard arrival, and the pad ring flashes red.",
   },
   {
     id: "propEq",
@@ -928,7 +928,7 @@ export const SCENES: {
     live: ["rate", "accel"],
     askable: ["rate", "accel", "mass", "height"],
     chartTitle: "Speed and acceleration",
-    visual: "Ratio 4 and Isp 300 s finish at 4078 m/s. Acceleration runs from 221 m/s² at ignition to 883 m/s² at burnout.",
+    visual: "The tank stretches with mass ratio. The amber column drains over the 10 s burn. Ratio 4 and Isp 300 s finish at 4078 m/s.",
   },
   {
     id: "propNozzle",
@@ -2740,6 +2740,16 @@ function freqKnobs(id: FreqId, knobs: Knobs): KnobControl[] {
 export function dragHint(id: SceneId): string {
   if (id === "state") return "Drag to set height";
   if (id === "step") return "Drag the mass";
+  if (id === "mass") return "Drag to set the thrust";
+  if (id === "engine") return "Drag to set the lag";
+  if (id === "loopError") return "Drag to set Kp";
+  if (id === "loopHover") return "Drag to set the growth μ";
+  if (id === "loopMode") return "Drag to set the coupling";
+  if (id === "loopSample") return "Drag to set the delay";
+  if (id === "turnLock") return "Drag to set the pitch";
+  if (id === "turnQuat") return "Drag to set the tumble";
+  if (id === "turnGimbal") return "Drag to set the side force";
+  if (id === "desMiss") return "Drag to set the fuel";
   if (id === "propEq") return "Drag to set the mass ratio";
   if (id === "propNozzle") return "Drag to set the expansion";
   if (id === "propStage") return "Drag to set the split";

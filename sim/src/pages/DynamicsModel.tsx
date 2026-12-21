@@ -16,6 +16,7 @@ import {
 } from "../catalog";
 import { Essay } from "../Essay";
 import { pathForScene } from "../paths";
+import { StageHud } from "../stages/StageHud";
 import { dragHint, durationOf, isFrequencyScene, knobsOf, readout, sceneById, type SceneId } from "../scenes";
 import { SCENE_VEIL_IN_MS, SCENE_VEIL_OUT_MS, sceneMotionOk } from "../sceneTransition";
 import { setKnob, setTime, togglePlay, useKnobs, usePlaying, useScene, useTime } from "../sceneStore";
@@ -394,6 +395,7 @@ export function DynamicsModel({ open, onClose }: { open: boolean; onClose: () =>
             <div className="picture">
               <Viewport onBodyDrag={forgetHint} />
               {hintOn ? <p className="drag-hint">{dragHint(scene)}</p> : null}
+              <StageHud />
             </div>
             <div className="controls">
               {scene !== "fatMargin" ? (

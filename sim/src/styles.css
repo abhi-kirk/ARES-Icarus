@@ -2601,6 +2601,71 @@ body {
   pointer-events: none;
 }
 
+.stage-hud {
+  position: absolute;
+  bottom: 0.7rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+
+.scene-tag-dash {
+  width: 10px;
+  height: 0;
+  border-top: 1.5px dashed;
+  flex-shrink: 0;
+}
+
+.scene-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.22rem 0.52rem;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 245, 245, 0.16);
+  background: rgba(11, 13, 16, 0.82);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+
+.scene-tag.is-muted {
+  color: var(--muted);
+  border-color: rgba(245, 245, 245, 0.12);
+}
+
+.scene-tag.is-active {
+  color: var(--ink);
+  border-color: rgba(92, 184, 228, 0.55);
+  background: rgba(18, 28, 38, 0.88);
+}
+
+.scene-tag.is-danger {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(38, 16, 18, 0.88);
+}
+
+.scene-tag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
 .stage-veil {
   position: absolute;
   inset: 0;

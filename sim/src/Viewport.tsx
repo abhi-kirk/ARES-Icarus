@@ -28,9 +28,15 @@ import {
   type SceneId,
   type Knobs,
 } from "./scenes";
+import { ActuatorLagRig } from "./stages/ActuatorLagRig";
 import { AeroShellStage } from "./stages/AeroShellStage";
 import { FatigueCouponRig } from "./stages/FatigueCouponRig";
+import { FlexBendingRocket } from "./stages/FlexBendingRocket";
+import { GimbalRingRig } from "./stages/GimbalRingRig";
 import { LoadStrengthScale } from "./stages/LoadStrengthScale";
+import { TankCutawayRocket } from "./stages/TankCutawayRocket";
+import { ThreeLaneRockets } from "./stages/ThreeLaneRockets";
+import { TwinNozzleRig } from "./stages/TwinNozzleRig";
 import { vehicleAt } from "./vehiclePlant";
 import { getKnobs, getScene, getTime, setKnob, setTime, useKnobs, useScene } from "./sceneStore";
 import { unlock } from "./sound";
@@ -269,6 +275,29 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     const y = viewY(body.height, scene, knobs);
     const showRig = scene === "state" || scene === "step";
     const isFatigue = scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin";
+    const hideRocket =
+      isFatigue ||
+      scene === "mass" ||
+      scene === "propEq" ||
+      scene === "desMiss" ||
+      scene === "engine" ||
+      scene === "loopError" ||
+      scene === "loopHover" ||
+      scene === "loopSample" ||
+      scene === "loopMode" ||
+      scene === "freqNotch" ||
+      scene === "turnLock" ||
+      scene === "turnQuat" ||
+      scene === "turnGimbal";
+    const hideGround =
+      isFatigue ||
+      scene === "engine" ||
+      scene === "loopError" ||
+      scene === "loopHover" ||
+      scene === "loopSample" ||
+      scene === "turnLock" ||
+      scene === "turnQuat" ||
+      scene === "turnGimbal";
 
     if (rig.current) rig.current.visible = showRig;
     if (showRig && mass.current && spring.current && piston.current && ghost.current) {
@@ -295,7 +324,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     if (rocket.current) {
       const turn = isTurnScene(scene);
       const vehicle = isVehicleScene(scene) || isDescentScene(scene);
-      rocket.current.visible = !showRig && !isFatigue;
+      rocket.current.visible = !showRig && !hideRocket;
       rocket.current.scale.setScalar(ROCKET_SCALE);
       if (turn) {
         // Center turn scenes symmetrically about y = 0 so the nose arrow and
@@ -320,7 +349,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
       }
     }
     if (flame.current) {
-      const burning = !showRig && !isFatigue && body.flame > 0.02;
+      const burning = !showRig && !hideRocket && body.flame > 0.02;
       flame.current.visible = burning;
       const flare = scene === "propNozzle" ? Math.max(0.55, body.cp) : 1;
       const width = (0.55 + body.flame * 0.45) * flare;
@@ -331,7 +360,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     }
     if (ground.current) {
       const freeSpace = scene === "propEq" || scene === "propStage";
-      ground.current.visible = !showRig && !isFatigue && !freeSpace;
+      ground.current.visible = !showRig && !hideGround && !freeSpace;
       ground.current.position.y = viewY(0, scene, knobs);
     }
   });
@@ -444,6 +473,66 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
         }}
       />
       <LoadStrengthScale
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <TankCutawayRocket
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <ActuatorLagRig
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <ThreeLaneRockets
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <FlexBendingRocket
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <GimbalRingRig
+        onPointerDown={onPointerDown}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          gl.domElement.style.cursor = "ns-resize";
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = "grab";
+        }}
+      />
+      <TwinNozzleRig
         onPointerDown={onPointerDown}
         onPointerOver={(event) => {
           event.stopPropagation();
@@ -626,7 +715,7 @@ function TurnWorldMarks() {
 
   useFrame(() => {
     const id = getScene();
-    const on = id === "turnFrames" || id === "turnLock" || id === "turnQuat";
+    const on = id === "turnFrames";
     if (root.current) {
       root.current.visible = on;
       root.current.position.y = 0;
@@ -802,6 +891,16 @@ function StageGuide() {
 
   if (isTurnScene(scene)) return null;
   if (scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin") return null;
+  if (
+    scene === "engine" ||
+    scene === "loopError" ||
+    scene === "loopHover" ||
+    scene === "loopSample" ||
+    scene === "freqNotch" ||
+    scene === "propEq"
+  ) {
+    return null;
+  }
 
   if (rig) {
     return (
@@ -869,12 +968,23 @@ function FollowCam({ orbit }: { orbit: RefObject<OrbitRig | null> }) {
     const span = viewSpan(scene, knobs);
     const reach = Math.max(span.max - span.min, 1);
     const isFatigue = scene === "fatSN" || scene === "fatMiner" || scene === "fatMargin";
-    const x = isFatigue ? 0 : isVehicleScene(scene) || isDescentScene(scene) ? (body.drift / reach) * 0.8 : 0;
+    const calmRig =
+      isFatigue ||
+      scene === "engine" ||
+      scene === "loopError" ||
+      scene === "loopHover" ||
+      scene === "loopSample" ||
+      scene === "freqNotch" ||
+      scene === "turnLock" ||
+      scene === "turnQuat" ||
+      scene === "turnGimbal" ||
+      scene === "propEq";
+    const x = calmRig ? 0 : isVehicleScene(scene) || isDescentScene(scene) ? (body.drift / reach) * 0.8 : 0;
     let aimY = 0.05;
     if (scene === "state" || scene === "step") {
       // Midpoint of the hanging mass range and top mount bar (CEILING = 1.62).
       aimY = 0.23;
-    } else if (isTurnScene(scene) || isFatigue) {
+    } else if (isTurnScene(scene) || calmRig) {
       aimY = 0.05;
     } else {
       // Stay on a steady horizon while inside the frustum; gently follow only near edges.
