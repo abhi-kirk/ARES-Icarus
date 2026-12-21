@@ -32,4 +32,4 @@ The left panel is the case. The right panel is the plots. On the climb and the r
 
 ## Run
 
-From this folder, `npm run dev` serves http://127.0.0.1:5174/. Copy `.dev.vars.example` to `.dev.vars` and fill in the two secrets, or Ask and the questions will not answer. A push to `main` deploys the site. GitHub Actions builds this folder and runs Wrangler against the config the build writes under `dist/`.
+From this folder, `npm run dev` serves http://127.0.0.1:5174/. Copy `.dev.vars.example` to `.dev.vars` and fill in the two secrets, or Ask and the questions will not answer. `node scripts/smoke_dynamics.mjs` visits all 12 chapters and 53 ready scenes on desktop and 390 px mobile and exits non-zero on JS, WebGL, chart, or overflow failures. A push to `main` deploys the site. GitHub Actions builds this folder and runs Wrangler against the config the build writes under `dist/`.

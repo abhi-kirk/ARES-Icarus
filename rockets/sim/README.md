@@ -30,3 +30,15 @@ Stability is the minimum margin while the motor is still burning and the rocket 
 Opening speed and landing speed are the vertical component. The total speed at apogee still includes the sideways arc from wind and from the rail angle.
 
 Wind direction is the direction the wind comes from. 0 is north and 90 is east. The rail is tilted into that wind.
+
+## Post-flight comparison
+
+`hprsim.compare` reads a Featherweight Blue Raven 2 low-rate `.xlsx` or `.csv` export with the standard library (no `openpyxl` required), aligns liftoff `t0`, and compares flight metrics against a preflight directory's nominal row and Monte Carlo `p10–p90` band. Pass `--rail-ft` when the preflight covers multiple rail lengths:
+
+```bash
+cd rockets/sim
+.venv/bin/python -m hprsim.compare path/to/low_rate.xlsx ../icarus-i/preflight/2026-12-12 --rail-ft 6 --out /tmp/raven-compare
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Column aliases and `Sync`-based low-rate/high-rate merging still need verification against the first Phase A `.xlsx` export. See `tests/fixtures/blueraven_synth_note.md`.
