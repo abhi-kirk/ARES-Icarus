@@ -110,11 +110,14 @@ Put a name and phone number on the airframe for recovery.
 
 Build status as of 2026-12-13: the build is complete and the Level 1 flight flew at Snow Ranch on 12 Dec, on an H100W-14A drilled to 8 s. Colour coats are dry. Booster and payload bay have `260737` white plus `342568` fluorescent red-orange. Fins and nose cone have `7779830` gloss black (the cone also has `251572` adhesion promoter). The recovery harness is rigged: yellow Kevlar to the booster eyebolt, red nylon between that Kevlar and the payload eyebolt, and the 42-inch chute on a water knot about 3 feet from the payload end. The swivel is off. The two 1010 rail buttons were epoxied on 2026-12-10. The Icarus I vinyl and the phone number on a fin went on the same morning. No clear coat. The preflight in `preflight/2026-12-12/` is the plan for that flight. The UDDT was bought at the field that day. The spent H100W casing is on the bench as a fit check, not a reload.
 
-**Received by 2026-12-19, not yet installed:** Featherweight Blue Raven 2, standard form factor. Featherweight Power Starter Kit for that form factor (1S LiPo, charger, battery connector, magnetic switch). LOC Precision Electronics Bay 3.90 in. The bay is still unassembled. The Raven pyro terminals stay unwired for Flight 2.
+**Received by 2026-12-21 (photos in `photos/03-flight2-avionics/`):** Featherweight Blue Raven 2 (`3326`, standard form factor, `7/24/2025` rev) and Featherweight Power Starter Kit (E-flite 1S 3.7 V 150 mAh 25C LiPo, Dual Battery USB Charger, Magnetic Switch `05/2823` + magnet, screws/nuts/standoffs, Quick Start & Default Output cards). See [flight-2-build-guide.md](flight-2-build-guide.md) for bench testing and wiring. The Raven pyro terminals stay unwired for Flight 2.
+
+**Waiting on delivery:** LOC Precision Electronics Bay 3.90 in.
 
 | Item | Blocks | When |
 |---|---|---|
-| Assemble the LOC 3.90 in electronics bay, mount the Raven, and move the harness onto its U-bolts | Flight 2 | Before the weigh-in |
+| Bench-test Blue Raven 2 + Magnetic Switch + `.xlsx` export | Phase B readiness | Now, while waiting for the bay |
+| Assemble the LOC 3.90 in electronics bay, mount the Raven, and move the harness onto its U-bolts | Flight 2 | Once the bay arrives |
 | Drill the bay vent holes | Flight 2 | After the bay is in the airframe |
 | Weigh the rocket with the bay in, then choose the motor | Flight 2 | After the bay is on |
 | Sim that motor | Flight 2 | After the weigh-in |
