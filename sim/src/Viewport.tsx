@@ -34,6 +34,7 @@ import { FatigueCouponRig } from "./stages/FatigueCouponRig";
 import { FlexBendingRocket } from "./stages/FlexBendingRocket";
 import { GimbalRingRig } from "./stages/GimbalRingRig";
 import { LoadStrengthScale } from "./stages/LoadStrengthScale";
+import { PartOneOverlays } from "./stages/PartOneOverlays";
 import { TankCutawayRocket } from "./stages/TankCutawayRocket";
 import { ThreeLaneRockets } from "./stages/ThreeLaneRockets";
 import { TwinNozzleRig } from "./stages/TwinNozzleRig";
@@ -461,6 +462,7 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
       <VehicleWorldMarks />
       <DescentCone />
       <PropellantMarks />
+      <PartOneOverlays />
       <AeroShellStage />
       <FatigueCouponRig
         onPointerDown={onPointerDown}
@@ -687,7 +689,7 @@ function PropellantMarks() {
     if (nozzle && bell.current) {
       const width = 0.16 * Math.max(0.55, pose.cp);
       bell.current.scale.set(width, width, width);
-      bell.current.position.set(0, viewY(pose.height, id, knobs) + NOZZLE_LIFT - 0.02, 0);
+      bell.current.position.set(0, viewY(pose.height, id, knobs) + 0.03, 0);
     }
   });
 

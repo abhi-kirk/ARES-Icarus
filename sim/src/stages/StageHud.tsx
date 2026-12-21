@@ -1,7 +1,10 @@
 import { reliabilityAt, interferencePf } from "../reliabilityPlant";
 import { loopRowAt, loopRowsFor } from "../loopPlant";
 import { turnAt } from "../turnPlant";
-import { missOutcome } from "../descentPlant";
+import { descentAt, missOutcome } from "../descentPlant";
+import { freqBode } from "../frequencyPlant";
+import { nozzleFlow, propAt } from "../propellantPlant";
+import { ascentTw, ascentWeight } from "../vehiclePlant";
 import { useKnobs, useScene, useTime } from "../sceneStore";
 
 const SKY = "#5cb8e4";
@@ -168,6 +171,98 @@ export function StageHud() {
       { label: "Load Band (±2σ)", color: SKY },
       { label: "Strength Rods", color: AMBER },
       { label: `P(fail) ${pct < 0.01 ? pct.toFixed(3) : pct.toFixed(2)}%`, color: FAIL, danger: pct >= 5 },
+    );
+  } else if (scene === "loopOpen") {
+    const row = loopRowAt(loopRowsFor("loopOpen", knobs), time);
+    pills.push(
+      { label: "Target", color: PALE, dashed: true, muted: true },
+      { label: time >= 1 ? `Error ${(row.height - row.reference).toFixed(2)} m` : "Error", color: AMBER, active: time >= 1 },
+    );
+  } else if (scene === "loopEquil") {
+    pills.push(
+      { label: "Nonlinear", color: SKY, active: true },
+      { label: "Linear", color: PALE },
+    );
+  } else if (scene === "freqMargin" || scene === "freqDelay") {
+    const margins = freqBode(scene, knobs).margins;
+    const pm = margins.pm;
+    const color = pm === null || pm < 10 ? FAIL : pm < 30 ? AMBER : SKY;
+    pills.push({
+      label: pm === null ? "PM none" : `PM ${pm.toFixed(0)}°`,
+      color,
+      active: true,
+      danger: pm === null || pm < 10,
+    });
+    if (scene === "freqDelay") {
+      pills.push(
+        { label: `Delay ${margins.delayDeg.toFixed(0)}°`, color: AMBER },
+        { label: `Hold ${margins.holdDeg.toFixed(0)}°`, color: SKY },
+      );
+    }
+  } else if (scene === "turnInertia") {
+    pills.push(
+      { label: "Mass Collars", color: PALE },
+      { label: "Torque", color: AMBER, active: true },
+    );
+  } else if (scene === "turnAir") {
+    pills.push(
+      { label: knobs.margin < 0 ? "Side Force · Flip" : "Side Force · Restore", color: knobs.margin < 0 ? FAIL : "#8ec8e8", danger: knobs.margin < 0 },
+      { label: "CP", color: "#8ec8e8" },
+    );
+  } else if (scene === "vehAscent") {
+    const tw = ascentTw(knobs.lift);
+    pills.push(
+      { label: `Thrust ${knobs.lift.toFixed(0)} N`, color: AMBER, active: true },
+      { label: `Weight ${ascentWeight().toFixed(1)} N`, color: PALE },
+      { label: `T/W ${tw.toFixed(2)}`, color: tw > 1 ? SKY : FAIL, danger: tw <= 1 },
+    );
+  } else if (scene === "vehGuide") {
+    pills.push({ label: `Target ${knobs.kick.toFixed(0)} m`, color: SKY, active: true });
+  } else if (scene === "desCost") {
+    const row = descentAt("desCost", time, knobs);
+    pills.push(
+      { label: "Pad", color: PALE, dashed: true, muted: true },
+      { label: row.height < 0 ? "Below Pad" : "Path", color: row.height < 0 ? FAIL : SKY, danger: row.height < 0, active: true },
+    );
+  } else if (scene === "desLoss") {
+    const row = descentAt("desLoss", time, knobs);
+    pills.push(
+      { label: `Floor ${knobs.floor.toFixed(0)} N`, color: FAIL },
+      { label: `Command ${row.command.toFixed(0)} N`, color: PALE, dashed: true },
+      { label: `Thrust ${row.thrust.toFixed(0)} N`, color: SKY, active: true },
+    );
+  } else if (scene === "desScvx") {
+    pills.push(
+      { label: "Previous Pass", color: PALE, dashed: true },
+      { label: `Pass ${Math.round(knobs.pass)}`, color: SKY, active: true },
+    );
+  } else if (scene === "desGusto") {
+    const row = descentAt("desGusto", time, knobs);
+    const band = Math.max(1.2, knobs.region * 2.2);
+    const outside = Math.abs(row.height - row.reference) > band;
+    pills.push(
+      { label: `Trust ${knobs.region.toFixed(1)} N`, color: outside ? AMBER : PALE, danger: outside },
+      { label: "Path", color: SKY, active: true },
+    );
+  } else if (scene === "desReplan") {
+    pills.push(
+      { label: time >= 2.2 ? `Gust ${knobs.gust.toFixed(1)} m/s` : "Gust", color: AMBER, active: time >= 2 && time <= 4 },
+      { label: "Pre-Gust", color: PALE, dashed: true },
+      { label: "Replan", color: SKY, active: true },
+    );
+  } else if (scene === "propNozzle") {
+    const sample = propAt("propNozzle", time, knobs);
+    const flow = nozzleFlow(knobs.expand);
+    const matched = Math.abs(sample.push) < 800;
+    const label = sample.separated > 0 ? "Separated" : matched ? "Matched" : sample.push < 0 ? "Overexpanded" : "Underexpanded";
+    pills.push(
+      { label, color: sample.separated > 0 ? FAIL : matched ? SKY : AMBER, danger: sample.separated > 0, active: matched },
+      { label: `Match ${flow.matchKm.toFixed(1)} km`, color: PALE, muted: true },
+    );
+  } else if (scene === "propLoss") {
+    pills.push(
+      { label: "Ideal", color: PALE },
+      { label: "Gravity Loss", color: SKY, active: true },
     );
   }
 
