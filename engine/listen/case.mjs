@@ -11,8 +11,6 @@ const KNOBS = {
   pad: { min: -4, max: 4 },
   gust: { min: 0, max: 20 },
   gain: { min: 0.02, max: 0.5 },
-  floor: { min: 0, max: 15000 },
-  ceiling: { min: 12000, max: 25000 },
   cone: { min: 5, max: 90 },
   glide: { min: 5, max: 90 },
   lag: { min: 0, max: 1.5 },
@@ -199,6 +197,7 @@ export function caseFromRequest(body) {
   next.simulation.wind_x_velocity = clamp(next.simulation.wind_x_velocity, KNOBS.wind.min, KNOBS.wind.max);
   next.simulation.initial_pad_x_velocity = clamp(next.simulation.initial_pad_x_velocity, KNOBS.pad.min, KNOBS.pad.max);
   next.simulation.gust_magnitude = clamp(next.simulation.gust_magnitude, KNOBS.gust.min, KNOBS.gust.max);
+  // thrust_min and thrust_max stay at 0..25000 N because the Moon band sits near 1189..2972 N.
   next.simulation.thrust_min = clamp(next.simulation.thrust_min, 0, 25000);
   next.simulation.thrust_max = clamp(next.simulation.thrust_max, 0, 25000);
   if (next.simulation.thrust_min > next.simulation.thrust_max) {
