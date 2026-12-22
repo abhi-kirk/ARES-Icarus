@@ -112,12 +112,14 @@ Build status as of 2026-12-13: the build is complete and the Level 1 flight flew
 
 **Received by 2026-12-21 (photos in `photos/03-flight2-avionics/`):** Featherweight Blue Raven 2 (`3326`, standard form factor, `7/24/2025` rev) and Featherweight Power Starter Kit (E-flite 1S 3.7 V 150 mAh 25C LiPo, Dual Battery USB Charger, Magnetic Switch `05/2823` + magnet, screws/nuts/standoffs, Quick Start & Default Output cards). See [flight-2-build-guide.md](flight-2-build-guide.md) for bench testing and wiring. The Raven pyro terminals stay unwired for Flight 2.
 
-**Waiting on delivery:** LOC Precision Electronics Bay 3.90 in.
+**Received by 2026-12-21 (photos in `photos/04-flight2-ebay/`):** LOC Precision 3.90" Electronics Bay (`EB-390`). Kit contents photographed on the bench: 1× coupler tube, 1× Stiffy coupler stiffener tube, 1× switch band ring, 2× flat plywood bulkhead plates burned `EB-390` (each with 4 large holes for the U-bolt and threaded rods plus 1 small pre-drilled pass-through hole), 1× `LOC` engraved plywood electronics sled with 4 slot pairs and a semicircular notch, and sealed hardware bag containing 4× wooden blinky connector plates, 2× `1/4"-20` U-bolts with 2× steel backing plates, 2× `1/4"-20` threaded rods, plus `1/4"-20` standard nuts, lock nuts, wing nuts, and washers (verify exact nut/washer count when opening the bag).
+
+**Waiting on delivery:** None (all Flight 2 avionics and bay hardware on hand).
 
 | Item | Blocks | When |
 |---|---|---|
-| Bench-test Blue Raven 2 + Magnetic Switch + `.xlsx` export | Phase B readiness | Now, while waiting for the bay |
-| Assemble the LOC 3.90 in electronics bay, mount the Raven, and move the harness onto its U-bolts | Flight 2 | Once the bay arrives |
-| Drill the bay vent holes | Flight 2 | After the bay is in the airframe |
+| Bench-test Blue Raven 2 + Magnetic Switch + `.xlsx` export | Phase B sled wiring | Now |
+| Assemble the LOC 3.90 in electronics bay, mount the Raven, and move the harness onto its U-bolts | Flight 2 | Now (plug the extra `EB-390` pass-through holes before flight) |
+| Drill the bay vent holes | Flight 2 | After the Stiffy/bulkheads are seated and measured |
 | Weigh the rocket with the bay in, then choose the motor | Flight 2 | After the bay is on |
 | Sim that motor | Flight 2 | After the weigh-in |
