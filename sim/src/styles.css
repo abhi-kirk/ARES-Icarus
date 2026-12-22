@@ -2284,6 +2284,45 @@ body {
   margin: 0;
 }
 
+.route-error {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: var(--viewport);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+}
+
+.route-error p {
+  margin: 0;
+}
+
+.route-error button {
+  justify-self: center;
+  padding: 0.45rem 0.7rem;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--hairline);
+  cursor: pointer;
+}
+
+.route-error button:hover {
+  border-color: var(--hairline-strong);
+}
+
+.route-error button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
 .site.is-cover .topbar {
   position: absolute;
   top: 0;

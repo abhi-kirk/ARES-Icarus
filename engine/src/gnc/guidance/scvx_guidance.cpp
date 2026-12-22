@@ -524,6 +524,10 @@ QpStep solve_qp(
     settings.ruiz_iters = 5;
 
     QOCOSolver* solver = static_cast<QOCOSolver*>(std::calloc(1, sizeof(QOCOSolver)));
+    if (!solver) {
+        std::cerr << "cone alloc fail N=" << N << "\n";
+        return step;
+    }
     const QOCOInt setup_status = qoco_setup(
         solver,
         n_var,

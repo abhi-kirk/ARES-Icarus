@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { TopBar } from "./TopBar";
 import { isDynamicsPath, redirectForPath, sceneFromPath } from "./paths";
 import { usePath, visit } from "./route";
@@ -61,21 +62,23 @@ export function App() {
         asking={asking}
         onAsk={() => setAsking((open) => !open)}
       />
-      <Suspense fallback={<RouteFallback />}>
-        {lab ? (
-          <LabPage />
-        ) : faults ? (
-          <FaultMatrixPage />
-        ) : coast ? (
-          <CoastLook />
-        ) : simulator ? (
-          <SimulatorPage />
-        ) : dynamics ? (
-          <DynamicsModel open={asking} onClose={() => setAsking(false)} />
-        ) : (
-          <Landing />
-        )}
-      </Suspense>
+      <ErrorBoundary resetKey={path}>
+        <Suspense fallback={<RouteFallback />}>
+          {lab ? (
+            <LabPage />
+          ) : faults ? (
+            <FaultMatrixPage />
+          ) : coast ? (
+            <CoastLook />
+          ) : simulator ? (
+            <SimulatorPage />
+          ) : dynamics ? (
+            <DynamicsModel open={asking} onClose={() => setAsking(false)} />
+          ) : (
+            <Landing />
+          )}
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 }
