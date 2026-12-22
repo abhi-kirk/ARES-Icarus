@@ -2,8 +2,8 @@
 // Headless LTV-MPC landing regressions against IcarusStream.
 // Usage: node scripts/mpc_regress.mjs [path/to/IcarusStream]
 
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { runStream } from "./lib/stream_runner.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,57 +22,26 @@ function cloneCase(overrides) {
 }
 
 function runCase(name, overrides, check) {
-  return new Promise((resolve) => {
-    const caseJson = JSON.stringify(cloneCase(overrides));
-    const child = spawn(binary, [], {
-      cwd: root,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-
-    const timer = setTimeout(() => {
-      child.kill("SIGTERM");
-    }, 90_000);
-
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      const lines = stdout
-        .trim()
-        .split("\n")
-        .filter((line) => line.length > 0);
-      if (lines.length === 0) {
-        resolve({
-          name,
-          ok: false,
-          detail: `no samples (exit ${code}): ${stderr.slice(0, 200)}`,
-        });
-        return;
-      }
-
-      let last = null;
-      try {
-        last = JSON.parse(lines[lines.length - 1]);
-      } catch (err) {
-        resolve({ name, ok: false, detail: `bad last line: ${err.message}` });
-        return;
-      }
-
-      const result = check(last, lines);
-      resolve({ name, ok: result.ok, detail: result.detail, last });
-    });
-
-    child.stdin.write(caseJson);
-    child.stdin.end();
+  const caseJson = JSON.stringify(cloneCase(overrides));
+  return runStream({
+    binary,
+    cwd: root,
+    stdin: caseJson,
+    timeoutMs: 90_000,
+    parse: "last",
+  }).then((stream) => {
+    if (stream.lines.length === 0) {
+      return {
+        name,
+        ok: false,
+        detail: `no samples (exit ${stream.code}): ${stream.stderr.slice(0, 200)}`,
+      };
+    }
+    if (stream.parseError) {
+      return { name, ok: false, detail: `bad last line: ${stream.parseError.message}` };
+    }
+    const result = check(stream.last, stream.lines);
+    return { name, ok: result.ok, detail: result.detail, last: stream.last };
   });
 }
 

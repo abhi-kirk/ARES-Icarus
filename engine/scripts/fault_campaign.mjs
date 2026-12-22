@@ -9,8 +9,8 @@
 //   node scripts/fault_campaign.mjs --only all
 //   node scripts/fault_campaign.mjs --only survival --limit 2 --jobs 2
 
-import { spawn } from "node:child_process";
 import { cpus } from "node:os";
+import { runStream } from "./lib/stream_runner.mjs";
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -201,133 +201,85 @@ function caseFor(job) {
 }
 
 function runFlight(binary, job) {
-  return new Promise((resolve) => {
-    const started = Date.now();
-    const child = spawn(binary, [], {
-      cwd: root,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-
-    let closed = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGTERM");
-      setTimeout(() => {
-        if (!closed) child.kill("SIGKILL");
-      }, 2000);
-    }, TIMEOUT_MS);
-
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      resolve({
+  return runStream({
+    binary,
+    cwd: root,
+    stdin: JSON.stringify(caseFor(job)),
+    timeoutMs: TIMEOUT_MS,
+    sigkillAfterMs: 2000,
+    captureSpawnError: true,
+  }).then((stream) => {
+    if (stream.spawnError) {
+      return {
         ok: false,
         timed_out: false,
         exit_code: null,
-        detail: `spawn failed: ${err.message}`,
-        wall_ms: Date.now() - started,
+        detail: `spawn failed: ${stream.spawnError.message}`,
+        wall_ms: stream.wallMs,
         samples: [],
-      });
-    });
-
-    child.on("close", (code) => {
-      closed = true;
-      clearTimeout(timer);
-      const wall_ms = Date.now() - started;
-      if (timedOut) {
-        resolve({
-          ok: false,
-          timed_out: true,
-          exit_code: code,
-          detail: `timed out after ${TIMEOUT_MS} ms`,
-          wall_ms,
-          samples: [],
-        });
-        return;
-      }
-      if (code !== 0) {
-        resolve({
-          ok: false,
-          timed_out: false,
-          exit_code: code,
-          detail: `exit ${code}: ${stderr.slice(0, 200)}`,
-          wall_ms,
-          samples: [],
-        });
-        return;
-      }
-
-      const lines = stdout
-        .trim()
-        .split("\n")
-        .filter((line) => line.length > 0);
-      if (lines.length === 0) {
-        resolve({
-          ok: false,
-          timed_out: false,
-          exit_code: code,
-          detail: `no samples: ${stderr.slice(0, 200)}`,
-          wall_ms,
-          samples: [],
-        });
-        return;
-      }
-
-      const samples = [];
-      for (let i = 0; i < lines.length; i += 1) {
-        let sample;
-        try {
-          sample = JSON.parse(lines[i]);
-        } catch (err) {
-          resolve({
-            ok: false,
-            timed_out: false,
-            exit_code: code,
-            detail: `bad sample ${i}: ${err.message}`,
-            wall_ms,
-            samples: [],
-          });
-          return;
-        }
-        samples.push(sample);
-      }
-
-      const bad = finiteTelemetry(samples);
-      if (bad) {
-        resolve({
-          ok: false,
-          timed_out: false,
-          exit_code: code,
-          detail: `non-finite telemetry: ${bad}`,
-          wall_ms,
-          samples,
-        });
-        return;
-      }
-
-      resolve({
-        ok: true,
+      };
+    }
+    if (stream.timedOut) {
+      return {
+        ok: false,
+        timed_out: true,
+        exit_code: stream.code,
+        detail: `timed out after ${TIMEOUT_MS} ms`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
+    if (stream.code !== 0) {
+      return {
+        ok: false,
         timed_out: false,
-        exit_code: code,
-        detail: "",
-        wall_ms,
-        samples,
-      });
-    });
+        exit_code: stream.code,
+        detail: `exit ${stream.code}: ${stream.stderr.slice(0, 200)}`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
+    if (stream.lines.length === 0) {
+      return {
+        ok: false,
+        timed_out: false,
+        exit_code: stream.code,
+        detail: `no samples: ${stream.stderr.slice(0, 200)}`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
+    if (stream.parseError) {
+      return {
+        ok: false,
+        timed_out: false,
+        exit_code: stream.code,
+        detail: `bad sample ${stream.parseIndex}: ${stream.parseError.message}`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
 
-    child.stdin.write(JSON.stringify(caseFor(job)));
-    child.stdin.end();
+    const bad = finiteTelemetry(stream.samples);
+    if (bad) {
+      return {
+        ok: false,
+        timed_out: false,
+        exit_code: stream.code,
+        detail: `non-finite telemetry: ${bad}`,
+        wall_ms: stream.wallMs,
+        samples: stream.samples,
+      };
+    }
+
+    return {
+      ok: true,
+      timed_out: false,
+      exit_code: stream.code,
+      detail: "",
+      wall_ms: stream.wallMs,
+      samples: stream.samples,
+    };
   });
 }
 

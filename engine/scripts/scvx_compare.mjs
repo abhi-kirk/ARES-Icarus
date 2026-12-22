@@ -2,8 +2,8 @@
 // One Moon hop, flown by the tracking planner and by the fuel planner.
 // Usage: node scripts/scvx_compare.mjs
 
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { runStream } from "./lib/stream_runner.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,45 +39,30 @@ function run(controller) {
   Object.assign(next.simulation, divert);
   next.simulation.controller = controller;
 
-  return new Promise((resolve) => {
-    const child = spawn(binary, [], { cwd: root, stdio: ["pipe", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    const timer = setTimeout(() => child.kill("SIGTERM"), 240_000);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      const lines = stdout.trim().split("\n").filter((line) => line.length > 0);
-      let last = null;
-      try {
-        last = JSON.parse(lines[lines.length - 1]);
-      } catch (err) {
-        resolve({ controller, ok: false, detail: String(err), stderr });
-        return;
-      }
-      const miss = Math.hypot(last.x - last.padX, last.y - last.padY);
-      const fuelUsed = 80 - last.fuel;
-      resolve({
-        controller,
-        code,
-        z: last.z,
-        vz: last.vz,
-        miss,
-        fuelLeft: last.fuel,
-        fuelUsed,
-        t: last.t,
-        stderr,
-      });
-    });
-    child.stdin.write(JSON.stringify(next));
-    child.stdin.end();
+  return runStream({
+    binary,
+    cwd: root,
+    stdin: JSON.stringify(next),
+    timeoutMs: 240_000,
+    parse: "last",
+  }).then((stream) => {
+    if (stream.parseError) {
+      return { controller, ok: false, detail: String(stream.parseError), stderr: stream.stderr };
+    }
+    const last = stream.last;
+    const miss = Math.hypot(last.x - last.padX, last.y - last.padY);
+    const fuelUsed = 80 - last.fuel;
+    return {
+      controller,
+      code: stream.code,
+      z: last.z,
+      vz: last.vz,
+      miss,
+      fuelLeft: last.fuel,
+      fuelUsed,
+      t: last.t,
+      stderr: stream.stderr,
+    };
   });
 }
 

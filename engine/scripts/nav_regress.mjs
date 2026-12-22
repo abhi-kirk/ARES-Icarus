@@ -2,8 +2,8 @@
 // Headless navigation and residual sweep against IcarusStream.
 // Usage: node scripts/nav_regress.mjs [path/to/IcarusStream]
 
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { runStream } from "./lib/stream_runner.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -89,88 +89,46 @@ function cloneCase(controller, spec) {
 }
 
 function runFlight(controller, spec) {
-  return new Promise((resolve) => {
-    const started = Date.now();
-    const caseJson = JSON.stringify(cloneCase(controller, spec));
-    const child = spawn(binary, [], {
-      cwd: root,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGTERM");
-    }, TIMEOUT_MS);
-
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      const wall_ms = Date.now() - started;
-      const lines = stdout
-        .trim()
-        .split("\n")
-        .filter((line) => line.length > 0);
-      if (timedOut) {
-        resolve({
-          ok: false,
-          detail: `timed out after ${TIMEOUT_MS} ms`,
-          wall_ms,
-          samples: [],
-        });
-        return;
-      }
-      if (code !== 0) {
-        resolve({
-          ok: false,
-          detail: `exit ${code}: ${stderr.slice(0, 200)}`,
-          wall_ms,
-          samples: [],
-        });
-        return;
-      }
-      if (lines.length === 0) {
-        resolve({
-          ok: false,
-          detail: `no samples: ${stderr.slice(0, 200)}`,
-          wall_ms,
-          samples: [],
-        });
-        return;
-      }
-
-      const samples = [];
-      for (let i = 0; i < lines.length; i += 1) {
-        let sample;
-        try {
-          sample = JSON.parse(lines[i]);
-        } catch (err) {
-          resolve({
-            ok: false,
-            detail: `bad sample ${i}: ${err.message}`,
-            wall_ms,
-            samples: [],
-          });
-          return;
-        }
-        samples.push(sample);
-      }
-
-      resolve({ ok: true, detail: "", wall_ms, samples });
-    });
-
-    child.stdin.write(caseJson);
-    child.stdin.end();
+  const caseJson = JSON.stringify(cloneCase(controller, spec));
+  return runStream({
+    binary,
+    cwd: root,
+    stdin: caseJson,
+    timeoutMs: TIMEOUT_MS,
+  }).then((stream) => {
+    if (stream.timedOut) {
+      return {
+        ok: false,
+        detail: `timed out after ${TIMEOUT_MS} ms`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
+    if (stream.code !== 0) {
+      return {
+        ok: false,
+        detail: `exit ${stream.code}: ${stream.stderr.slice(0, 200)}`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
+    if (stream.lines.length === 0) {
+      return {
+        ok: false,
+        detail: `no samples: ${stream.stderr.slice(0, 200)}`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
+    if (stream.parseError) {
+      return {
+        ok: false,
+        detail: `bad sample ${stream.parseIndex}: ${stream.parseError.message}`,
+        wall_ms: stream.wallMs,
+        samples: [],
+      };
+    }
+    return { ok: true, detail: "", wall_ms: stream.wallMs, samples: stream.samples };
   });
 }
 
