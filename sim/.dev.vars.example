@@ -12,3 +12,11 @@ TURNSTILE_HOSTNAMES=localhost,127.0.0.1
 SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
 SUPABASE_FEEDBACK_KEY=
+# Cloudflare Access for /lab. Team domain is https://<team>.cloudflareaccess.com
+# ACCESS_AUD is the Application Audience tag. Leave both empty locally unless
+# you are checking a real Access JWT. Never commit real values.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=
+# Local only. Set to 1 to treat /api/lab as signed in without a JWT.
+# Never put LAB_DEV_BYPASS_AUTH in wrangler.jsonc.
+LAB_DEV_BYPASS_AUTH=

@@ -28,6 +28,7 @@ const EXTRA_PAGES = [
   { id: "home", chapter: "site", path: "/", kind: "home" },
   { id: "simulator", chapter: "site", path: "/simulator", kind: "simulator" },
   { id: "coast", chapter: "site", path: "/simulator/coast", kind: "coast" },
+  { id: "lab", chapter: "site", path: "/lab", kind: "lab" },
 ];
 
 function parseArgs(argv) {
@@ -327,6 +328,17 @@ async function inspectPage(page, target, viewport) {
         return { width: box.width, height: box.height };
       });
       const needsChart = kind === "scene" || kind === "simulator";
+      if (kind === "lab") {
+        const labCharts = [...document.querySelectorAll(".lab-chart canvas")];
+        const empty = document.querySelector(".lab-empty");
+        if (labCharts.length === 0 && !empty) failures.push("lab page has neither charts nor an empty state");
+        for (const canvas of labCharts) {
+          const box = canvas.getBoundingClientRect();
+          if (!(box.width > 80 && box.height > 60)) {
+            failures.push(`lab chart canvas too small: ${Math.round(box.width)}x${Math.round(box.height)}`);
+          }
+        }
+      }
       if (needsChart) {
         const ok = chartCanvases.some((box) => box.width > 100 && box.height > 80);
         if (!ok) {
@@ -345,7 +357,9 @@ async function inspectPage(page, target, viewport) {
       const stageCanvases = [...document.querySelectorAll(stageSelector)].filter(
         (canvas) => !canvas.closest(".chart"),
       );
-      if (kind !== "home") {
+      if (kind === "home") {
+        if (stageCanvases.length === 0) failures.push("landing canvas is missing");
+      } else if (kind !== "lab") {
         if (stageCanvases.length === 0) failures.push("3D stage canvas is missing");
         for (const canvas of stageCanvases) {
           const box = canvas.getBoundingClientRect();
@@ -353,8 +367,6 @@ async function inspectPage(page, target, viewport) {
             failures.push(`3D stage canvas has empty box ${Math.round(box.width)}x${Math.round(box.height)}`);
           }
         }
-      } else if (stageCanvases.length === 0) {
-        failures.push("landing canvas is missing");
       }
 
       if (window.__smokeWebglLost) failures.push("webglcontextlost fired");
@@ -469,6 +481,15 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
               const h1 = document.querySelector("h1")?.textContent?.trim() || "";
               return Boolean(h1 && h1 !== "Loading" && document.querySelector(".landing-stage canvas"));
             }
+            if (kind === "lab") {
+              const h1 = document.querySelector("h1")?.textContent?.trim() || "";
+              if (!h1 || h1 === "Loading") return false;
+              const loading = [...document.querySelectorAll(".lab-empty")].some((node) =>
+                /^Loading/.test((node.textContent || "").trim()),
+              );
+              if (loading) return false;
+              return Boolean(document.querySelector(".lab-status, .lab-panel"));
+            }
             if (kind === "simulator") {
               const chart = document.querySelector(".chart canvas");
               const stage = [...document.querySelectorAll("canvas")].find((canvas) => !canvas.closest(".chart"));
@@ -496,7 +517,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
         snapshot = await inspectPage(page, target, viewport);
         failures.push(...snapshot.failures);
 
-        if (mobile) {
+        if (mobile || target.kind === "lab") {
           if (snapshot.scrollWidth > snapshot.innerWidth + 1) {
             failures.push(
               `horizontal overflow: scrollWidth ${snapshot.scrollWidth} > innerWidth ${snapshot.innerWidth} + 1`,
@@ -609,7 +630,9 @@ async function main() {
       ? [...scenes, ...extras]
       : [
           ...firstScenesByChapter(opts.only ? scenes : discoverScenes(chapters).filter((scene) => !opts.only || scene.chapter === opts.only)),
-          ...(opts.only ? [] : EXTRA_PAGES.filter((page) => page.path === "/" || page.path === "/simulator")),
+          ...(opts.only
+            ? []
+            : EXTRA_PAGES.filter((page) => page.path === "/" || page.path === "/simulator" || page.path === "/lab")),
         ].filter((target) => {
           if (opts.limit === null) return true;
           if (target.kind !== "scene") return extras.length > 0;

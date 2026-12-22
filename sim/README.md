@@ -30,6 +30,10 @@ Earth opens on the climb that starts when the booster leaves: 100 km, 2.0 km/s, 
 
 The left panel is the case. The right panel is the plots. On the climb and the return the top plot is altitude in kilometers, and the return also draws the heat rate, sqrt(rho) times speed cubed. The landing plots stay in meters: altitude, range, thrust, and vertical speed. Drag the picture to look around. Scroll zooms. Command-drag, Shift-drag, and the right button pan.
 
+## Lab
+
+`/lab` reads the flight catalog from `GET /api/lab/flights` and each series from `GET /api/lab/flights/:id/series`. D1 holds the catalog, R2 holds the compact 1 Hz JSON, and a private row stays hidden until Cloudflare Access verifies. Locally, seed with `node scripts/seed_lab_local.mjs` after the webcast exports sit in `.cache/flight-records-export/`. The default seed marks those rows private. Set `LAB_DEV_BYPASS_AUTH=1` in `.dev.vars` only on this laptop when you need the private catalog without an Access JWT.
+
 ## Run
 
-From this folder, `npm run dev` serves http://127.0.0.1:5174/. Copy `.dev.vars.example` to `.dev.vars` and fill in `GROK_API_KEY`, `ICARUS_SESSION_SECRET`, `FLIGHT_TOKEN`, the Turnstile keys, and the Supabase keys, or Ask, the questions, and a live landing will not answer. `node scripts/smoke_dynamics.mjs` visits all 12 chapters and 53 ready scenes on desktop and 390 px mobile and exits non-zero on JS, WebGL, chart, or overflow failures. A push to `main` deploys the site. GitHub Actions builds this folder and runs Wrangler against the config the build writes under `dist/`.
+From this folder, `npm run dev` serves http://127.0.0.1:5174/. Copy `.dev.vars.example` to `.dev.vars` and fill in `GROK_API_KEY`, `ICARUS_SESSION_SECRET`, `FLIGHT_TOKEN`, the Turnstile keys, and the Supabase keys, or Ask, the questions, and a live landing will not answer. `node scripts/smoke_dynamics.mjs` visits all 12 chapters, 53 ready scenes, and `/lab` on desktop and 390 px mobile and exits non-zero on JS, WebGL, chart, or overflow failures. A push to `main` deploys the site. GitHub Actions builds this folder and runs Wrangler against the config the build writes under `dist/`.

@@ -32,7 +32,7 @@ const TOOLTIP = {
 };
 
 function speedGaps(flight: CrsFlight): [number, number][] {
-  const spans = flight.gaps_s.booster?.speed ?? [];
+  const spans = flight.gaps_s?.booster?.speed ?? [];
   return spans
     .filter((span) => Number.isFinite(span[0]) && Number.isFinite(span[1]))
     .map((span) => [span[0], span[1]]);

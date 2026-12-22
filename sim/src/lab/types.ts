@@ -20,7 +20,7 @@ export type CrsFlight = {
   landing_outcome: string;
   source_url: string;
   booster_touchdown_t_s: number;
-  gaps_s: {
+  gaps_s?: {
     booster?: { speed?: GapSpan[]; alt?: GapSpan[] };
     upper?: { speed?: GapSpan[]; alt?: GapSpan[] };
   };
@@ -46,6 +46,30 @@ export type FalconCloud = {
 };
 
 export type LandingFilter = "all" | "ASDS" | "RTLS";
+
+export type FlightVisibility = "public" | "private";
+
+export type CatalogFlight = {
+  flight_id: string;
+  vehicle: string;
+  kind: string;
+  rocket: string | null;
+  mission: string;
+  launch_utc: string | null;
+  booster_serial: string | null;
+  landing_type: string | null;
+  landing_site: string | null;
+  landing_outcome: string | null;
+  source_url: string | null;
+  booster_touchdown_t_s: number | null;
+  visibility: FlightVisibility;
+};
+
+export type LabCatalog = {
+  authenticated: boolean;
+  email: string | null;
+  flights: CatalogFlight[];
+};
 
 export type ControllerId = "pid" | "mpc" | "scvx";
 export type FaultId = "none" | "thrust_drop" | "gimbal_stuck" | "gimbal_rate" | "cg_shift";

@@ -6,6 +6,7 @@ import type { Kind } from "../src/tutor/admit";
 import { readFeedback } from "../src/tutor/feedback";
 import { turnstilePasses } from "../src/tutor/siteverify";
 import { Gate } from "./gate";
+import { mountLabRoutes, type LabBucket, type LabDatabase } from "./lab.ts";
 
 type GateNamespace = {
   idFromName(name: string): unknown;
@@ -28,6 +29,11 @@ type Env = {
   SUPABASE_FEEDBACK_KEY?: string;
   GATE?: GateNamespace;
   COUNTS?: CountDataset;
+  LAB_DB?: LabDatabase;
+  LAB_R2?: LabBucket;
+  ACCESS_TEAM_DOMAIN?: string;
+  ACCESS_AUD?: string;
+  LAB_DEV_BYPASS_AUTH?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 };
 
@@ -224,6 +230,8 @@ app.post("/api/feedback", async (c) => {
   if (!stored) return Response.json({ error: allowanceCopy.feedbackFailed }, { status: 503 });
   return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 });
+
+mountLabRoutes(app);
 
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 

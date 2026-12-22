@@ -5,12 +5,30 @@
   "compatibility_date": "2026-10-24",
   "assets": {
     "not_found_handling": "single-page-application",
+    // Keep /lab HTML on the asset server. The Worker owns /api/* only.
+    // Cloudflare Access at the edge should protect /lab* and /api/lab/*.
     "run_worker_first": ["/api/*"]
   },
   "vars": {
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG0Tv5d3CektfJVY",
-    "TURNSTILE_HOSTNAMES": "icarus-arc.com"
+    "TURNSTILE_HOSTNAMES": "icarus-arc.com",
+    "ACCESS_TEAM_DOMAIN": "https://cool-credit-1889.cloudflareaccess.com",
+    "ACCESS_AUD": "e4fa739f210f9909a98dc698387cff7ac32be2a5cd380bcdf7ed0857385f0848"
   },
+  "d1_databases": [
+    {
+      "binding": "LAB_DB",
+      "database_name": "icarus-lab",
+      "database_id": "a7ba9468-9d1c-4ac1-b7b2-55cd9c03b754",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "LAB_R2",
+      "bucket_name": "icarus-lab-series"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "GATE", "class_name": "Gate" }
