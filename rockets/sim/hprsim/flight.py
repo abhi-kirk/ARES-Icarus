@@ -51,6 +51,8 @@ class FlightSession:
         return self
 
     def __exit__(self, *exc) -> None:
+        if self._instance is None:
+            return
         self._instance.__exit__(*exc)
 
     def _walk_booster(self):

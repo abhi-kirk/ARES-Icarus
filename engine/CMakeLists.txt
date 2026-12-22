@@ -100,7 +100,7 @@ endif()
 
 # Case on stdin, one sample per line on stdout. No log file and no Rerun.
 add_executable(IcarusStream src/stream_main.cpp)
-target_link_libraries(IcarusStream PRIVATE icarus_sim icarus_config)
+target_link_libraries(IcarusStream PRIVATE icarus_sim)
 target_include_directories(IcarusStream PRIVATE src)
 
 add_executable(AttitudeTest src/dynamics/attitude_test.cpp)

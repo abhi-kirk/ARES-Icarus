@@ -1,6 +1,6 @@
 # Building Icarus
 
-This repo builds a single C++17 executable (`Icarus`) using CMake. It depends on:
+This repo builds the C++17 flight plant with CMake. `make build` always writes `build/IcarusStream`, the headless binary that reads a case on stdin and writes one sample per line on stdout. When the desktop Rerun landing is on, the same build also writes `build/Icarus`. The flight image passes `-DICARUS_WITH_RERUN=OFF` and builds `IcarusStream` only. It depends on:
 
 - A C++17-capable compiler (macOS: Apple Clang via Command Line Tools)
 - CMake (>= 3.10)
@@ -44,7 +44,8 @@ make build
 ```
 
 This creates `build/` and produces:
-- `build/Icarus` (the executable)
+- `build/IcarusStream` (case on stdin, one sample per line on stdout)
+- `build/Icarus` (the desktop Rerun landing, when `ICARUS_WITH_RERUN` is on)
 - `build/compile_commands.json` (used by IDE tooling)
 
 ### 4) Run

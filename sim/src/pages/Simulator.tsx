@@ -525,7 +525,6 @@ export function SimulatorPage() {
   useEffect(() => {
     loadJoin("insertion");
     // The first picture is the insertion. Later joins call loadJoin themselves.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

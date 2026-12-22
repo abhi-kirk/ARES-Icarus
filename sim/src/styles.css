@@ -749,13 +749,6 @@ body {
   cursor: default;
 }
 
-.sim-charts {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
-  min-height: 0;
-  border-top: 1px solid rgba(180, 206, 216, 0.16);
-}
-
 .sim-strip {
   position: absolute;
   left: var(--sim-side, 480px);
@@ -1315,64 +1308,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.chapter-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.55rem 0 0;
-}
-
-.chapter-link {
-  font-family: "Fragment Mono", ui-monospace, monospace;
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1;
-  color: var(--muted);
-  text-decoration: none;
-  background: transparent;
-  border: 1px solid var(--hairline-control);
-  border-radius: 999px;
-  padding: 0.38rem 0.72rem;
-}
-
-.chapter-link:focus-visible {
-  color: var(--ink);
-  border-color: var(--ink);
-}
-
-@media (hover: hover) {
-  .chapter-link:hover {
-    color: var(--ink);
-    border-color: var(--ink);
-  }
-}
-
-.chapter-link.is-current {
-  color: var(--steel);
-  background: var(--ink);
-  border-color: var(--ink);
-}
-
-.chapter-link.is-current:focus-visible {
-  color: var(--steel);
-  background: #ffffff;
-  border-color: #ffffff;
-}
-
-@media (hover: hover) {
-  .chapter-link.is-current:hover {
-    color: var(--steel);
-    background: #ffffff;
-    border-color: #ffffff;
-  }
-}
-
-.chapter-link:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
-}
-
 .meta {
   margin: 0.55rem 0 0;
   font-family: "Fragment Mono", ui-monospace, monospace;
@@ -1731,14 +1666,12 @@ body {
 .katex { color: var(--ink); }
 
 .prose .katex,
-.choices .katex,
 .markdown .katex {
   font-size: 1.05em;
 }
 
 /* KaTeX 0.19 splits a formula into min-content pieces that wrap mid-equation. */
 .prose .katex-html,
-.choices .katex-html,
 .markdown .katex-html {
   white-space: nowrap;
 }
@@ -2253,15 +2186,6 @@ body {
   .composer-send:hover { border-color: var(--ink); }
 }
 
-.prompt-label {
-  display: block;
-  font-family: "Fragment Mono", ui-monospace, monospace;
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
 .field-textarea {
   display: block;
   margin-top: 0.4rem;
@@ -2330,13 +2254,6 @@ body {
   outline: none;
   color: var(--ink);
   box-shadow: inset 0 -1px 0 var(--ink);
-}
-
-.note, .stage-note {
-  margin: 0.55rem 0 0;
-  font-family: "Fragment Mono", ui-monospace, monospace;
-  font-size: 0.75rem;
-  color: var(--muted);
 }
 
 .stage {
@@ -2701,17 +2618,6 @@ body {
   padding-bottom: 0.45rem;
 }
 
-.stage-note {
-  position: absolute;
-  top: 1rem;
-  left: 1rem;
-  z-index: 2;
-  margin: 0;
-  padding: 0.35rem 0.55rem;
-  color: var(--instrument);
-  background: rgba(16, 22, 28, 0.88);
-}
-
 .slider-row {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(4.5rem, 1fr);
@@ -2809,12 +2715,6 @@ body {
   letter-spacing: 0;
   text-transform: none;
   font-variant-numeric: tabular-nums;
-}
-
-.transport {
-  display: flex;
-  gap: 0.35rem;
-  width: 3.75rem;
 }
 
 .telemetry {
@@ -2959,7 +2859,6 @@ body {
   }
   .sim-readout { right: 1rem; }
   .sim-credit { right: 1rem; bottom: 0.75rem; }
-  .sim-charts { min-height: 360px; }
   html, body, #root, .site { height: auto; }
   .site.is-cover .topbar {
     position: relative;
@@ -3011,7 +2910,6 @@ body {
   .course-progress { margin: 0 0 -1px; }
   .reading-scroll { padding: 1.15rem 0 0; scroll-padding-block-start: 1rem; }
   .reading h1 { margin-top: 1.2rem; }
-  .chapter-links { flex-wrap: wrap; max-width: 100%; }
   .beats {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -3076,7 +2974,6 @@ body {
     grid-template-columns: auto max-content minmax(4.5rem, 1fr) auto;
     column-gap: 0.55rem;
   }
-  .transport { width: 3.4rem; gap: 0.2rem; }
   .play { width: 1.55rem; height: 1.55rem; }
   .knob-aside { max-width: 8rem; }
 }

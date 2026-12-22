@@ -237,116 +237,6 @@ function writeKnob(flight: FlightCase, key: KnobKey, value: number): void {
   } else flight.outer_pid_vertical_position.gains.kp = value;
 }
 
-export function knobValue(flight: FlightCase, key: KnobKey): number {
-  const spec = specFor(key);
-  return clamp(readKnob(flight, key), spec.min, spec.max);
-}
-
-// Rebuild from the nominal case. Only the knob fields come from the request,
-// and each one is held inside its range.
-export function caseFromRequest(body: unknown): FlightCase {
-  const next: FlightCase = structuredClone(NOMINAL_CASE);
-  if (!body || typeof body !== "object") return next;
-  const raw = body as Partial<FlightCase>;
-  const sim = raw.simulation;
-  const finite = (value: unknown): number | null =>
-    typeof value === "number" && Number.isFinite(value) ? value : null;
-  if (sim && typeof sim === "object") {
-    const height = finite(sim.initial_z_pos);
-    const offset = finite(sim.initial_x_pos);
-    const descent = finite(sim.initial_z_velocity);
-    const fuel = finite(sim.initial_fuel);
-    const wind = finite(sim.wind_x_velocity);
-    const pad = finite(sim.initial_pad_x_velocity);
-    const gust = finite(sim.gust_magnitude);
-    const floorN = finite(sim.thrust_min);
-    const ceilingN = finite(sim.thrust_max);
-    const cone = finite(sim.pointing_cone_deg);
-    const glide = finite(sim.glide_cone_deg);
-    const lag = finite(sim.thrust_tau);
-    const drag = finite(sim.drag_scale);
-    const gravity = finite(sim.gravity);
-    const gimbal = finite(sim.gimbal_max_deg);
-    const inertia = finite(sim.Ixx);
-    const cross = finite(sim.initial_y_pos);
-    const vx = finite(sim.initial_x_velocity);
-    const vy = finite(sim.initial_y_velocity);
-    const windY = finite(sim.wind_y_velocity);
-    const padY = finite(sim.initial_pad_y_velocity);
-    const faultTime = finite(sim.fault_time);
-    const faultSev = finite(sim.fault_severity);
-    const sensorSeed = finite(sim.sensor_seed);
-    if (typeof sim.controller === "string") {
-      const mode = sim.controller.toLowerCase();
-      if (mode === "pid" || mode === "mpc" || mode === "scvx") next.simulation.controller = mode;
-    }
-    next.simulation.entry = sim.entry === true;
-    if (typeof sim.fault_type === "string") {
-      const fault = sim.fault_type;
-      if (
-        fault === "none" ||
-        fault === "thrust_drop" ||
-        fault === "gimbal_stuck" ||
-        fault === "gimbal_rate" ||
-        fault === "cg_shift"
-      ) {
-        next.simulation.fault_type = fault;
-      }
-    }
-    if (faultTime !== null) next.simulation.fault_time = clamp(faultTime, 0, 120);
-    if (faultSev !== null) next.simulation.fault_severity = clamp(faultSev, 0, 1);
-    if (typeof sim.nav_mode === "string") {
-      const nav = sim.nav_mode;
-      if (nav === "truth" || nav === "mekf") next.simulation.nav_mode = nav;
-    }
-    if (typeof sim.wind_to_planner === "string") {
-      const windKnow = sim.wind_to_planner;
-      if (windKnow === "true" || windKnow === "mean" || windKnow === "zero") {
-        next.simulation.wind_to_planner = windKnow;
-      }
-    }
-    if (sensorSeed !== null) {
-      next.simulation.sensor_seed = clamp(Math.trunc(sensorSeed), 0, 2147483647);
-    }
-    if (height !== null) writeKnob(next, "height", height);
-    if (offset !== null) writeKnob(next, "offset", offset);
-    if (descent !== null) writeKnob(next, "descent", descent);
-    if (fuel !== null) writeKnob(next, "fuel", fuel);
-    if (wind !== null) writeKnob(next, "wind", wind);
-    if (pad !== null) writeKnob(next, "pad", pad);
-    if (gust !== null) writeKnob(next, "gust", gust);
-    if (floorN !== null) next.simulation.thrust_min = floorN;
-    if (ceilingN !== null) next.simulation.thrust_max = ceilingN;
-    if (cone !== null) writeKnob(next, "cone", cone);
-    if (glide !== null) writeKnob(next, "glide", glide);
-    if (lag !== null) writeKnob(next, "lag", lag);
-    if (drag !== null) next.simulation.drag_scale = clamp(drag, 0, 2);
-    if (gravity !== null) next.simulation.gravity = clamp(gravity, 1, 12);
-    if (gimbal !== null) writeKnob(next, "gimbal", gimbal);
-    if (inertia !== null) writeKnob(next, "inertia", inertia);
-    if (cross !== null) next.simulation.initial_y_pos = clamp(cross, -300, 300);
-    if (vx !== null) next.simulation.initial_x_velocity = clamp(vx, -40, 40);
-    if (vy !== null) next.simulation.initial_y_velocity = clamp(vy, -40, 40);
-    if (windY !== null) next.simulation.wind_y_velocity = clamp(windY, -15, 15);
-    if (padY !== null) next.simulation.initial_pad_y_velocity = clamp(padY, -4, 4);
-  }
-  const gain = finite(raw.outer_pid_vertical_position?.gains?.kp);
-  if (gain !== null) writeKnob(next, "gain", gain);
-
-  for (const spec of KNOBS) {
-    if (spec.key === "floor" || spec.key === "ceiling") continue;
-    writeKnob(next, spec.key, clamp(readKnob(next, spec.key), spec.min, spec.max));
-  }
-  // Thrust is clamped to the engine, not the Earth slider. The Moon band
-  // sits near 1.2–3.0 kN, under the slider's 12 kN ceiling.
-  next.simulation.thrust_min = clamp(next.simulation.thrust_min, 0, 25000);
-  next.simulation.thrust_max = clamp(next.simulation.thrust_max, 0, 25000);
-  if (next.simulation.thrust_min > next.simulation.thrust_max) {
-    next.simulation.thrust_min = next.simulation.thrust_max;
-  }
-  return next;
-}
-
 export function withKnob(flight: FlightCase, key: KnobKey, value: number): FlightCase {
   const next: FlightCase = structuredClone(flight);
   const spec = specFor(key);
@@ -406,15 +296,6 @@ export function withWorld(flight: FlightCase, world: WorldName): FlightCase {
 
 const DIVERT_X = 70;
 const DIVERT_Y = -40;
-
-export function divertOn(flight: FlightCase): boolean {
-  return flight.simulation.initial_x_pos === DIVERT_X && flight.simulation.initial_y_pos === DIVERT_Y;
-}
-
-export function dropOn(flight: FlightCase): boolean {
-  const sim = flight.simulation;
-  return sim.initial_x_pos === 0 && sim.initial_y_pos === 0 && sim.initial_x_velocity === 0 && sim.initial_y_velocity === 0;
-}
 
 // On is the scored divert. Off is a drop over the pad. Both have no sideways speed.
 export function withDivert(flight: FlightCase, on: boolean): FlightCase {

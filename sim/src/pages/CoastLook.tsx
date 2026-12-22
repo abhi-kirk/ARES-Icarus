@@ -120,6 +120,7 @@ function StarField() {
   const [geometry, setGeometry] = useState<BufferGeometry | null>(null);
   useEffect(() => {
     let cancel = false;
+    let built: BufferGeometry | null = null;
     fetch("/sky/stars.bin")
       .then((response) => response.arrayBuffer())
       .then((data) => {
@@ -136,11 +137,20 @@ function StarField() {
         }
         const next = new BufferGeometry();
         next.setAttribute("position", new BufferAttribute(positions, 3));
+        if (cancel) {
+          next.dispose();
+          return;
+        }
+        built = next;
         setGeometry(next);
       })
-      .catch(() => setGeometry(null));
+      .catch(() => {
+        if (!cancel) setGeometry(null);
+      });
     return () => {
       cancel = true;
+      built?.dispose();
+      built = null;
     };
   }, []);
   if (!geometry) return null;

@@ -6,7 +6,7 @@ A scene is a picture you can move and a chart drawn from the same samples. The p
 
 ## Rocket Dynamics
 
-Four scenes, one clock.
+Twelve chapters, one clock. The state is the first four scenes.
 
 The spring. A mass hangs from a spring with the damper open. Height from the rest point is the state, and the rate is how fast that height is changing. At the top of the swing, and again at the bottom, the mass turns around and the rate is zero.
 
@@ -20,7 +20,7 @@ Under the title, that column scrolls: the equations, then an Icarus Q&A card wit
 
 Play runs that clock in real time. The live chart draws only as far as the picture has gone. A chart the conversation asks for draws the whole run, with the same time marked.
 
-The home page is the name, the two doors, and a vertical takeoff and landing beside them. The booster leaves the top of the screen and comes back to the pad. Both doors open. Rocket Dynamics continues from this page through the loop, the frequency, the turn, the vehicle, the best descent, and the propellant.
+The home page is the name, the two doors, and a vertical takeoff and landing beside them. The booster leaves the top of the screen and comes back to the pad. Both doors open. Rocket Dynamics continues from this page through the loop, the frequency, the turn, the vehicle, the best descent, the propellant, the loads, the fatigue, the Weibull, the systems, and the diagnostics.
 
 The questions and Ask call the Worker. The Grok key is the secret `GROK_API_KEY`. The page gets a one-hour cookie from `POST /api/session` after a Turnstile check, signed with `ICARUS_SESSION_SECRET`. `/api/tutor`, `/api/chat`, and `/api/flight` refuse a call that does not carry it. There is no login. The caps for Asks, questions, landings, feedback, and the daily Grok total are in `src/allowance.ts`. One landing runs at a time. Feedback in the top bar posts the note and an optional email to `POST /api/feedback`. The Worker stores that row in Supabase and the page does not show it again. The Worker secrets are `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_FEEDBACK_KEY`. The last one is a token for the `icarus_writer` role in the Astra database, which can insert into `icarus_feedback` and cannot read. Page views go to Cloudflare Web Analytics. An Ask, a question, or a landing that passes the cap writes one count to the `icarus_api` dataset, apart from those page views. The pages refuse to be framed. Scripts are limited to this site, the Turnstile check, and the analytics beacon.
 
@@ -32,4 +32,4 @@ The left panel is the case. The right panel is the plots. On the climb and the r
 
 ## Run
 
-From this folder, `npm run dev` serves http://127.0.0.1:5174/. Copy `.dev.vars.example` to `.dev.vars` and fill in the two secrets, or Ask and the questions will not answer. `node scripts/smoke_dynamics.mjs` visits all 12 chapters and 53 ready scenes on desktop and 390 px mobile and exits non-zero on JS, WebGL, chart, or overflow failures. A push to `main` deploys the site. GitHub Actions builds this folder and runs Wrangler against the config the build writes under `dist/`.
+From this folder, `npm run dev` serves http://127.0.0.1:5174/. Copy `.dev.vars.example` to `.dev.vars` and fill in `GROK_API_KEY`, `ICARUS_SESSION_SECRET`, `FLIGHT_TOKEN`, the Turnstile keys, and the Supabase keys, or Ask, the questions, and a live landing will not answer. `node scripts/smoke_dynamics.mjs` visits all 12 chapters and 53 ready scenes on desktop and 390 px mobile and exits non-zero on JS, WebGL, chart, or overflow failures. A push to `main` deploys the site. GitHub Actions builds this folder and runs Wrangler against the config the build writes under `dist/`.

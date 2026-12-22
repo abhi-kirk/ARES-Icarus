@@ -303,18 +303,20 @@ export function ChatDock({
                 <div className="chat-lessons">
                   <p className="meta">Other scenes in this chapter</p>
                   <div className="chat-lesson-links">
-                    {siblings.map((item) =>
-                      item.sceneId ? (
+                    {siblings.map((item) => {
+                      const sceneId = item.sceneId;
+                      if (!sceneId) return null;
+                      return (
                         <button
                           key={item.slug}
                           type="button"
                           className="chat-lesson-link"
-                          onClick={() => openLesson(item.sceneId!)}
+                          onClick={() => openLesson(sceneId)}
                         >
                           {item.name}
                         </button>
-                      ) : null,
-                    )}
+                      );
+                    })}
                   </div>
                 </div>
               ) : null}
@@ -365,13 +367,17 @@ export function ChatDock({
                   <span className="chat-chip is-meta">Time {message.sentAt.toFixed(2)} s</span>
                 </div>
               ) : null}
-              {message.actions?.time !== undefined ? (
-                <div className="chat-chips">
-                  <button type="button" className="chat-chip" onClick={() => applyTime(message.actions!.time!)}>
-                    Jump to {message.actions.time.toFixed(2)} s
-                  </button>
-                </div>
-              ) : null}
+              {(() => {
+                const jumpTime = message.actions?.time;
+                if (jumpTime === undefined) return null;
+                return (
+                  <div className="chat-chips">
+                    <button type="button" className="chat-chip" onClick={() => applyTime(jumpTime)}>
+                      Jump to {jumpTime.toFixed(2)} s
+                    </button>
+                  </div>
+                );
+              })()}
               {message.chart ? (
                 <div className={chartTall[message.id] ? "chat-chart is-tall" : "chat-chart"}>
                   <ChartView option={chartOption(scene, knobs, message.chart.y, message.chart.title, time, message.chart.x)} />

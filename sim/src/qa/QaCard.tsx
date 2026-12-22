@@ -81,7 +81,6 @@ export function QaCard({
       void load(item.id, "");
     }
     // All three questions load together. A tab only shows the one already stored.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function patch(id: LevelId, next: Partial<Slot>) {

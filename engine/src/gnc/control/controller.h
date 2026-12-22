@@ -8,7 +8,7 @@ namespace icarus {
 // previous-error state for one control loop.
 class Controller {
 public:
-    Controller(double dt, const PIDSpec& spec) : dt_(dt), spec_(spec) {}
+    Controller(double dt, const PIDSpec& spec) : spec_(spec), dt_(dt) {}
 
     // feedback and setpoint are raw scalar values (caller extracts from State).
     // feedforward defaults to 0 (e.g., position loop has no gravity compensation).

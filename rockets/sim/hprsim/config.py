@@ -146,7 +146,10 @@ def _input(name: str, body):
 
 def load_case(path: Path) -> Case:
     path = path.resolve()
-    raw = json.loads(path.read_text())
+    try:
+        raw = json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path} is not valid JSON: {exc.msg} (line {exc.lineno})") from exc
     rocket_file = (path.parent / raw["rocket_file"]).resolve()
     if not rocket_file.is_file():
         raise FileNotFoundError(rocket_file)

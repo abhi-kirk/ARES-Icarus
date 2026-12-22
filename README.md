@@ -29,13 +29,13 @@ Flight 1 at Snow Ranch on an H100W-14A (8 s delay), 1617 g at liftoff, recovered
 
 Moon divert in Simulator using MPC from 280 m.
 
-**The engine** ([engine/](engine/)) is a C++ simulation of powered descent: a vertical hop, a 3-DOF landing onto a moving pad in wind, and stability analysis of the control loop. Landing is the hardest part because the rocket is lightest right at touchdown, and the hover loop goes unstable if you stay in it too long.
+**The engine** ([engine/](engine/)) is a C++ simulation of powered descent. The default plant is six degrees of freedom: position, velocity, a quaternion, body rates, and fuel, with thrust through a gimbal. PID, MPC, and SCvx fly the landing, and `IcarusStream` writes each sample as the flight runs. Landing is the hardest part because the rocket is lightest right at touchdown, and the hover loop goes unstable if you stay in it too long.
 
 <p align="center">
   <img src="engine/images/trajectory_pid_3dof.png" alt="3-DOF powered descent from 300 m onto a drifting pad" width="900"/>
 </p>
 
-Cascade PID landing from 300 m with wind and a drifting pad. As the tank burns down, the same thrust produces more acceleration near the ground.
+The picture is the earlier three-degree-of-freedom cascade PID landing from 300 m with wind and a drifting pad. As the tank burns down, the same thrust produces more acceleration near the ground.
 
 <p align="center">
   <img src="engine/images/icarus-architecture.png" alt="Guidance, control, and dynamics for the 3-DOF landing" width="900"/>

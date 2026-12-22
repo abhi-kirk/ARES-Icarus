@@ -92,10 +92,6 @@ export async function readSession(secret: string, token: string, nowMs: number):
   }
 }
 
-export async function sessionIsValid(secret: string, token: string, nowMs: number): Promise<boolean> {
-  return (await readSession(secret, token, nowMs)) !== null;
-}
-
 function bytesAsBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(copy).set(bytes);

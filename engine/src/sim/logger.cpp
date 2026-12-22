@@ -14,8 +14,12 @@ Logger::Logger(const std::string& csv_path,
                int log_every_n)
     : log_every_n_(log_every_n), use_rerun_(use_rerun) {
     csv_file_.open(csv_path);
-    csv_file_ << std::fixed << std::setprecision(6);
-    csv_file_ << "Time,PosX,PosY,PosZ,VelX,VelY,VelZ,Fuel,Fx,Fy,Fz\n";
+    if (csv_file_.is_open()) {
+        csv_file_ << std::fixed << std::setprecision(6);
+        csv_file_ << "Time,PosX,PosY,PosZ,VelX,VelY,VelZ,Fuel,Fx,Fy,Fz\n";
+    } else {
+        std::cerr << "Error: Could not open log file: " << csv_path << "\n";
+    }
 
     if (use_rerun_) {
         rec_.emplace("icarus");
@@ -72,12 +76,14 @@ Logger::~Logger() { close(); }
 void Logger::log(double t, const State& state, double Fx, double Fy, double Fz,
                  double pad_x, double pad_y,
                  double ref_vel_cmd, double ref_vel_target) {
-    csv_file_ << t
-              << "," << state[POS_X] << "," << state[POS_Y] << "," << state[POS_Z]
-              << "," << state[VEL_X] << "," << state[VEL_Y] << "," << state[VEL_Z]
-              << "," << state[FUEL]
-              << "," << Fx << "," << Fy << "," << Fz
-              << "\n";
+    if (csv_file_.is_open()) {
+        csv_file_ << t
+                  << "," << state[POS_X] << "," << state[POS_Y] << "," << state[POS_Z]
+                  << "," << state[VEL_X] << "," << state[VEL_Y] << "," << state[VEL_Z]
+                  << "," << state[FUEL]
+                  << "," << Fx << "," << Fy << "," << Fz
+                  << "\n";
+    }
 
     if (iteration_ % log_every_n_ == 0) {
         std::cout << "t=" << t
