@@ -8,6 +8,8 @@ const Landing = lazy(() => import("./Landing").then((mod) => ({ default: mod.Lan
 const DynamicsModel = lazy(() => import("./pages/DynamicsModel").then((mod) => ({ default: mod.DynamicsModel })));
 const CoastLook = lazy(() => import("./pages/CoastLook").then((mod) => ({ default: mod.CoastLook })));
 const SimulatorPage = lazy(() => import("./pages/Simulator").then((mod) => ({ default: mod.SimulatorPage })));
+const LabPage = lazy(() => import("./pages/Lab").then((mod) => ({ default: mod.LabPage })));
+const FaultMatrixPage = lazy(() => import("./pages/FaultMatrix").then((mod) => ({ default: mod.FaultMatrixPage })));
 
 function RouteFallback() {
   return (
@@ -20,8 +22,10 @@ function RouteFallback() {
 export function App() {
   const path = usePath();
   const coast = path === "/simulator/coast";
+  const faults = path === "/simulator/faults";
+  const lab = path === "/lab";
   const simulator = path === "/simulator" || coast;
-  const dynamics = !simulator && (isDynamicsPath(path) || redirectForPath(path) !== null);
+  const dynamics = !simulator && !faults && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
@@ -35,21 +39,42 @@ export function App() {
   }, [path]);
 
   useEffect(() => {
-    document.title = simulator ? "Icarus · Simulator" : dynamics ? "Icarus · Rocket Dynamics" : "Icarus";
-  }, [dynamics, simulator]);
+    document.title = lab
+      ? "Icarus · Lab"
+      : faults
+        ? "Icarus · Fault matrix"
+        : simulator
+          ? "Icarus · Simulator"
+          : dynamics
+            ? "Icarus · Rocket Dynamics"
+            : "Icarus";
+  }, [dynamics, faults, lab, simulator]);
 
   const stage = dynamics || simulator;
+  const interior = stage || lab || faults;
 
   return (
-    <div className={stage ? "site" : "site is-cover"}>
+    <div className={interior ? "site" : "site is-cover"}>
       <TopBar
         dynamics={dynamics}
-        current={simulator ? "simulator" : dynamics ? "dynamics" : ""}
+        current={lab ? "lab" : faults || simulator ? "simulator" : dynamics ? "dynamics" : ""}
         asking={asking}
         onAsk={() => setAsking((open) => !open)}
       />
       <Suspense fallback={<RouteFallback />}>
-        {coast ? <CoastLook /> : simulator ? <SimulatorPage /> : dynamics ? <DynamicsModel open={asking} onClose={() => setAsking(false)} /> : <Landing />}
+        {lab ? (
+          <LabPage />
+        ) : faults ? (
+          <FaultMatrixPage />
+        ) : coast ? (
+          <CoastLook />
+        ) : simulator ? (
+          <SimulatorPage />
+        ) : dynamics ? (
+          <DynamicsModel open={asking} onClose={() => setAsking(false)} />
+        ) : (
+          <Landing />
+        )}
       </Suspense>
     </div>
   );

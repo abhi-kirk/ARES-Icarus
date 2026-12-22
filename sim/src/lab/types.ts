@@ -1,0 +1,95 @@
+export type CrsSample = {
+  t_s: number;
+  booster_alt_m: number | null;
+  booster_speed_mps: number | null;
+  gap_booster_speed: boolean;
+  gap_booster_alt: boolean;
+};
+
+export type GapSpan = [number, number, number?];
+
+export type CrsFlight = {
+  flight_id: string;
+  vehicle: string;
+  rocket: string;
+  mission: string;
+  launch_utc: string;
+  booster_serial: string;
+  landing_type: string;
+  landing_site: string;
+  landing_outcome: string;
+  source_url: string;
+  booster_touchdown_t_s: number;
+  gaps_s: {
+    booster?: { speed?: GapSpan[]; alt?: GapSpan[] };
+    upper?: { speed?: GapSpan[]; alt?: GapSpan[] };
+  };
+  note: string;
+  series: CrsSample[];
+};
+
+export type FalconFlight = {
+  flight_id: string;
+  booster_serial: string | null;
+  landing_type: string;
+  landing_site: string | null;
+  landing_outcome: string | null;
+  booster_touchdown_t_s: number | null;
+  booster_max_alt_m: number | null;
+  cov_booster_speed_pct: number | null;
+};
+
+export type FalconCloud = {
+  n_flights: number;
+  percentile_method: string;
+  flights: FalconFlight[];
+};
+
+export type LandingFilter = "all" | "ASDS" | "RTLS";
+
+export type ControllerId = "pid" | "mpc" | "scvx";
+export type FaultId = "none" | "thrust_drop" | "gimbal_stuck" | "gimbal_rate" | "cg_shift";
+export type HeatFaultId = Exclude<FaultId, "none">;
+export type TouchKind = "soft" | "place" | "hard" | "air";
+
+export type SurvivalRun = {
+  controller: ControllerId;
+  fault_type: FaultId;
+  fault_time: number;
+  fault_severity: number;
+  touch: TouchKind;
+  miss_m: number;
+  end_vz: number;
+  max_q_pa: number;
+  max_q_alpha: number;
+  max_g_lateral: number;
+  gimbal_travel_rad: number;
+};
+
+export type SurvivalFile = {
+  n_runs: number;
+  runs: SurvivalRun[];
+};
+
+export const STAGE_SCRIPT = "node .cache/stage_ui_data.mjs";
+
+export const CONTROLLERS: { id: ControllerId; label: string }[] = [
+  { id: "pid", label: "PID" },
+  { id: "mpc", label: "MPC" },
+  { id: "scvx", label: "SCvx" },
+];
+
+export const FAULTS: { id: FaultId; label: string }[] = [
+  { id: "none", label: "none" },
+  { id: "thrust_drop", label: "thrust_drop" },
+  { id: "gimbal_stuck", label: "gimbal_stuck" },
+  { id: "gimbal_rate", label: "gimbal_rate" },
+  { id: "cg_shift", label: "cg_shift" },
+];
+
+export const HEAT_FAULTS: { id: HeatFaultId; label: string; meaning: string }[] = [
+  { id: "thrust_drop", label: "thrust_drop", meaning: "a partial thrust loss" },
+  { id: "gimbal_stuck", label: "gimbal_stuck", meaning: "a gimbal held at one angle" },
+  { id: "gimbal_rate", label: "gimbal_rate", meaning: "a gimbal that can only turn so fast" },
+  { id: "cg_shift", label: "cg_shift", meaning: "a center-of-gravity shift" },
+];

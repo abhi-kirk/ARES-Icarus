@@ -25,6 +25,7 @@ import { FLIGHT_SIGNALS, flightTrace, signalSpec, type FlightSignal } from "../f
 import type { EChartsOption } from "echarts";
 import { earthAirDensity, endTime, flightStatus, parseLines, parseSample, sampleAt, type Sample } from "../flight/samples";
 import { allowanceCopy } from "../allowance";
+import { follow } from "../route";
 import { clearSession, openSession } from "../tutor/client";
 
 const TAPES: { key: KnobKey; span: number; tick: number }[] = [
@@ -1019,6 +1020,11 @@ export function SimulatorPage() {
                 ))}
               </div>
               <p className="sim-lead">{controllerLine}</p>
+              <p className="sim-fault-link">
+                <a href="/simulator/faults" onClick={(event) => follow(event, "/simulator/faults")}>
+                  Fault matrix
+                </a>
+              </p>
             </section>
             <section>
               <GroupTitle

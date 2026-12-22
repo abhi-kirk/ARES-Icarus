@@ -98,6 +98,16 @@ export function TopBar({
               </button>
             ),
           )}
+          <a
+            className={current === "lab" ? "nav-link is-current" : "nav-link"}
+            href="/lab"
+            onClick={(event) => {
+              setNote("");
+              follow(event, "/lab");
+            }}
+          >
+            Lab
+          </a>
         </nav>
         {note ? (
           <p className="nav-note" role="status" aria-live="polite">

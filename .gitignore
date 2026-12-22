@@ -63,6 +63,7 @@ sim/*.tsbuildinfo
 sim/.dev.vars
 sim/.dev.vars.*
 !sim/.dev.vars.example
+sim/public/lab-data/
 
 # Local flight-loop diagram, kept off the repo for now
 engine/docs/control-loops.html
