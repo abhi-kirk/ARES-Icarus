@@ -61,6 +61,13 @@ const NOMINAL = {
     nav_mode: "truth",
     wind_to_planner: "true",
     sensor_seed: 42,
+    alt_dropout_min_z: 0.0,
+    alt_dropout_max_z: 0.0,
+    alt_noise_m: 0.5,
+    imu_gyro_noise: 0.002,
+    imu_accel_noise: 0.05,
+    imu_accel_bias_step: 0.0,
+    gimbal_rate_max_deg_s: 0.0,
     use_rerun: false,
     rerun_spawn_viewer: false,
     rerun_save_rrd: false,
@@ -293,6 +300,16 @@ describe("non-finite and non-number knobs", () => {
         fault_time: "10",
         fault_severity: Infinity,
         sensor_seed: "42",
+        gust_frequency: "0.2",
+        max_ref_accel_vertical: NaN,
+        max_ref_accel_horizontal: Infinity,
+        alt_dropout_min_z: "0",
+        alt_dropout_max_z: null,
+        alt_noise_m: undefined,
+        imu_gyro_noise: false,
+        imu_accel_noise: [],
+        imu_accel_bias_step: {},
+        gimbal_rate_max_deg_s: new Number(0),
       },
       outer_pid_vertical_position: { gains: { kp: "0.4" } },
     });
@@ -302,5 +319,104 @@ describe("non-finite and non-number knobs", () => {
       outer_pid_vertical_position: { gains: { kp: NaN } },
     });
     assert.deepEqual(gain, NOMINAL);
+  });
+});
+
+describe("B6 default parity", () => {
+  test("omitted keys keep the published nominal, including mpc and the sea state", () => {
+    const sim = caseFromRequest({ simulation: {} }).simulation;
+    assert.equal(sim.controller, "mpc");
+    assert.equal(sim.max_ref_accel_vertical, 1.5);
+    assert.equal(sim.max_ref_accel_horizontal, 3.0);
+    assert.equal(sim.wind_x_velocity, 3.0);
+    assert.equal(sim.wind_y_velocity, 1.5);
+    assert.equal(sim.gust_magnitude, 2.0);
+    assert.equal(sim.gust_frequency, 0.2);
+    assert.equal(sim.initial_pad_x_velocity, 0.5);
+    assert.equal(sim.initial_pad_y_velocity, -0.3);
+    assert.equal(sim.rerun_spawn_viewer, false);
+    assert.equal(sim.rerun_save_rrd, false);
+  });
+
+  test("gust frequency and the two reference accelerations copy and clamp", () => {
+    const inside = simulation({
+      gust_frequency: 0.4,
+      max_ref_accel_vertical: 1.8,
+      max_ref_accel_horizontal: 2.5,
+    });
+    assert.equal(inside.gust_frequency, 0.4);
+    assert.equal(inside.max_ref_accel_vertical, 1.8);
+    assert.equal(inside.max_ref_accel_horizontal, 2.5);
+
+    const high = simulation({
+      gust_frequency: 9,
+      max_ref_accel_vertical: 40,
+      max_ref_accel_horizontal: 40,
+    });
+    assert.equal(high.gust_frequency, 5);
+    assert.equal(high.max_ref_accel_vertical, 20);
+    assert.equal(high.max_ref_accel_horizontal, 20);
+
+    const low = simulation({
+      gust_frequency: -1,
+      max_ref_accel_vertical: 0,
+      max_ref_accel_horizontal: -2,
+    });
+    assert.equal(low.gust_frequency, 0);
+    assert.equal(low.max_ref_accel_vertical, 0.1);
+    assert.equal(low.max_ref_accel_horizontal, 0.1);
+  });
+});
+
+describe("E2 sensor and dropout fields", () => {
+  test("nominal defaults stay put when the request omits the new keys", () => {
+    const sim = caseFromRequest({ simulation: { initial_z_pos: 300 } }).simulation;
+    assert.equal(sim.alt_dropout_min_z, 0);
+    assert.equal(sim.alt_dropout_max_z, 0);
+    assert.equal(sim.alt_noise_m, 0.5);
+    assert.equal(sim.imu_gyro_noise, 0.002);
+    assert.equal(sim.imu_accel_noise, 0.05);
+    assert.equal(sim.imu_accel_bias_step, 0);
+    assert.equal(sim.gimbal_rate_max_deg_s, 0);
+  });
+
+  test("dropout window, noise, bias, and gimbal rate clamp to the published bounds", () => {
+    const plume = simulation({ alt_dropout_min_z: 0, alt_dropout_max_z: 50 });
+    assert.equal(plume.alt_dropout_min_z, 0);
+    assert.equal(plume.alt_dropout_max_z, 50);
+
+    const high = simulation({
+      alt_dropout_min_z: 900,
+      alt_dropout_max_z: 900,
+      alt_noise_m: 40,
+      imu_gyro_noise: 1,
+      imu_accel_noise: 8,
+      imu_accel_bias_step: 20,
+      gimbal_rate_max_deg_s: 180,
+    });
+    assert.equal(high.alt_dropout_min_z, 600);
+    assert.equal(high.alt_dropout_max_z, 600);
+    assert.equal(high.alt_noise_m, 20);
+    assert.equal(high.imu_gyro_noise, 0.1);
+    assert.equal(high.imu_accel_noise, 2);
+    assert.equal(high.imu_accel_bias_step, 10);
+    assert.equal(high.gimbal_rate_max_deg_s, 90);
+
+    const low = simulation({
+      alt_dropout_min_z: -4,
+      alt_dropout_max_z: -1,
+      alt_noise_m: -0.2,
+      imu_gyro_noise: -1,
+      imu_accel_noise: -1,
+      imu_accel_bias_step: -20,
+      gimbal_rate_max_deg_s: -5,
+    });
+    assert.equal(low.alt_dropout_min_z, 0);
+    assert.equal(low.alt_dropout_max_z, 0);
+    assert.equal(low.alt_noise_m, 0);
+    assert.equal(low.imu_gyro_noise, 0);
+    assert.equal(low.imu_accel_noise, 0);
+    assert.equal(low.imu_accel_bias_step, -10);
+    assert.equal(low.gimbal_rate_max_deg_s, 0);
   });
 });

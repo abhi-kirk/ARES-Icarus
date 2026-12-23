@@ -21,6 +21,7 @@ type Env = {
   GROK_API_KEY?: string;
   ICARUS_SESSION_SECRET?: string;
   FLIGHT_TOKEN?: string;
+  FLIGHT_URL?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_HOSTNAMES?: string;
@@ -37,7 +38,7 @@ type Env = {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 };
 
-const FLIGHT_URL = "https://icarus-arc-flight.fly.dev/flight";
+const DEFAULT_FLIGHT_URL = "https://icarus-arc-flight.fly.dev/flight";
 
 // Pages are served as assets, so the same policy lives in public/_headers.
 const SECURITY_HEADERS: Record<string, string> = {
@@ -166,7 +167,8 @@ app.post("/api/flight", async (c) => {
 
   let releaseOwned = true;
   try {
-    const upstream = await fetch(FLIGHT_URL, {
+    const flightUrl = c.env.FLIGHT_URL || DEFAULT_FLIGHT_URL;
+    const upstream = await fetch(flightUrl, {
       method: "POST",
       headers: flightHeaders,
       body: text,

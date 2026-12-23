@@ -104,16 +104,16 @@ export const CONTROLLERS: { id: ControllerId; label: string }[] = [
 ];
 
 export const FAULTS: { id: FaultId; label: string }[] = [
-  { id: "none", label: "none" },
-  { id: "thrust_drop", label: "thrust_drop" },
-  { id: "gimbal_stuck", label: "gimbal_stuck" },
-  { id: "gimbal_rate", label: "gimbal_rate" },
-  { id: "cg_shift", label: "cg_shift" },
+  { id: "none", label: "None" },
+  { id: "thrust_drop", label: "Thrust drop" },
+  { id: "gimbal_stuck", label: "Gimbal stuck" },
+  { id: "gimbal_rate", label: "Gimbal rate" },
+  { id: "cg_shift", label: "CG shift" },
 ];
 
 export const HEAT_FAULTS: { id: HeatFaultId; label: string; meaning: string }[] = [
-  { id: "thrust_drop", label: "thrust_drop", meaning: "a partial thrust loss" },
-  { id: "gimbal_stuck", label: "gimbal_stuck", meaning: "a gimbal held at one angle" },
-  { id: "gimbal_rate", label: "gimbal_rate", meaning: "a gimbal that can only turn so fast" },
-  { id: "cg_shift", label: "cg_shift", meaning: "a center-of-gravity shift" },
+  { id: "thrust_drop", label: "Thrust drop", meaning: "a partial thrust loss" },
+  { id: "gimbal_stuck", label: "Gimbal stuck", meaning: "a gimbal held at one angle" },
+  { id: "gimbal_rate", label: "Gimbal rate", meaning: "a gimbal that can only turn so fast" },
+  { id: "cg_shift", label: "CG shift", meaning: "a center-of-gravity shift" },
 ];

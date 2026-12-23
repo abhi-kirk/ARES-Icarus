@@ -28,6 +28,7 @@ const EXTRA_PAGES = [
   { id: "home", chapter: "site", path: "/", kind: "home" },
   { id: "simulator", chapter: "site", path: "/simulator", kind: "simulator" },
   { id: "coast", chapter: "site", path: "/simulator/coast", kind: "coast" },
+  { id: "faults", chapter: "site", path: "/simulator/faults", kind: "faults" },
   { id: "lab", chapter: "site", path: "/lab", kind: "lab" },
 ];
 
@@ -339,6 +340,17 @@ async function inspectPage(page, target, viewport) {
           }
         }
       }
+      if (kind === "faults") {
+        const heat = [...document.querySelectorAll(".fm-grid .chart canvas")];
+        const empty = document.querySelector(".fm-empty");
+        if (heat.length === 0 && !empty) failures.push("fault matrix has neither heatmap charts nor an empty state");
+        for (const canvas of heat) {
+          const box = canvas.getBoundingClientRect();
+          if (!(box.width > 80 && box.height > 60)) {
+            failures.push(`fault heatmap canvas too small: ${Math.round(box.width)}x${Math.round(box.height)}`);
+          }
+        }
+      }
       if (needsChart) {
         const ok = chartCanvases.some((box) => box.width > 100 && box.height > 80);
         if (!ok) {
@@ -359,7 +371,7 @@ async function inspectPage(page, target, viewport) {
       );
       if (kind === "home") {
         if (stageCanvases.length === 0) failures.push("landing canvas is missing");
-      } else if (kind !== "lab") {
+      } else if (kind !== "lab" && kind !== "faults") {
         if (stageCanvases.length === 0) failures.push("3D stage canvas is missing");
         for (const canvas of stageCanvases) {
           const box = canvas.getBoundingClientRect();
@@ -498,6 +510,18 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
               const stageBox = stage.getBoundingClientRect();
               return box.width > 100 && box.height > 80 && stageBox.width > 0 && stageBox.height > 0;
             }
+            if (kind === "faults") {
+              const h1 = document.querySelector("h1")?.textContent?.trim() || "";
+              if (!h1 || h1 === "Loading") return false;
+              const loading = [...document.querySelectorAll(".fm-empty")].some((node) =>
+                /^Loading/.test((node.textContent || "").trim()),
+              );
+              if (loading) return false;
+              const chart = document.querySelector(".fm-grid .chart canvas, .chart canvas");
+              if (!chart) return Boolean(document.querySelector(".fm-empty"));
+              const box = chart.getBoundingClientRect();
+              return box.width > 80 && box.height > 80;
+            }
             const stage = document.querySelector("canvas");
             if (!stage) return false;
             const stageBox = stage.getBoundingClientRect();
@@ -632,7 +656,13 @@ async function main() {
           ...firstScenesByChapter(opts.only ? scenes : discoverScenes(chapters).filter((scene) => !opts.only || scene.chapter === opts.only)),
           ...(opts.only
             ? []
-            : EXTRA_PAGES.filter((page) => page.path === "/" || page.path === "/simulator" || page.path === "/lab")),
+            : EXTRA_PAGES.filter(
+                (page) =>
+                  page.path === "/" ||
+                  page.path === "/simulator" ||
+                  page.path === "/simulator/faults" ||
+                  page.path === "/lab",
+              )),
         ].filter((target) => {
           if (opts.limit === null) return true;
           if (target.kind !== "scene") return extras.length > 0;

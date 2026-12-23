@@ -76,6 +76,13 @@ const NOMINAL = {
     nav_mode: "truth",
     wind_to_planner: "true",
     sensor_seed: 42,
+    alt_dropout_min_z: 0.0,
+    alt_dropout_max_z: 0.0,
+    alt_noise_m: 0.5,
+    imu_gyro_noise: 0.002,
+    imu_accel_noise: 0.05,
+    imu_accel_bias_step: 0.0,
+    gimbal_rate_max_deg_s: 0.0,
     use_rerun: false,
     rerun_spawn_viewer: false,
     rerun_save_rrd: false,
@@ -121,6 +128,16 @@ export function caseFromRequest(body) {
     const faultTime = finite(sim.fault_time);
     const faultSev = finite(sim.fault_severity);
     const sensorSeed = finite(sim.sensor_seed);
+    const gustHz = finite(sim.gust_frequency);
+    const accelV = finite(sim.max_ref_accel_vertical);
+    const accelH = finite(sim.max_ref_accel_horizontal);
+    const dropMin = finite(sim.alt_dropout_min_z);
+    const dropMax = finite(sim.alt_dropout_max_z);
+    const altNoise = finite(sim.alt_noise_m);
+    const gyroNoise = finite(sim.imu_gyro_noise);
+    const accelNoise = finite(sim.imu_accel_noise);
+    const accelBias = finite(sim.imu_accel_bias_step);
+    const gimbalRate = finite(sim.gimbal_rate_max_deg_s);
     if (typeof sim.controller === "string") {
       const mode = sim.controller.toLowerCase();
       if (mode === "pid" || mode === "mpc" || mode === "scvx") next.simulation.controller = mode;
@@ -153,6 +170,16 @@ export function caseFromRequest(body) {
     if (sensorSeed !== null) {
       next.simulation.sensor_seed = clamp(Math.trunc(sensorSeed), 0, 2147483647);
     }
+    if (gustHz !== null) next.simulation.gust_frequency = gustHz;
+    if (accelV !== null) next.simulation.max_ref_accel_vertical = accelV;
+    if (accelH !== null) next.simulation.max_ref_accel_horizontal = accelH;
+    if (dropMin !== null) next.simulation.alt_dropout_min_z = dropMin;
+    if (dropMax !== null) next.simulation.alt_dropout_max_z = dropMax;
+    if (altNoise !== null) next.simulation.alt_noise_m = altNoise;
+    if (gyroNoise !== null) next.simulation.imu_gyro_noise = gyroNoise;
+    if (accelNoise !== null) next.simulation.imu_accel_noise = accelNoise;
+    if (accelBias !== null) next.simulation.imu_accel_bias_step = accelBias;
+    if (gimbalRate !== null) next.simulation.gimbal_rate_max_deg_s = gimbalRate;
     if (height !== null) next.simulation.initial_z_pos = height;
     if (offset !== null) next.simulation.initial_x_pos = offset;
     if (descent !== null) next.simulation.initial_z_velocity = descent;
@@ -197,6 +224,16 @@ export function caseFromRequest(body) {
   next.simulation.wind_x_velocity = clamp(next.simulation.wind_x_velocity, KNOBS.wind.min, KNOBS.wind.max);
   next.simulation.initial_pad_x_velocity = clamp(next.simulation.initial_pad_x_velocity, KNOBS.pad.min, KNOBS.pad.max);
   next.simulation.gust_magnitude = clamp(next.simulation.gust_magnitude, KNOBS.gust.min, KNOBS.gust.max);
+  next.simulation.gust_frequency = clamp(next.simulation.gust_frequency, 0, 5);
+  next.simulation.max_ref_accel_vertical = clamp(next.simulation.max_ref_accel_vertical, 0.1, 20);
+  next.simulation.max_ref_accel_horizontal = clamp(next.simulation.max_ref_accel_horizontal, 0.1, 20);
+  next.simulation.alt_dropout_min_z = clamp(next.simulation.alt_dropout_min_z, 0, 600);
+  next.simulation.alt_dropout_max_z = clamp(next.simulation.alt_dropout_max_z, 0, 600);
+  next.simulation.alt_noise_m = clamp(next.simulation.alt_noise_m, 0, 20);
+  next.simulation.imu_gyro_noise = clamp(next.simulation.imu_gyro_noise, 0, 0.1);
+  next.simulation.imu_accel_noise = clamp(next.simulation.imu_accel_noise, 0, 2);
+  next.simulation.imu_accel_bias_step = clamp(next.simulation.imu_accel_bias_step, -10, 10);
+  next.simulation.gimbal_rate_max_deg_s = clamp(next.simulation.gimbal_rate_max_deg_s, 0, 90);
   // thrust_min and thrust_max stay at 0..25000 N because the Moon band sits near 1189..2972 N.
   next.simulation.thrust_min = clamp(next.simulation.thrust_min, 0, 25000);
   next.simulation.thrust_max = clamp(next.simulation.thrust_max, 0, 25000);

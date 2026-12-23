@@ -4,6 +4,7 @@ import { TopBar } from "./TopBar";
 import { isDynamicsPath, redirectForPath, sceneFromPath } from "./paths";
 import { usePath, visit } from "./route";
 import { setScene } from "./sceneStore";
+import { FaultMatrixFallback } from "./pages/FaultMatrixShell";
 
 const Landing = lazy(() => import("./Landing").then((mod) => ({ default: mod.Landing })));
 const DynamicsModel = lazy(() => import("./pages/DynamicsModel").then((mod) => ({ default: mod.DynamicsModel })));
@@ -63,7 +64,7 @@ export function App() {
         onAsk={() => setAsking((open) => !open)}
       />
       <ErrorBoundary resetKey={path}>
-        <Suspense fallback={<RouteFallback />}>
+        <Suspense fallback={faults ? <FaultMatrixFallback /> : <RouteFallback />}>
           {lab ? (
             <LabPage />
           ) : faults ? (

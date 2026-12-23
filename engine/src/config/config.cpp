@@ -45,16 +45,18 @@ bool apply_config(const json& j, Config& config) {
 
         config.simulation.pad_initial_x      = j["simulation"].value("initial_pad_x_pos", 0.0);
         config.simulation.pad_initial_y      = j["simulation"].value("initial_pad_y_pos", 0.0);
-        config.simulation.pad_drift_vx       = j["simulation"].value("initial_pad_x_velocity", 0.0);
-        config.simulation.pad_drift_vy       = j["simulation"].value("initial_pad_y_velocity", 0.0);
+        // Missing-key fallbacks match the published nominal landing. Every
+        // scored script loads config.json, which already carries these values.
+        config.simulation.pad_drift_vx       = j["simulation"].value("initial_pad_x_velocity", 0.5);
+        config.simulation.pad_drift_vy       = j["simulation"].value("initial_pad_y_velocity", -0.3);
 
-        config.simulation.wind_constant_x    = j["simulation"].value("wind_x_velocity", 0.0);
-        config.simulation.wind_constant_y    = j["simulation"].value("wind_y_velocity", 0.0);
-        config.simulation.gust_magnitude     = j["simulation"].value("gust_magnitude", 0.0);
-        config.simulation.gust_frequency     = j["simulation"].value("gust_frequency", 0.0);
+        config.simulation.wind_constant_x    = j["simulation"].value("wind_x_velocity", 3.0);
+        config.simulation.wind_constant_y    = j["simulation"].value("wind_y_velocity", 1.5);
+        config.simulation.gust_magnitude     = j["simulation"].value("gust_magnitude", 2.0);
+        config.simulation.gust_frequency     = j["simulation"].value("gust_frequency", 0.2);
 
-        config.simulation.max_ref_accel_v      = j["simulation"].value("max_ref_accel_vertical", 2.0);
-        config.simulation.max_ref_accel_h      = j["simulation"].value("max_ref_accel_horizontal", 2.0);
+        config.simulation.max_ref_accel_v      = j["simulation"].value("max_ref_accel_vertical", 1.5);
+        config.simulation.max_ref_accel_h      = j["simulation"].value("max_ref_accel_horizontal", 3.0);
 
         config.simulation.initial_fuel       = j["simulation"]["initial_fuel"];
 
@@ -83,7 +85,9 @@ bool apply_config(const json& j, Config& config) {
         config.simulation.attitude_kp        = j["simulation"].value("attitude_kp", 1.5);
         config.simulation.attitude_kd        = j["simulation"].value("attitude_kd", 2.45);
 
-        config.simulation.controller         = j["simulation"].value("controller", std::string("pid"));
+        // Page and listener nominal is mpc. A case that omits controller
+        // flies the tracking plan, matching sim/src/flight/case.ts.
+        config.simulation.controller         = j["simulation"].value("controller", std::string("mpc"));
         config.simulation.ascent             = j["simulation"].value("ascent", false);
         config.simulation.entry              = j["simulation"].value("entry", false);
         config.simulation.mpc_horizon        = j["simulation"].value("mpc_horizon", 50);
@@ -155,9 +159,13 @@ bool apply_config(const json& j, Config& config) {
         config.simulation.nav_pos_noise_m = j["simulation"].value("nav_pos_noise_m", 0.5);
         if (config.simulation.nav_pos_noise_m < 0.0) config.simulation.nav_pos_noise_m = 0.0;
 
+        // Headless stream and the page keep these false. Desktop make run
+        // still opens the viewer because engine/config.json sets them true.
+        // IcarusStream never constructs the Rerun logger, so a stream case
+        // that omits these keys stays headless either way.
         config.simulation.use_rerun          = j["simulation"].value("use_rerun", false);
-        config.simulation.rerun_spawn_viewer = j["simulation"].value("rerun_spawn_viewer", true);
-        config.simulation.rerun_save_rrd     = j["simulation"].value("rerun_save_rrd", true);
+        config.simulation.rerun_spawn_viewer = j["simulation"].value("rerun_spawn_viewer", false);
+        config.simulation.rerun_save_rrd     = j["simulation"].value("rerun_save_rrd", false);
         return true;
 }
 

@@ -66,11 +66,24 @@ export type FlightCase = {
     // Wind the planner is told. "true" keeps the historical exact gust.
     wind_to_planner: "true" | "mean" | "zero";
     sensor_seed: number;
+    // Slice E2 sensor and dropout fields. Historical defaults keep a nominal
+    // landing byte-for-byte the same until the console turns a control.
+    alt_dropout_min_z: number;
+    alt_dropout_max_z: number;
+    alt_noise_m: number;
+    imu_gyro_noise: number;
+    imu_accel_noise: number;
+    imu_accel_bias_step: number;
+    gimbal_rate_max_deg_s: number;
     use_rerun: boolean;
     rerun_spawn_viewer: boolean;
     rerun_save_rrd: boolean;
   };
 };
+
+export type FaultName = FlightCase["simulation"]["fault_type"];
+export type NavMode = FlightCase["simulation"]["nav_mode"];
+export type WindToPlanner = FlightCase["simulation"]["wind_to_planner"];
 
 export type KnobKey =
   | "height"
@@ -175,6 +188,13 @@ export const NOMINAL_CASE: FlightCase = {
     nav_mode: "truth",
     wind_to_planner: "true",
     sensor_seed: 42,
+    alt_dropout_min_z: 0,
+    alt_dropout_max_z: 0,
+    alt_noise_m: 0.5,
+    imu_gyro_noise: 0.002,
+    imu_accel_noise: 0.05,
+    imu_accel_bias_step: 0,
+    gimbal_rate_max_deg_s: 0,
     use_rerun: false,
     rerun_spawn_viewer: false,
     rerun_save_rrd: false,
@@ -239,6 +259,11 @@ function writeKnob(flight: FlightCase, key: KnobKey, value: number): void {
 
 export function withKnob(flight: FlightCase, key: KnobKey, value: number): FlightCase {
   const next: FlightCase = structuredClone(flight);
+  // The Moon band sits near 1.19 to 2.97 kN, under the Earth ceiling knob
+  // minimum of 12 kN. Leave that band alone so a stray write cannot lift it.
+  if ((key === "floor" || key === "ceiling") && flight.simulation.gravity < 3) {
+    return next;
+  }
   const spec = specFor(key);
   writeKnob(next, key, clamp(value, spec.min, spec.max));
   if (next.simulation.thrust_min > next.simulation.thrust_max) {
@@ -311,6 +336,108 @@ export function withDivert(flight: FlightCase, on: boolean): FlightCase {
 export function withController(flight: FlightCase, controller: ControllerName): FlightCase {
   const next: FlightCase = structuredClone(flight);
   next.simulation.controller = controller;
+  return next;
+}
+
+const FAULTS: FaultName[] = ["none", "thrust_drop", "gimbal_stuck", "gimbal_rate", "cg_shift"];
+
+export function withFault(
+  flight: FlightCase,
+  fault: FaultName,
+  time = flight.simulation.fault_time,
+  severity = flight.simulation.fault_severity,
+): FlightCase {
+  const next: FlightCase = structuredClone(flight);
+  next.simulation.fault_type = FAULTS.includes(fault) ? fault : "none";
+  next.simulation.fault_time = clamp(time, 0, 120);
+  next.simulation.fault_severity = clamp(severity, 0, 1);
+  if (next.simulation.fault_type === "none") {
+    next.simulation.fault_time = 0;
+    next.simulation.fault_severity = 0;
+  } else if (next.simulation.fault_time === 0 && next.simulation.fault_severity === 0) {
+    next.simulation.fault_time = 6;
+    next.simulation.fault_severity = 0.3;
+  }
+  return next;
+}
+
+export function withNavMode(flight: FlightCase, nav: NavMode): FlightCase {
+  const next: FlightCase = structuredClone(flight);
+  next.simulation.nav_mode = nav === "mekf" ? "mekf" : "truth";
+  if (next.simulation.nav_mode === "truth") {
+    next.simulation.alt_dropout_min_z = 0;
+    next.simulation.alt_dropout_max_z = 0;
+  }
+  return next;
+}
+
+export function withWindToPlanner(flight: FlightCase, wind: WindToPlanner): FlightCase {
+  const next: FlightCase = structuredClone(flight);
+  next.simulation.wind_to_planner = wind === "mean" || wind === "zero" ? wind : "true";
+  return next;
+}
+
+export function withDropout(flight: FlightCase, on: boolean): FlightCase {
+  const next: FlightCase = structuredClone(flight);
+  next.simulation.alt_dropout_min_z = 0;
+  next.simulation.alt_dropout_max_z = on ? 50 : 0;
+  return next;
+}
+
+export function withSensorSeed(flight: FlightCase, seed: number): FlightCase {
+  const next: FlightCase = structuredClone(flight);
+  const truncated = Number.isFinite(seed) ? Math.trunc(seed) : 42;
+  next.simulation.sensor_seed = clamp(truncated, 0, 2147483647);
+  return next;
+}
+
+export function faultsActive(flight: FlightCase): boolean {
+  const sim = flight.simulation;
+  return (
+    sim.fault_type !== "none" ||
+    sim.nav_mode === "mekf" ||
+    sim.wind_to_planner !== "true" ||
+    sim.alt_dropout_max_z > sim.alt_dropout_min_z
+  );
+}
+
+function parseController(value: string | null): ControllerName | null {
+  if (value === "pid" || value === "mpc" || value === "scvx") return value;
+  return null;
+}
+
+function parseFault(value: string | null): FaultName | null {
+  if (value && (FAULTS as string[]).includes(value)) return value as FaultName;
+  return null;
+}
+
+function parseNumber(value: string | null): number | null {
+  if (value === null || value === "") return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  return parsed;
+}
+
+// Matrix drill-down matches engine/scripts/fault_campaign.mjs: nominal hop,
+// MEKF on, planner told the mean wind, then the cell's controller and fault.
+export function caseFromSearch(search: string): FlightCase | null {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const preset = params.get("preset");
+  const controller = parseController(params.get("controller"));
+  const fault = parseFault(params.get("fault_type"));
+  if (preset !== "matrix" && controller === null && fault === null) return null;
+
+  let next = structuredClone(NOMINAL_CASE);
+  next.simulation.nav_mode = "mekf";
+  next.simulation.wind_to_planner = "mean";
+  if (controller) next = withController(next, controller);
+  const time = parseNumber(params.get("fault_time"));
+  const severity = parseNumber(params.get("fault_severity"));
+  if (fault && fault !== "none") {
+    next = withFault(next, fault, time ?? 6, severity ?? 0.3);
+  } else if (fault === "none") {
+    next = withFault(next, "none");
+  }
   return next;
 }
 

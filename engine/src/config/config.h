@@ -109,7 +109,7 @@ struct SimConfig {
 
     // Guidance law for the force ask. "pid" is the cascade. "mpc" is LTV-MPC
     // (Phase 5) that tracks a soft-landing reference with OSQP.
-    std::string controller = "pid";
+    std::string controller = "mpc";
 
     // Ship climb from just after separation. The pitch program flies this,
     // not the landing PID. Position is from Earth's center.
@@ -165,8 +165,8 @@ struct SimConfig {
     double nav_pos_noise_m = 0.5;        // m 1-sigma per-axis position noise
 
     bool use_rerun          = false;
-    bool rerun_spawn_viewer = true;
-    bool rerun_save_rrd     = true;
+    bool rerun_spawn_viewer = false;
+    bool rerun_save_rrd     = false;
 };
 
 struct Config {

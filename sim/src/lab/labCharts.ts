@@ -1,11 +1,15 @@
 import type { EChartsOption } from "echarts";
-import type {
-  CrsFlight,
-  FalconFlight,
-  HeatFaultId,
-  LandingFilter,
-  SurvivalRun,
-  TouchKind,
+import {
+  CONTROLLERS,
+  FAULTS,
+  type CrsFlight,
+  type ControllerId,
+  type FalconFlight,
+  type FaultId,
+  type HeatFaultId,
+  type LandingFilter,
+  type SurvivalRun,
+  type TouchKind,
 } from "./types";
 
 const SKY = "#5cb8e4";
@@ -16,7 +20,6 @@ const GRID = "#1f2933";
 const PANEL = "rgba(18, 21, 26, 0.96)";
 const HAIRLINE = "rgba(180, 206, 216, 0.4)";
 const SOFT = "#5eead4";
-const HARD = "#f07178";
 const OTHER = "#7f8b96";
 
 const AXIS_LABEL = {
@@ -30,6 +33,72 @@ const TOOLTIP = {
   borderColor: HAIRLINE,
   textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11 },
 };
+
+const FAULT_HARD = "#8f3a42";
+const FAULT_MIXED = "#8a5a1e";
+const FAULT_SOFT = "#1f6b64";
+const FAULT_INK = "#f5f5f5";
+
+const FAULT_AXIS = {
+  color: "#c5d0d8",
+  fontFamily: "Fragment Mono, monospace",
+  fontSize: 12,
+};
+
+const FAULT_TOOLTIP = {
+  backgroundColor: "rgba(18, 21, 26, 0.98)",
+  borderColor: "rgba(180, 206, 216, 0.45)",
+  borderWidth: 1,
+  padding: [10, 12],
+  extraCssText: "border-radius: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);",
+  textStyle: { color: FAULT_INK, fontFamily: "Barlow, sans-serif", fontSize: 13 },
+};
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function touchLabel(touch: string | undefined): string {
+  if (touch === "soft") return "Soft landing";
+  if (touch === "place") return "Place";
+  if (touch === "hard") return "Hard landing";
+  if (touch === "air") return "Still airborne";
+  return touch ?? "";
+}
+
+function faultTip(title: string, rows: [string, string][], hint?: string): string {
+  const body = rows
+    .map(
+      ([label, value]) =>
+        `<div class="fm-tip-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`,
+    )
+    .join("");
+  const foot = hint ? `<p class="fm-tip-hint">${escapeHtml(hint)}</p>` : "";
+  return `<div class="fm-tip"><p class="fm-tip-title">${escapeHtml(title)}</p>${body}${foot}</div>`;
+}
+
+function chartDatum<T>(params: unknown): T | null {
+  const item = Array.isArray(params) ? params[0] : params;
+  if (!item || typeof item !== "object" || !("data" in item)) return null;
+  return (item as { data: T }).data;
+}
+
+function labelOf(items: { id: string; label: string }[], id: string): string {
+  return items.find((item) => item.id === id)?.label ?? id;
+}
+
+const FAULT_AXIS_RICH = {
+  fontFamily: "Fragment Mono, monospace",
+  fontSize: 12,
+  padding: [3, 6] as [number, number],
+};
+
+const LOAD_MISS_MAX = 250;
+const LOAD_VZ_MAX = 110;
 
 function speedGaps(flight: CrsFlight): [number, number][] {
   const spans = flight.gaps_s?.booster?.speed ?? [];
@@ -248,13 +317,276 @@ const TOUCH_CODE: Record<TouchKind, number> = {
   air: 3,
 };
 
+const CONTROLLER_COLOR: Record<ControllerId, string> = {
+  pid: SKY,
+  mpc: AMBER,
+  scvx: SOFT,
+};
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function sliceOf(runs: SurvivalRun[], controller: ControllerId, fault: FaultId): SurvivalRun[] {
+  return runs.filter((run) => run.controller === controller && run.fault_type === fault);
+}
+
+export type SurvivalCell = {
+  controller: ControllerId;
+  fault: FaultId;
+  soft: number;
+  n: number;
+  rate: number;
+  miss: number | null;
+  vz: number | null;
+  maxQ: number | null;
+  maxQa: number | null;
+  maxG: number | null;
+  travel: number | null;
+};
+
+export function survivalCells(runs: SurvivalRun[]): SurvivalCell[] {
+  const cells: SurvivalCell[] = [];
+  for (const fault of FAULTS) {
+    for (const controller of CONTROLLERS) {
+      const slice = sliceOf(runs, controller.id, fault.id);
+      const soft = slice.filter((run) => run.touch === "soft").length;
+      cells.push({
+        controller: controller.id,
+        fault: fault.id,
+        soft,
+        n: slice.length,
+        rate: slice.length ? soft / slice.length : 0,
+        miss: median(slice.map((run) => run.miss_m)),
+        vz: median(slice.map((run) => run.end_vz)),
+        maxQ: slice.length ? Math.max(...slice.map((run) => run.max_q_pa)) : null,
+        maxQa: slice.length ? Math.max(...slice.map((run) => run.max_q_alpha)) : null,
+        maxG: slice.length ? Math.max(...slice.map((run) => run.max_g_lateral)) : null,
+        travel: slice.length ? slice.reduce((sum, run) => sum + run.gimbal_travel_rad, 0) : null,
+      });
+    }
+  }
+  return cells;
+}
+
+function fmt(value: number | null, digits: number, unit: string): string {
+  if (value === null || !Number.isFinite(value)) return "n/a";
+  return `${value.toFixed(digits)} ${unit}`;
+}
+
+export function survivalMatrixOption(runs: SurvivalRun[], selectedFault: HeatFaultId): EChartsOption {
+  const cells = survivalCells(runs);
+  const data = cells.map((cell) => ({
+    value: [
+      CONTROLLERS.findIndex((item) => item.id === cell.controller),
+      FAULTS.findIndex((item) => item.id === cell.fault),
+      cell.rate,
+    ],
+    ...cell,
+    itemStyle: {
+      borderColor: "#090b0e",
+      borderWidth: 3,
+    },
+  }));
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    grid: { left: 118, right: 18, top: 32, bottom: 34 },
+    tooltip: {
+      ...FAULT_TOOLTIP,
+      trigger: "item",
+      confine: true,
+      formatter: (params) => {
+        const cell = chartDatum<SurvivalCell>(params);
+        if (!cell || cell.n === 0) return "";
+        const hint =
+          cell.fault === "none"
+            ? "The nominal hop has no fault envelope."
+            : "Click the row to open this fault below.";
+        return faultTip(
+          `${labelOf(CONTROLLERS, cell.controller)} · ${labelOf(FAULTS, cell.fault)}`,
+          [
+            ["Soft landings", `${cell.soft} of ${cell.n}`],
+            ["Median miss", fmt(cell.miss, 2, "m")],
+            ["Median end vz", fmt(cell.vz, 2, "m/s")],
+            ["Max q", fmt(cell.maxQ, 0, "Pa")],
+            ["Max q·α", fmt(cell.maxQa, 0, "Pa·rad")],
+            ["Max lateral G", fmt(cell.maxG, 2, "g")],
+            ["Gimbal travel", fmt(cell.travel, 2, "rad")],
+          ],
+          hint,
+        );
+      },
+    },
+    xAxis: {
+      type: "category",
+      data: CONTROLLERS.map((item) => item.label),
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: { ...FAULT_AXIS, fontSize: 13 },
+      splitArea: { show: false },
+    },
+    yAxis: {
+      type: "category",
+      data: FAULTS.map((item) => item.label),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        ...FAULT_AXIS,
+        formatter: (label: string) => {
+          const fault = FAULTS.find((item) => item.label === label);
+          return fault?.id === selectedFault ? `{open|${label}}` : `{idle|${label}}`;
+        },
+        rich: {
+          idle: {
+            ...FAULT_AXIS_RICH,
+            color: "#c5d0d8",
+          },
+          open: {
+            ...FAULT_AXIS_RICH,
+            color: "#5cb8e4",
+            backgroundColor: "rgba(92, 184, 228, 0.14)",
+            borderRadius: 4,
+          },
+        },
+      },
+      splitArea: { show: false },
+    },
+    visualMap: {
+      show: false,
+      type: "continuous",
+      min: 0,
+      max: 1,
+      dimension: 2,
+      inRange: { color: [FAULT_HARD, FAULT_MIXED, FAULT_SOFT] },
+    },
+    series: [
+      {
+        type: "heatmap",
+        data,
+        label: {
+          show: true,
+          color: FAULT_INK,
+          fontFamily: "Fragment Mono, monospace",
+          fontSize: 13,
+          formatter: (params) => {
+            const cell = params.data as SurvivalCell;
+            return cell.n ? `${cell.soft}/${cell.n}` : "n/a";
+          },
+        },
+        emphasis: { itemStyle: { borderColor: "#090b0e", borderWidth: 3 } },
+      },
+    ],
+  };
+}
+
+export function faultLoadOption(runs: SurvivalRun[], fault: HeatFaultId): EChartsOption {
+  const series = CONTROLLERS.map((controller) => {
+    const slice = sliceOf(runs, controller.id, fault);
+    return {
+      name: controller.label,
+      type: "scatter" as const,
+      symbolSize: 11,
+      itemStyle: { color: CONTROLLER_COLOR[controller.id] },
+      data: slice.map((run) => ({
+        value: [run.miss_m, Math.abs(run.end_vz)],
+        controller: run.controller,
+        fault_time: run.fault_time,
+        fault_severity: run.fault_severity,
+        touch: run.touch,
+        miss_m: run.miss_m,
+        end_vz: run.end_vz,
+        max_q_alpha: run.max_q_alpha,
+        max_g_lateral: run.max_g_lateral,
+        gimbal_travel_rad: run.gimbal_travel_rad,
+      })),
+    };
+  });
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    legend: {
+      top: 2,
+      right: 8,
+      textStyle: { color: "#c5d0d8", fontFamily: "Fragment Mono, monospace", fontSize: 12 },
+      itemWidth: 11,
+      itemHeight: 11,
+    },
+    grid: { left: 62, right: 18, top: 42, bottom: 44 },
+    tooltip: {
+      ...FAULT_TOOLTIP,
+      trigger: "item",
+      confine: true,
+      formatter: (params) => {
+        const data = chartDatum<{
+          controller?: string;
+          touch?: string;
+          fault_time?: number;
+          fault_severity?: number;
+          miss_m?: number;
+          end_vz?: number;
+          max_q_alpha?: number;
+          max_g_lateral?: number;
+          gimbal_travel_rad?: number;
+        }>(params);
+        if (!data || data.miss_m === undefined || data.end_vz === undefined) return "";
+        return faultTip(
+          `${labelOf(CONTROLLERS, data.controller ?? "")} · ${touchLabel(data.touch)}`,
+          [
+            ["Fault time", `${data.fault_time} s`],
+            ["Severity", String(data.fault_severity ?? "")],
+            ["Miss", `${data.miss_m.toFixed(2)} m`],
+            ["End vz", `${data.end_vz.toFixed(2)} m/s`],
+            ["Max q·α", `${(data.max_q_alpha ?? 0).toFixed(0)} Pa·rad`],
+            ["Max lateral G", `${(data.max_g_lateral ?? 0).toFixed(2)} g`],
+            ["Gimbal travel", `${(data.gimbal_travel_rad ?? 0).toFixed(2)} rad`],
+          ],
+          "Click to fly this case in the Simulator.",
+        );
+      },
+    },
+    xAxis: {
+      type: "value",
+      min: 0,
+      max: LOAD_MISS_MAX,
+      name: "miss (m)",
+      nameLocation: "middle",
+      nameGap: 26,
+      nameTextStyle: FAULT_AXIS,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: FAULT_AXIS,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: LOAD_VZ_MAX,
+      name: "|vz| (m/s)",
+      nameGap: 34,
+      nameTextStyle: FAULT_AXIS,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: FAULT_AXIS,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series,
+  };
+}
+
 export function survivalHeatmapOption(
   runs: SurvivalRun[],
   fault: HeatFaultId,
   controller: SurvivalRun["controller"],
   controllerLabel: string,
 ): EChartsOption {
-  const slice = runs.filter((run) => run.fault_type === fault && run.controller === controller);
+  const slice = sliceOf(runs, controller, fault);
   const times = [...new Set(slice.map((run) => run.fault_time))].sort((a, b) => a - b);
   const severities = [...new Set(slice.map((run) => run.fault_severity))].sort((a, b) => a - b);
   const data = slice.map((run) => ({
@@ -273,33 +605,32 @@ export function survivalHeatmapOption(
       text: controllerLabel,
       left: 8,
       top: 0,
-      textStyle: { color: INK, fontFamily: "Barlow, sans-serif", fontSize: 13, fontWeight: 500 },
+      textStyle: { color: FAULT_INK, fontFamily: "Barlow, sans-serif", fontSize: 14, fontWeight: 500 },
     },
-    grid: { left: 48, right: 12, top: 28, bottom: 32 },
+    grid: { left: 54, right: 12, top: 32, bottom: 40 },
     tooltip: {
-      ...TOOLTIP,
+      ...FAULT_TOOLTIP,
       trigger: "item",
       confine: true,
       formatter: (params) => {
-        const item = Array.isArray(params) ? params[0] : params;
-        const data =
-          item && "data" in item
-            ? (item.data as {
-                touch?: string;
-                end_vz?: number;
-                miss_m?: number;
-                fault_time?: number;
-                fault_severity?: number;
-              })
-            : undefined;
+        const data = chartDatum<{
+          touch?: string;
+          end_vz?: number;
+          miss_m?: number;
+          fault_time?: number;
+          fault_severity?: number;
+        }>(params);
         if (!data || data.end_vz === undefined || data.miss_m === undefined) return "";
-        return [
-          `${controllerLabel}  ${data.touch ?? ""}`,
-          `fault t  ${data.fault_time} s`,
-          `severity  ${data.fault_severity}`,
-          `end vz  ${data.end_vz.toFixed(2)} m/s`,
-          `miss  ${data.miss_m.toFixed(2)} m`,
-        ].join("<br/>");
+        return faultTip(
+          `${controllerLabel} · ${touchLabel(data.touch)}`,
+          [
+            ["Fault time", `${data.fault_time} s`],
+            ["Severity", String(data.fault_severity ?? "")],
+            ["End vz", `${data.end_vz.toFixed(2)} m/s`],
+            ["Miss", `${data.miss_m.toFixed(2)} m`],
+          ],
+          "Click to fly this case in the Simulator.",
+        );
       },
     },
     xAxis: {
@@ -307,11 +638,11 @@ export function survivalHeatmapOption(
       data: times.map((time) => String(time)),
       name: "fault t (s)",
       nameLocation: "middle",
-      nameGap: 20,
-      nameTextStyle: AXIS_LABEL,
+      nameGap: 24,
+      nameTextStyle: FAULT_AXIS,
       axisLine: { lineStyle: { color: GRID } },
       axisTick: { show: false },
-      axisLabel: AXIS_LABEL,
+      axisLabel: FAULT_AXIS,
       splitArea: { show: false },
     },
     yAxis: {
@@ -319,16 +650,16 @@ export function survivalHeatmapOption(
       data: severities.map((severity) => String(severity)),
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: AXIS_LABEL,
+      axisLabel: FAULT_AXIS,
       splitArea: { show: false },
     },
     visualMap: {
       show: false,
       type: "piecewise",
       pieces: [
-        { min: 0, max: 0, color: SOFT },
-        { min: 1, max: 1, color: AMBER },
-        { min: 2, max: 3, color: HARD },
+        { min: 0, max: 0, color: FAULT_SOFT },
+        { min: 1, max: 1, color: FAULT_MIXED },
+        { min: 2, max: 3, color: FAULT_HARD },
       ],
     },
     series: [
@@ -336,7 +667,7 @@ export function survivalHeatmapOption(
         type: "heatmap",
         data,
         itemStyle: { borderColor: "#090b0e", borderWidth: 2 },
-        emphasis: { itemStyle: { borderColor: INK, borderWidth: 1 } },
+        emphasis: { itemStyle: { borderColor: FAULT_INK, borderWidth: 1 } },
       },
     ],
   };

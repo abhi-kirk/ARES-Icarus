@@ -7,17 +7,21 @@ export function ChartView({
   layoutKey,
   sceneKey,
   onScrub,
+  onSelect,
 }: {
   option: EChartsOption;
   layoutKey?: number;
   sceneKey?: string;
   onScrub?: (time: number) => void;
+  onSelect?: (params: unknown) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
   const lastOption = useRef<EChartsOption | null>(null);
   const scrubRef = useRef(onScrub);
+  const selectRef = useRef(onSelect);
   scrubRef.current = onScrub;
+  selectRef.current = onSelect;
 
   useEffect(() => {
     if (!host.current) return;
@@ -58,7 +62,13 @@ export function ChartView({
     zr.on("mouseup", up);
     zr.on("globalout", up);
 
+    const picked = (params: unknown) => {
+      selectRef.current?.(params);
+    };
+    instance.on("click", picked);
+
     return () => {
+      instance.off("click", picked);
       zr.off("mousedown", down);
       zr.off("mousemove", move);
       zr.off("mouseup", up);
@@ -89,5 +99,5 @@ export function ChartView({
     chart.current?.resize();
   }, [layoutKey]);
 
-  return <div className={onScrub ? "chart is-scrub" : "chart"} ref={host} />;
+  return <div className={onScrub ? "chart is-scrub" : onSelect ? "chart is-pick" : "chart"} ref={host} />;
 }
