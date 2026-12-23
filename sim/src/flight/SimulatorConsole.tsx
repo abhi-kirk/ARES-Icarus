@@ -468,13 +468,22 @@ export function SimulatorConsole({
           title="Controller"
           text={GROUP_TIPS.controller}
           action={
-            <a
-              className="sim-head-link"
-              href="/simulator/faults"
-              onClick={(event) => follow(event, "/simulator/faults")}
-            >
-              Fault matrix →
-            </a>
+            <span className="sim-head-links">
+              <a
+                className="sim-head-link"
+                href="/simulator/faults"
+                onClick={(event) => follow(event, "/simulator/faults")}
+              >
+                Fault matrix →
+              </a>
+              <a
+                className="sim-head-link"
+                href="/simulator/reuse"
+                onClick={(event) => follow(event, "/simulator/reuse")}
+              >
+                Reuse explorer →
+              </a>
+            </span>
           }
         />
         <div className="sim-choice" role="radiogroup" aria-label="Controller">

@@ -12,6 +12,7 @@ const CoastLook = lazy(() => import("./pages/CoastLook").then((mod) => ({ defaul
 const SimulatorPage = lazy(() => import("./pages/Simulator").then((mod) => ({ default: mod.SimulatorPage })));
 const LabPage = lazy(() => import("./pages/Lab").then((mod) => ({ default: mod.LabPage })));
 const FaultMatrixPage = lazy(() => import("./pages/FaultMatrix").then((mod) => ({ default: mod.FaultMatrixPage })));
+const ReuseExplorerPage = lazy(() => import("./pages/ReuseExplorer").then((mod) => ({ default: mod.ReuseExplorerPage })));
 
 function RouteFallback() {
   return (
@@ -25,9 +26,10 @@ export function App() {
   const path = usePath();
   const coast = path === "/simulator/coast";
   const faults = path === "/simulator/faults";
+  const reuse = path === "/simulator/reuse";
   const lab = path === "/lab";
   const simulator = path === "/simulator" || coast;
-  const dynamics = !simulator && !faults && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
+  const dynamics = !simulator && !faults && !reuse && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
@@ -45,21 +47,23 @@ export function App() {
       ? "Icarus · Lab"
       : faults
         ? "Icarus · Fault matrix"
-        : simulator
-          ? "Icarus · Simulator"
-          : dynamics
-            ? "Icarus · Rocket Dynamics"
-            : "Icarus";
-  }, [dynamics, faults, lab, simulator]);
+        : reuse
+          ? "Icarus · Reuse explorer"
+          : simulator
+            ? "Icarus · Simulator"
+            : dynamics
+              ? "Icarus · Rocket Dynamics"
+              : "Icarus";
+  }, [dynamics, faults, lab, reuse, simulator]);
 
   const stage = dynamics || simulator;
-  const interior = stage || lab || faults;
+  const interior = stage || lab || faults || reuse;
 
   return (
     <div className={interior ? "site" : "site is-cover"}>
       <TopBar
         dynamics={dynamics}
-        current={lab ? "lab" : faults || simulator ? "simulator" : dynamics ? "dynamics" : ""}
+        current={lab ? "lab" : faults || reuse || simulator ? "simulator" : dynamics ? "dynamics" : ""}
         asking={asking}
         onAsk={() => setAsking((open) => !open)}
       />
@@ -69,6 +73,8 @@ export function App() {
             <LabPage />
           ) : faults ? (
             <FaultMatrixPage />
+          ) : reuse ? (
+            <ReuseExplorerPage />
           ) : coast ? (
             <CoastLook />
           ) : simulator ? (

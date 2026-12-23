@@ -3,7 +3,7 @@
  * Rocket Dynamics smoke sweep.
  *
  * Discovers every ready scene from sim/src/catalog.ts, then visits those
- * routes plus /, /simulator, and /simulator/coast. Does not depend on a
+ * routes plus /, /simulator, /simulator/coast, /simulator/faults, /simulator/reuse, and /lab. Does not depend on a
  * Playwright install inside sim/package.json.
  */
 
@@ -35,6 +35,7 @@ const EXTRA_PAGES = [
   },
   { id: "coast", chapter: "site", path: "/simulator/coast", kind: "coast" },
   { id: "faults", chapter: "site", path: "/simulator/faults", kind: "faults" },
+  { id: "reuse", chapter: "site", path: "/simulator/reuse", kind: "reuse" },
   { id: "lab", chapter: "site", path: "/lab", kind: "lab" },
 ];
 
@@ -363,6 +364,17 @@ async function inspectPage(page, target, viewport) {
           }
         }
       }
+      if (kind === "reuse") {
+        const charts = [...document.querySelectorAll(".reuse-chart .chart canvas")];
+        if (charts.length < 3) failures.push(`reuse explorer expected 3 charts, found ${charts.length}`);
+        for (const canvas of charts) {
+          const box = canvas.getBoundingClientRect();
+          if (!(box.width > 80 && box.height > 60)) {
+            failures.push(`reuse chart canvas too small: ${Math.round(box.width)}x${Math.round(box.height)}`);
+          }
+        }
+        if (!document.querySelector(".reuse-table")) failures.push("reuse explorer comparison table is missing");
+      }
       if (needsChart) {
         const ok = chartCanvases.some((box) => box.width > 100 && box.height > 80);
         if (!ok) {
@@ -383,7 +395,7 @@ async function inspectPage(page, target, viewport) {
       );
       if (kind === "home") {
         if (stageCanvases.length === 0) failures.push("landing canvas is missing");
-      } else if (kind !== "lab" && kind !== "faults") {
+      } else if (kind !== "lab" && kind !== "faults" && kind !== "reuse") {
         if (stageCanvases.length === 0) failures.push("3D stage canvas is missing");
         for (const canvas of stageCanvases) {
           const box = canvas.getBoundingClientRect();
@@ -534,6 +546,16 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
               const box = chart.getBoundingClientRect();
               return box.width > 80 && box.height > 80;
             }
+            if (kind === "reuse") {
+              const h1 = document.querySelector("h1")?.textContent?.trim() || "";
+              if (!h1 || h1 === "Loading") return false;
+              const charts = [...document.querySelectorAll(".reuse-chart .chart canvas")];
+              if (charts.length < 3) return false;
+              return charts.every((chart) => {
+                const box = chart.getBoundingClientRect();
+                return box.width > 80 && box.height > 60;
+              });
+            }
             const stage = document.querySelector("canvas");
             if (!stage) return false;
             const stageBox = stage.getBoundingClientRect();
@@ -553,7 +575,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
         snapshot = await inspectPage(page, target, viewport);
         failures.push(...snapshot.failures);
 
-        if (mobile || target.kind === "lab" || target.kind === "faults" || target.id === "simulator-matrix") {
+        if (mobile || target.kind === "lab" || target.kind === "faults" || target.kind === "reuse" || target.id === "simulator-matrix") {
           if (snapshot.scrollWidth > snapshot.innerWidth + 1) {
             failures.push(
               `horizontal overflow: scrollWidth ${snapshot.scrollWidth} > innerWidth ${snapshot.innerWidth} + 1`,
@@ -673,6 +695,7 @@ async function main() {
                   page.path === "/" ||
                   page.path === "/simulator" ||
                   page.path === "/simulator/faults" ||
+                  page.path === "/simulator/reuse" ||
                   page.path === "/lab",
               )),
         ].filter((target) => {

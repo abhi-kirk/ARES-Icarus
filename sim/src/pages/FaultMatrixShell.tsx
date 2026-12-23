@@ -87,9 +87,14 @@ export function FaultMatrixFrame({
             <p className="fm-kicker">Simulator</p>
             <h1>Fault matrix</h1>
           </div>
-          <a className="fm-back" href="/simulator" onClick={(event) => follow(event, "/simulator")}>
-            Back to Simulator
-          </a>
+          <div className="fm-head-links">
+            <a className="fm-back" href="/simulator/reuse" onClick={(event) => follow(event, "/simulator/reuse")}>
+              Reuse explorer
+            </a>
+            <a className="fm-back" href="/simulator" onClick={(event) => follow(event, "/simulator")}>
+              Back to Simulator
+            </a>
+          </div>
         </div>
         <p className="fm-lead">
           Each mark is one landing of the same hop under PID, MPC, or SCvx. A fault starts at a
