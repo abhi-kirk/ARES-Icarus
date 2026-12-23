@@ -106,3 +106,23 @@ target_include_directories(IcarusStream PRIVATE src)
 add_executable(AttitudeTest src/dynamics/attitude_test.cpp)
 target_link_libraries(AttitudeTest PRIVATE icarus_dynamics)
 target_include_directories(AttitudeTest PRIVATE src)
+
+set(ICARUS_PROJECT_TARGETS
+  icarus_math
+  icarus_config
+  icarus_dynamics
+  icarus_control
+  icarus_guidance
+  environment
+  icarus_sim
+  IcarusStream
+  AttitudeTest
+)
+if(ICARUS_WITH_RERUN)
+  list(APPEND ICARUS_PROJECT_TARGETS Icarus)
+endif()
+foreach(_target IN LISTS ICARUS_PROJECT_TARGETS)
+  target_compile_options(${_target} PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra>
+  )
+endforeach()

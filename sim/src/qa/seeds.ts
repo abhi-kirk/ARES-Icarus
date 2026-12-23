@@ -34,7 +34,7 @@ export function missingSeeds(): string[] {
   return missing;
 }
 
-if (import.meta.env.DEV) {
+if (import.meta.env?.DEV) {
   const missing = missingSeeds();
   if (missing.length > 0) console.warn("Q&A seeds missing", missing);
 }
