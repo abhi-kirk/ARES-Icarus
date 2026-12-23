@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { Line, RoundedBox } from "@react-three/drei";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Color, ExtrudeGeometry, Shape, type Group, type Mesh, type MeshPhysicalMaterial } from "three";
 import { hardFlights, reliabilityAt } from "../reliabilityPlant";
 import { getKnobs, getScene, getTime } from "../sceneStore";
@@ -101,6 +101,12 @@ export function FatigueCouponRig({ onPointerDown, onPointerOver, onPointerOut }:
   const bars = useRef<(Mesh | null)[]>([]);
   const lowerGeo = useMemo(() => couponHalf(false), []);
   const upperGeo = useMemo(() => couponHalf(true), []);
+  useEffect(() => {
+    return () => {
+      lowerGeo.dispose();
+      upperGeo.dispose();
+    };
+  }, [lowerGeo, upperGeo]);
   const handlers = { onPointerDown, onPointerOver, onPointerOut };
 
   useFrame(() => {

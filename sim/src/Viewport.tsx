@@ -281,6 +281,13 @@ function Picture({ orbit, onBodyDrag }: { orbit: RefObject<OrbitRig | null>; onB
     [],
   );
 
+  useEffect(() => {
+    return () => {
+      sleeve.dispose();
+      flameMat.dispose();
+    };
+  }, [sleeve, flameMat]);
+
   useFrame((state) => {
     const scene = getScene();
     const knobs = getKnobs();

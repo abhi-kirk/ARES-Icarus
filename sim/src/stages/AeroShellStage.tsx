@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { Line } from "@react-three/drei";
-import { useMemo, useRef, type ComponentRef } from "react";
+import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import {
   CatmullRomCurve3,
   Color,
@@ -146,6 +146,13 @@ export function AeroShellStage() {
   const bowCap = useMemo(bowGeometry, []);
   const collar = useMemo(collarGeometry, []);
   const shieldShell = useMemo(shieldGeometry, []);
+  useEffect(() => {
+    return () => {
+      bowCap.dispose();
+      collar.dispose();
+      shieldShell.dispose();
+    };
+  }, [bowCap, collar, shieldShell]);
   const ascentCurves = useMemo(
     () =>
       FLOW_LAYERS.flatMap((layer) => [

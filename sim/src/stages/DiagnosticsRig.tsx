@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { Line, RoundedBox } from "@react-three/drei";
-import { useMemo, useRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { DoubleSide, LatheGeometry, Vector2, Vector3, type Group, type Mesh, type MeshPhysicalMaterial } from "three";
 import { delayCountAt, residualMag } from "../reliabilityPlant2";
 import { getKnobs, getScene, getTime } from "../sceneStore";
@@ -143,6 +143,12 @@ export function DiagnosticsRig({ onPointerDown, onPointerOver, onPointerOut }: D
   const delayTick = useRef<Mesh>(null);
   const bell = useMemo(raoBell, []);
   const nose = useMemo(noseCone, []);
+  useEffect(() => {
+    return () => {
+      bell.dispose();
+      nose.dispose();
+    };
+  }, [bell, nose]);
   const healthyLine = useMemo(() => Array.from({ length: BELL_N }, () => new Vector3()), []);
   const faultLine = useMemo(() => Array.from({ length: BELL_N }, () => new Vector3()), []);
   const handlers = { onPointerDown, onPointerOver, onPointerOut };

@@ -299,6 +299,12 @@ function Plasma({ glow, flow }: { glow: number; flow: Vector3 }) {
     });
     return copy;
   }, [gltf.scene, shell]);
+  useEffect(() => {
+    return () => {
+      shell.dispose();
+      wake.dispose();
+    };
+  }, [shell, wake]);
   useFrame((state) => {
     shell.uniforms.glow.value = glow;
     // The face in front, along the velocity, is the one in the air.
@@ -436,6 +442,12 @@ function ColdGas({
     return tube;
   }, []);
   const materials = useMemo(() => GAS_JETS.map(() => gasMaterial()), []);
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      for (const material of materials) material.dispose();
+    };
+  }, [geometry, materials]);
   const up = useMemo(() => new Vector3(0, 1, 0), []);
   const dir = useMemo(() => new Vector3(), []);
   const lever = useMemo(() => new Vector3(), []);
@@ -565,6 +577,13 @@ function CoastScene({
   const jet = useRef({ power: 0, x: 0, y: 1, z: 0 });
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
+
+  useEffect(() => {
+    return () => {
+      sheath.dispose();
+      core.dispose();
+    };
+  }, [sheath, core]);
 
   useEffect(() => {
     scene.background = new Color("#020308");

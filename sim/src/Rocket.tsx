@@ -1,4 +1,4 @@
-import { useMemo, type RefObject } from "react";
+import { useEffect, useMemo, type RefObject } from "react";
 import { DoubleSide, LatheGeometry, Vector2 } from "three";
 import type { Mesh, ShaderMaterial } from "three";
 
@@ -81,6 +81,11 @@ function Engines({ geometry }: { geometry: LatheGeometry }) {
 
 export function Rocket({ flameRef, flameMat }: { flameRef: RefObject<Mesh | null>; flameMat: ShaderMaterial }) {
   const bell = useMemo(bellGeometry, []);
+  useEffect(() => {
+    return () => {
+      bell.dispose();
+    };
+  }, [bell]);
   const paint = { color: PAINT, metalness: 0.14, roughness: 0.46, clearcoat: 0.2 };
   const soot = { color: SOOT, metalness: 0.18, roughness: 0.62 };
   const legAngles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];

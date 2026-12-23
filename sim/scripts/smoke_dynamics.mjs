@@ -27,6 +27,12 @@ const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrom
 const EXTRA_PAGES = [
   { id: "home", chapter: "site", path: "/", kind: "home" },
   { id: "simulator", chapter: "site", path: "/simulator", kind: "simulator" },
+  {
+    id: "simulator-matrix",
+    chapter: "site",
+    path: "/simulator?preset=matrix&controller=mpc&fault_type=thrust_drop&fault_time=6&fault_severity=0.3",
+    kind: "simulator",
+  },
   { id: "coast", chapter: "site", path: "/simulator/coast", kind: "coast" },
   { id: "faults", chapter: "site", path: "/simulator/faults", kind: "faults" },
   { id: "lab", chapter: "site", path: "/lab", kind: "lab" },
@@ -321,8 +327,14 @@ async function inspectPage(page, target, viewport) {
       if (!title) failures.push("document title is empty");
 
       const path = window.location.pathname.replace(/\/$/, "") || "/";
-      const want = expectedPath.replace(/\/$/, "") || "/";
+      const want = (expectedPath.indexOf("?") >= 0 ? expectedPath.slice(0, expectedPath.indexOf("?")) : expectedPath).replace(/\/$/, "") || "/";
       if (path !== want) failures.push(`landed on ${path}, expected ${want}`);
+      if (expectedPath.indexOf("?") >= 0) {
+        const wantSearch = expectedPath.slice(expectedPath.indexOf("?"));
+        if (window.location.search !== wantSearch) {
+          failures.push(`landed on search ${window.location.search || "(none)"}, expected ${wantSearch}`);
+        }
+      }
 
       const chartCanvases = [...document.querySelectorAll(".chart canvas")].map((canvas) => {
         const box = canvas.getBoundingClientRect();
@@ -541,7 +553,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
         snapshot = await inspectPage(page, target, viewport);
         failures.push(...snapshot.failures);
 
-        if (mobile || target.kind === "lab") {
+        if (mobile || target.kind === "lab" || target.kind === "faults" || target.id === "simulator-matrix") {
           if (snapshot.scrollWidth > snapshot.innerWidth + 1) {
             failures.push(
               `horizontal overflow: scrollWidth ${snapshot.scrollWidth} > innerWidth ${snapshot.innerWidth} + 1`,

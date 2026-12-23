@@ -493,6 +493,15 @@ function Scene({
     [],
   );
 
+  useEffect(() => {
+    return () => {
+      sheathMat.dispose();
+      coreMat.dispose();
+      waterMat.dispose();
+      skyMat.dispose();
+    };
+  }, [sheathMat, coreMat, waterMat, skyMat]);
+
   useFrame((state) => {
     waterMat.uniforms.uTime.value = state.clock.elapsedTime;
     const current = latest.current;

@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Color, DoubleSide, LatheGeometry, Vector2, type Group, type Mesh, type MeshPhysicalMaterial } from "three";
 import { FREQ_PAD, freqBode, freqSampleAt } from "../frequencyPlant";
 import { loopRowAt, loopRowsFor } from "../loopPlant";
@@ -50,6 +50,11 @@ export function FlexBendingRocket({ onPointerDown, onPointerOver, onPointerOut }
   const root = useRef<Group>(null);
   const nodes = useRef<(Group | null)[]>([]);
   const bell = useMemo(raoBell, []);
+  useEffect(() => {
+    return () => {
+      bell.dispose();
+    };
+  }, [bell]);
   const handlers = { onPointerDown, onPointerOver, onPointerOut };
 
   useFrame(() => {

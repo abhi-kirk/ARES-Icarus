@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
   DoubleSide,
@@ -63,6 +63,12 @@ export function TankCutawayRocket({ onPointerDown, onPointerOver, onPointerOut }
   const ring = useRef<Mesh>(null);
   const bell = useMemo(raoBell, []);
   const nose = useMemo(noseCone, []);
+  useEffect(() => {
+    return () => {
+      bell.dispose();
+      nose.dispose();
+    };
+  }, [bell, nose]);
   const handlers = { onPointerDown, onPointerOver, onPointerOut };
 
   useFrame((state) => {

@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { Line, RoundedBox } from "@react-three/drei";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, LatheGeometry, Vector2, type Group, type Mesh } from "three";
 import { rowsFor } from "../scenes";
 import { getKnobs, getScene, getTime } from "../sceneStore";
@@ -49,6 +49,11 @@ export function ActuatorLagRig({ onPointerDown, onPointerOver, onPointerOut }: D
   const flame = useRef<Mesh>(null);
   const ceiling = useRef<Mesh>(null);
   const bell = useMemo(raoBell, []);
+  useEffect(() => {
+    return () => {
+      bell.dispose();
+    };
+  }, [bell]);
   const handlers = { onPointerDown, onPointerOver, onPointerOut };
 
   const ceilingY = BAR_BASE + forceH(LIMIT);

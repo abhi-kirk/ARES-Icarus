@@ -8,7 +8,11 @@ type Storage = {
 const LEDGER = "ledger";
 
 export class Gate {
-  constructor(private state: { storage: Storage }) {}
+  private state: { storage: Storage };
+
+  constructor(state: { storage: Storage }) {
+    this.state = state;
+  }
 
   async fetch(request: Request): Promise<Response> {
     const body = (await request.json()) as { op?: string; kind?: Kind; sid?: string; ip?: string; ticket?: number };

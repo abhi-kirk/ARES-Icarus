@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { DoubleSide, LatheGeometry, Vector2, type Group, type Mesh, type MeshPhysicalMaterial } from "three";
 import { getKnobs, getScene } from "../sceneStore";
 
@@ -49,6 +49,11 @@ export function BlockDiagramRig({ onPointerDown, onPointerOver, onPointerOut }: 
   const trunk = useRef<Mesh>(null);
   const bells = useRef<(Mesh | null)[]>([]);
   const bell = useMemo(raoBell, []);
+  useEffect(() => {
+    return () => {
+      bell.dispose();
+    };
+  }, [bell]);
   const handlers = { onPointerDown, onPointerOver, onPointerOut };
 
   useFrame((state) => {

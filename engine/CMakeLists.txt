@@ -107,6 +107,10 @@ add_executable(AttitudeTest src/dynamics/attitude_test.cpp)
 target_link_libraries(AttitudeTest PRIVATE icarus_dynamics)
 target_include_directories(AttitudeTest PRIVATE src)
 
+add_executable(ConfigTest src/config/config_test.cpp)
+target_link_libraries(ConfigTest PRIVATE icarus_config)
+target_include_directories(ConfigTest PRIVATE src)
+
 set(ICARUS_PROJECT_TARGETS
   icarus_math
   icarus_config
@@ -117,6 +121,7 @@ set(ICARUS_PROJECT_TARGETS
   icarus_sim
   IcarusStream
   AttitudeTest
+  ConfigTest
 )
 if(ICARUS_WITH_RERUN)
   list(APPEND ICARUS_PROJECT_TARGETS Icarus)
