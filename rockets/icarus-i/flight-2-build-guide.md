@@ -46,8 +46,8 @@ flowchart TD
 | **Blue Raven 2** | [`01-blue-raven-2-board-3326.jpg`](photos/03-flight2-avionics/01-blue-raven-2-board-3326.jpg) | Standard form factor, S/N label `3326`, silkscreen `7/24/2025`, `PB Supercapacitors 5V 0.1F`, micro-USB port, 6-pin green screw terminal (`+In`, `Gnd`, `Apo`, `Main`, `3rd`, `4th`), 2 corner mounting holes. |
 | **Magnetic Switch + Magnets** | [`02-magnetic-switch-and-magnet.jpg`](photos/03-flight2-avionics/02-magnetic-switch-and-magnet.jpg) | Featherweight Magnetic Switch (`05/2823`, marked `Mag <->`), solder pads (`+In`, `Out`, `Gnd`, `Gnd`), plus cylindrical rare-earth magnet(s). |
 | **Mounting Hardware** | [`03-mounting-hardware-screws-nuts-standoffs.jpg`](photos/03-flight2-avionics/03-mounting-hardware-screws-nuts-standoffs.jpg) | 2× pan-head machine screws, 2× hex nuts, 2× white nylon standoffs/spacers. |
-| **1S LiPo Battery** | [`04-eflite-1s-150mah-lipo-battery.jpg`](photos/03-flight2-avionics/04-eflite-1s-150mah-lipo-battery.jpg) | E-flite 1S 3.7 V 150 mAh 25C (`EFLB1501S25`, 0.5 Wh, 3C max charge rate), white 2-pin JST-PH 2.0 plug with black protective cap. |
-| **Dual Battery USB Charger** | [`05-dual-battery-usb-charger.jpg`](photos/03-flight2-avionics/05-dual-battery-usb-charger.jpg) | Red Featherweight charger PCB, micro-USB input, 2 white battery headers (`J1` JST-PH 2.0 matching the E-flite pack + smaller 2-pin header), `LED1` and `LED2`. |
+| **1S LiPo Battery + Pigtail** | [`04-eflite-1s-150mah-lipo-battery.jpg`](photos/03-flight2-avionics/04-eflite-1s-150mah-lipo-battery.jpg) | E-flite 1S 3.7 V 150 mAh 25C (`EFLB1501S25`, 0.5 Wh, 3C max charge rate), leadless stick pack with a permanent black tab-guard end-cap and exposed white 2-pin Ultra Micro (`JST-PH 1.25 mm`) plug — **plus** the red/black mating pigtail coiled alongside it in the bag. |
+| **Dual Battery USB Charger** | [`05-dual-battery-usb-charger.jpg`](photos/03-flight2-avionics/05-dual-battery-usb-charger.jpg) | Red Featherweight charger PCB, micro-USB input, 2 white battery headers (larger 2.0 mm `JP3` under `LED1` + smaller 1.25 mm `J1` under `LED2` matching the E-flite pack), `LED1` and `LED2`. |
 | **Default Output Program Card** | [`06-default-output-program-card.jpg`](photos/03-flight2-avionics/06-default-output-program-card.jpg) | Factory program reference (Updated March 2023). |
 | **Quick Start Guide Card** | [`07-quick-start-guide-wiring-and-template.jpg`](photos/03-flight2-avionics/07-quick-start-guide-wiring-and-template.jpg) | Wiring schematic + 1:1 mounting template (`1.15" × 0.5"` hole centers). |
 
@@ -55,7 +55,7 @@ flowchart TD
 
 The 7 photos above cover the core modules, but check the packaging or your bench for these supporting items:
 
-1. **Battery mating pigtail (2-pin JST-PH 2.0 female with red/black wires):** Featherweight's Power Starter Kit normally includes a battery connector with leads. Confirm whether it is in the bag before cutting/soldering anything.
+1. **Battery mating pigtail (2-pin `JST-PH 1.25 mm` female with red/black wires):** Already present in the `04` battery bag (coiled beneath the pack). Verify polarity against the charger/battery before soldering.
 2. **Micro-USB cable:** Needed to power the red Dual Battery Charger from a USB port or 5 V wall adapter (not pictured).
 3. **Soldering supplies & hookup wire:** The Magnetic Switch has flat solder pads (no screw terminals), so you will need a soldering iron, rosin-core solder, `22–24 AWG` stranded hookup wire (red/black), and heat-shrink tubing.
 4. **Small flat-head jeweler's screwdriver:** Fits the Blue Raven 2's green screw terminals.
@@ -78,15 +78,15 @@ The 7 photos above cover the core modules, but check the packaging or your bench
 
 ### Session A1: Charge the 1S LiPo & install the phone app
 
-1. **Keep the black cap on the LiPo plug** whenever it is not connected to the charger or harness. Never let exposed battery pins or bare leads touch.
+1. **Leave the black end-cap on the LiPo permanently.** That black plastic piece is the protective housing over the LiPo pouch tabs; the white 2-pin plug sticking out of it is already open and ready to plug in. Never pull on the pouch or pry off the black housing, and never let the exposed contacts touch metal.
 2. **Charge the 150 mAh LiPo using the red charger board (`05`):**
-   - Plug a micro-USB cable into the red Featherweight Dual Battery Charger and connect it to a standard 5 V USB port.
-   - Remove the black cap from the E-flite `1S 150 mAh` battery (`04`) and plug it gently into the matching larger 2-pin header (`J1`) on the charger (keyed — do not force it into the smaller 2-pin port).
-   - Check the status LED for that port:
+   - Plug a micro-USB cable into the red Featherweight Dual Battery Charger and connect it to a standard 5 V USB port (`LED1` and `LED2` glow **Orange**).
+   - Gently seat the white 2-pin plug on the end of the E-flite `1S 150 mAh` battery (`04`) into the matching smaller 2-pin header (`J1`, on the right under `LED2` — `+` red/positive side on the left, `-` black/negative side on the right). It is keyed; do not force it into the larger left-hand header (`JP3`).
+   - Check the status LED for that port (`LED2`):
      - **Orange:** USB power active, no battery detected.
      - **Red:** Charging.
      - **Green:** Fully charged (~4.20 V).
-   - Unplug the battery once green and put the black protective cap back on until Session A2/A3. Never leave a LiPo charging unattended.
+   - Unplug the battery cleanly by gripping the plastic housing (not the pouch) once green. Never leave a LiPo charging unattended.
 3. **Install the `Featherweight UI` app** on your phone (iOS App Store or Google Play).
    - **Important:** Do **not** try to pair the Blue Raven 2 in your phone's system Bluetooth settings menu. All discovery and connection happen inside the **Featherweight UI** app directly.
    - **Stick with the stock E-flite 1S 150 mAh pack (`04`):** Do not substitute a protected tracker LiPo — protection circuits can shut off under load and drop power mid-flight.
@@ -96,7 +96,7 @@ The 7 photos above cover the core modules, but check the packaging or your bench
 ### Session A2: Wire the Magnetic Switch & battery harness
 
 > [!warning] Verify battery pigtail polarity before applying power
-> Third-party 2-pin JST-PH pigtails do not all follow the same color convention (`red = +`, `black = -`). Before powering anything up, test-fit the unpowered pigtail next to the E-flite battery plug and confirm **red meets red (`+`)** and **black meets black (`-`)**. Reversed polarity can permanently damage the Magnetic Switch or the Blue Raven 2.
+> Third-party 2-pin `JST-PH 1.25 mm` pigtails do not all follow the same color convention (`red = +`, `black = -`). Before powering anything up, test-fit the unpowered pigtail next to the E-flite battery plug and confirm **red meets red (`+`)** and **black meets black (`-`)**. Reversed polarity can permanently damage the Magnetic Switch or the Blue Raven 2.
 
 #### How the Blue Raven 2 & Magnetic Switch connect
 
@@ -173,14 +173,19 @@ The Featherweight Magnetic Switch (`02`) is a **high-side electronic switch**: i
    - **Two-flight flash limit:** Onboard flash holds only **two flights**. Download **summary, low-rate, high-rate, and deploy-settings** workbooks completely before starting another sim or powering off. (High-rate downloads over BLE can take **10+ minutes**.)
    - Export/share the **`.xlsx`** files to your Mac. High-rate (`500 Hz`) and low-rate (`50 Hz`) rows align on the **`Sync`** column. Check Excel timestamps against the actual flight/test clock — earlier app builds could stamp download time instead of flight time.
    - Confirm you can load the `.xlsx` sheets with `rockets/sim/.venv/bin/python -m hprsim.compare` (see [`rockets/sim/README.md`](../sim/README.md)) so column names and `Sync` alignment are verified before launch day.
-4. **Power down & verify gyro reset:** After the sim, power-cycle the Raven, wait ~10 seconds for prelaunch mode, and confirm **gyros return green** with the board still (gyros can sit red after a sim until reset). Then toggle the Magnetic Switch **off** with the marked OFF face (verify both LEDs go dark and Bluetooth disconnects), unplug the 1S LiPo, and put the black protective cap back on for storage.
+4. **Power down & verify gyro reset:** After the sim, power-cycle the Raven, wait ~10 seconds for prelaunch mode, and confirm **gyros return green** with the board still (gyros can sit red after a sim until reset). Then toggle the Magnetic Switch **off** with the marked OFF face (verify both LEDs go dark and Bluetooth disconnects), unplug the 1S LiPo by its plastic housing, and store the pack safely away from conductive metal.
 
 ---
 
 ## Phase B: Electronics bay build & airframe integration
 
-> [!note] Measure exact lengths & clearances when opening the bag
-> The bay hardware is now on hand (`photos/04-flight2-ebay/`). Before epoxying the Stiffy and switch band, measure and record the coupler length, Stiffy length, switch band width, sled dimensions, and assembled dry mass so the OpenRocket / `rockets/sim` preflight uses exact numbers.
+> [!note] Measured bay dimensions (2026-12-23)
+> - **Coupler:** `20.3 cm` (`203 mm`) long, `1.0 mm` wall
+> - **Stiffy:** `19.0 cm` (`190 mm`) long, `3.0 mm` wall → centered with **`6.5 mm` (`0.65 cm`)** equal recess at both ends
+> - **Switch band:** `100 mm` OD, `1.3 mm` wall, **`24.8 mm`** axial length → centered with **`89.1 mm` (`8.91 cm`)** exposed shoulder on each end
+> - **Sled:** `18.8 cm` long × `8.1 cm` wide
+> - **Payload-to-bay rivet stack:** `1.5 mm` (payload) + `1.0 mm` (coupler) + `3.0 mm` (Stiffy) = **`5.5 mm`** total wall thickness (use **`5 mm × 8.5 mm`** nylon push rivets, `8.5 mm` under-head shank; the L1 `6.5 mm` rivets are too short)
+> - Still to log once assembled: total bay dry mass.
 
 ### Session B1: Inspect, dry-fit & assemble the LOC 3.90" bay
 
