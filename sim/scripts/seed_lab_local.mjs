@@ -208,6 +208,7 @@ function selectFleet(manifest, limit) {
   const falcon = flights.filter((flight) => flight.kind === "flight" || flight.vehicle === "falcon");
   const starship = flights.filter((flight) => flight.kind === "starship" || flight.vehicle === "starship");
   falcon.sort((a, b) => String(a.launch_utc || a.flight_id).localeCompare(String(b.launch_utc || b.flight_id)));
+  starship.sort((a, b) => String(a.launch_utc || a.flight_id).localeCompare(String(b.launch_utc || b.flight_id)));
   const chosenFalcon = limit === null ? falcon : falcon.slice(-limit);
   return [...chosenFalcon, ...starship];
 }

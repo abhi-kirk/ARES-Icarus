@@ -12,6 +12,9 @@ const CoastLook = lazy(() => import("./pages/CoastLook").then((mod) => ({ defaul
 const SimulatorPage = lazy(() => import("./pages/Simulator").then((mod) => ({ default: mod.SimulatorPage })));
 const LabPage = lazy(() => import("./pages/Lab").then((mod) => ({ default: mod.LabPage })));
 const FailureAtlasPage = lazy(() => import("./pages/FailureAtlas").then((mod) => ({ default: mod.FailureAtlasPage })));
+const SystemsFaultTreePage = lazy(() =>
+  import("./pages/SystemsFaultTree").then((mod) => ({ default: mod.SystemsFaultTreePage })),
+);
 const FaultMatrixPage = lazy(() => import("./pages/FaultMatrix").then((mod) => ({ default: mod.FaultMatrixPage })));
 const ReuseExplorerPage = lazy(() => import("./pages/ReuseExplorer").then((mod) => ({ default: mod.ReuseExplorerPage })));
 
@@ -29,7 +32,8 @@ export function App() {
   const faults = path === "/simulator/faults";
   const reuse = path === "/simulator/reuse";
   const atlas = path === "/lab/failures";
-  const lab = path === "/lab" || atlas;
+  const systems = path === "/lab/systems";
+  const lab = path === "/lab" || atlas || systems;
   const simulator = path === "/simulator" || coast;
   const dynamics = !simulator && !faults && !reuse && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
   const [asking, setAsking] = useState(false);
@@ -47,8 +51,10 @@ export function App() {
   useEffect(() => {
     document.title = atlas
       ? "Icarus · Failure atlas"
-      : lab
-        ? "Icarus · Lab"
+      : systems
+        ? "Icarus · Subsystem fault tree"
+        : lab
+          ? "Icarus · Lab"
         : faults
         ? "Icarus · Fault matrix"
         : reuse
@@ -58,7 +64,7 @@ export function App() {
             : dynamics
               ? "Icarus · Rocket Dynamics"
               : "Icarus";
-  }, [atlas, dynamics, faults, lab, reuse, simulator]);
+  }, [atlas, dynamics, faults, lab, reuse, simulator, systems]);
 
   const stage = dynamics || simulator;
   const interior = stage || lab || faults || reuse;
@@ -75,6 +81,8 @@ export function App() {
         <Suspense fallback={faults ? <FaultMatrixFallback /> : <RouteFallback />}>
           {atlas ? (
             <FailureAtlasPage />
+          ) : systems ? (
+            <SystemsFaultTreePage />
           ) : lab ? (
             <LabPage />
           ) : faults ? (

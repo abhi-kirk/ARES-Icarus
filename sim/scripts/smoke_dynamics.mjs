@@ -3,7 +3,7 @@
  * Rocket Dynamics smoke sweep.
  *
  * Discovers every ready scene from sim/src/catalog.ts, then visits those
- * routes plus /, /simulator, /simulator/coast, /simulator/faults, /simulator/reuse, /lab, and /lab/failures. Does not depend on a
+ * routes plus /, /simulator, /simulator/coast, /simulator/faults, /simulator/reuse, /lab, /lab/failures, and /lab/systems. Does not depend on a
  * Playwright install inside sim/package.json.
  */
 
@@ -38,6 +38,7 @@ const EXTRA_PAGES = [
   { id: "reuse", chapter: "site", path: "/simulator/reuse", kind: "reuse" },
   { id: "lab", chapter: "site", path: "/lab", kind: "lab" },
   { id: "atlas", chapter: "site", path: "/lab/failures", kind: "atlas" },
+  { id: "systems", chapter: "site", path: "/lab/systems", kind: "systems" },
 ];
 
 function parseArgs(argv) {
@@ -354,6 +355,18 @@ async function inspectPage(page, target, viewport) {
           }
         }
       }
+      if (kind === "systems") {
+        const charts = [...document.querySelectorAll(".ft-chart canvas")];
+        if (!document.querySelector(".ft-tree")) failures.push("fault tree hierarchy is missing");
+        if (!document.querySelector(".ft-table")) failures.push("minimal cut set table is missing");
+        if (charts.length < 2) failures.push(`fault tree expected 2 charts, found ${charts.length}`);
+        for (const canvas of charts) {
+          const box = canvas.getBoundingClientRect();
+          if (!(box.width > 80 && box.height > 60)) {
+            failures.push(`fault tree chart canvas too small: ${Math.round(box.width)}x${Math.round(box.height)}`);
+          }
+        }
+      }
       if (kind === "lab") {
         const tabs = [...document.querySelectorAll(".lab-tab")].map((node) => (node.textContent || "").trim());
         if (tabs.length < 4) failures.push(`lab tab bar is missing, found ${tabs.length} tabs`);
@@ -409,7 +422,7 @@ async function inspectPage(page, target, viewport) {
       );
       if (kind === "home") {
         if (stageCanvases.length === 0) failures.push("landing canvas is missing");
-      } else if (kind !== "lab" && kind !== "faults" && kind !== "reuse" && kind !== "atlas") {
+      } else if (kind !== "lab" && kind !== "faults" && kind !== "reuse" && kind !== "atlas" && kind !== "systems") {
         if (stageCanvases.length === 0) failures.push("3D stage canvas is missing");
         for (const canvas of stageCanvases) {
           const box = canvas.getBoundingClientRect();
@@ -727,7 +740,8 @@ async function main() {
                   page.path === "/simulator/faults" ||
                   page.path === "/simulator/reuse" ||
                   page.path === "/lab" ||
-                  page.path === "/lab/failures",
+                  page.path === "/lab/failures" ||
+                  page.path === "/lab/systems",
               )),
         ].filter((target) => {
           if (opts.limit === null) return true;

@@ -91,6 +91,9 @@ export function FaultMatrixFrame({
             <a className="fm-back" href="/simulator/reuse" onClick={(event) => follow(event, "/simulator/reuse")}>
               Reuse explorer
             </a>
+            <a className="fm-back" href="/lab/systems" onClick={(event) => follow(event, "/lab/systems")}>
+              Subsystem fault tree
+            </a>
             <a className="fm-back" href="/simulator" onClick={(event) => follow(event, "/simulator")}>
               Back to Simulator
             </a>

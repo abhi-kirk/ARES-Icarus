@@ -7,7 +7,7 @@
     "dev": "vite --port 5174 --host 127.0.0.1 --strictPort",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --import ./scripts/ts_register.mjs --test src/scenes.test.ts src/chartOption.test.ts src/content/reading.test.ts src/tutor/tutor.test.ts src/flight/*.test.ts src/lab/labCharts.test.ts src/lab/failureCharts.test.ts worker/lab.test.mjs worker/chat.test.mjs"
+    "test": "node --experimental-strip-types --import ./scripts/ts_register.mjs --test src/scenes.test.ts src/chartOption.test.ts src/content/reading.test.ts src/tutor/tutor.test.ts src/flight/*.test.ts src/lab/labCharts.test.ts src/lab/failureCharts.test.ts src/lab/faultTree.test.ts src/lab/faultTreeCharts.test.ts worker/lab.test.mjs worker/chat.test.mjs"
   },
   "dependencies": {
     "@newkrok/three-particles": "^2.2.0",

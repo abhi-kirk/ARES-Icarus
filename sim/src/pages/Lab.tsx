@@ -36,7 +36,7 @@ type SeriesState<T> =
 
 const TABS: { id: LabTab; label: string }[] = [
   { id: "falcon", label: "Falcon Fleet" },
-  { id: "starship", label: "Starship 14 & 15" },
+  { id: "starship", label: "Starship" },
   { id: "cloud", label: "Landing Cloud" },
   { id: "icarus", label: "Icarus-I" },
 ];
@@ -321,7 +321,14 @@ export function LabPage() {
   );
 
   const starshipReady = starship.status === "ready" && isFleetFlight(starship.data) ? starship.data : null;
-  const starshipReturn = starshipReady?.series.some((row) => row.t_s >= 70000) ?? false;
+  const starshipReturnRows = starshipReady?.series.filter((row) => row.t_s >= 70000) ?? [];
+  const starshipReturn = starshipReturnRows.length > 0;
+  const starshipReturnWindow = starshipReturn
+    ? {
+        min: Math.floor(starshipReturnRows[0].t_s) - 10,
+        max: Math.ceil(starshipReturnRows[starshipReturnRows.length - 1].t_s) + 10,
+      }
+    : null;
   const falconReady = falcon.status === "ready" && isFalconCloud(falcon.data) ? falcon.data : null;
   const asds = falconReady ? touchdownStats(falconReady.flights, "ASDS") : null;
   const rtls = falconReady ? touchdownStats(falconReady.flights, "RTLS") : null;
@@ -344,7 +351,7 @@ export function LabPage() {
         <h1>Flight Records</h1>
         <p className="lab-lead">
           The catalog lists the flights this host is allowed to show. A Falcon series is one booster return drawn at
-          one sample a second, with webcast gaps left open. Starship Flights 14 and 15 keep their recorded cutoffs,
+          one sample a second, with webcast gaps left open. Starship flights keep their recorded cutoffs,
           and the landing cloud is every Falcon booster in this export that was tracked to touchdown.
         </p>
         <p className="lab-lead">
@@ -353,6 +360,13 @@ export function LabPage() {
           </a>
           {" "}
           lists cited launch, pad, and recovery failures from GCAT and Launch Library 2.
+        </p>
+        <p className="lab-lead">
+          <a href="/lab/systems" onClick={(event) => follow(event, "/lab/systems")}>
+            Subsystem fault tree
+          </a>
+          {" "}
+          walks a compact methalox booster and engine tree down to minimal cut sets, importance, and cited mishaps.
         </p>
       </header>
 
@@ -569,7 +583,7 @@ export function LabPage() {
       {tab === "starship" ? (
         <section className="lab-panel" aria-labelledby="starship-title">
           <div className="lab-panel-head">
-            <h2 id="starship-title">Starship Flights 14 and 15</h2>
+            <h2 id="starship-title">Starship</h2>
             {starshipFlights.length > 0 ? (
               <label className="lab-select">
                 <span>Flight</span>
@@ -589,7 +603,7 @@ export function LabPage() {
           </div>
           {catalogState.status === "ready" && starshipFlights.length === 0 ? (
             <p className="lab-empty" role="status">
-              Starship Flights 14 and 15 are not in this catalog view.
+              No Starship flights are in this catalog view.
             </p>
           ) : null}
           {starshipId ? <SeriesNote state={starship} noun="Starship series" /> : null}
@@ -606,17 +620,19 @@ export function LabPage() {
                 {starshipReady.landing_outcome ? <span>{starshipReady.landing_outcome}</span> : null}
                 {starshipReady.t_end_s ? <span>t end {starshipReady.t_end_s.toFixed(1)} s</span> : null}
               </p>
-              {starshipReady.flight_id.includes("flight-14") ? (
+              {starshipReady.flight_id.toLowerCase().includes("flight-14") ? (
                 <p className="lab-note">
                   Flight 14 ends at T+900.6 s. The ship entry and splashdown window near T+9 h 29 min is not in this
                   extract, so the traces stop at that cutoff.
                 </p>
-              ) : (
+              ) : starshipReady.flight_id.toLowerCase().includes("flight-15") ? (
                 <p className="lab-note">
                   Flight 15 is Booster 22 aborting to a Gulf splashdown, then Ship 42 returning after the untracked
                   orbital coast. Ship altitude ends at payload deploy until that return segment.
                 </p>
-              )}
+              ) : starshipReady.note ? (
+                <p className="lab-note">{starshipReady.note}</p>
+              ) : null}
               <StarshipCharts flight={starshipReady} stage="booster" />
               <StarshipCharts
                 flight={starshipReady}
@@ -626,7 +642,7 @@ export function LabPage() {
               {starshipReturn ? (
                 <>
                   <p className="lab-chart-label">Ship return segment</p>
-                  <StarshipCharts flight={starshipReady} stage="ship" window={{ min: 77600, max: 81420 }} />
+                  <StarshipCharts flight={starshipReady} stage="ship" window={starshipReturnWindow} />
                 </>
               ) : null}
             </>
