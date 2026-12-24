@@ -111,6 +111,10 @@ export function RplGraphExplorerPage() {
     [domainMap],
   );
   const allowedKinds = useMemo(() => new Set(kinds), [kinds]);
+  const activeDomainCount = useMemo(
+    () => domains.filter((entry) => allowedKinds.has(entry.kind)).length,
+    [domains, allowedKinds],
+  );
 
   const hubs = useMemo(() => rankRiskHubs(graph, 12, hubKind), [graph, hubKind]);
   const maxBetweenness = useMemo(
@@ -299,11 +303,11 @@ export function RplGraphExplorerPage() {
               <Popover.Trigger asChild>
                 <button
                   type="button"
-                  className={kinds.length < RPL_FULL_KINDS.length ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
+                  className={activeDomainCount < domains.length ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
                 >
                   <Filter size={13} strokeWidth={1.8} aria-hidden="true" />
                   <span>
-                    Domains ({kinds.length}/{domains.length})
+                    Domains ({activeDomainCount}/{domains.length})
                   </span>
                 </button>
               </Popover.Trigger>
