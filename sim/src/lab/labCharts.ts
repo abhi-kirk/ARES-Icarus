@@ -6,8 +6,12 @@ import {
   type ControllerId,
   type FalconFlight,
   type FaultId,
+  type FleetFlight,
   type HeatFaultId,
   type LandingFilter,
+  type OverlayFlight,
+  type StarshipStage,
+  type StarshipWindow,
   type SurvivalRun,
   type TouchKind,
 } from "./types";
@@ -214,6 +218,308 @@ function landingColor(kind: string): string {
   if (kind === "ASDS") return SKY;
   if (kind === "RTLS") return AMBER;
   return OTHER;
+}
+
+const OVERLAY_COLORS = [SKY, AMBER, SOFT, OTHER];
+
+function overlayWindow(flights: OverlayFlight[]): { min: number; max: number } {
+  const times: number[] = [];
+  let touch = 0;
+  for (const item of flights) {
+    for (const row of item.flight.series) {
+      if (row.booster_alt_m !== null || row.booster_speed_mps !== null) times.push(row.t_s);
+    }
+    if (item.flight.booster_touchdown_t_s !== null && Number.isFinite(item.flight.booster_touchdown_t_s)) {
+      touch = Math.max(touch, item.flight.booster_touchdown_t_s);
+    }
+  }
+  const min = times.length ? Math.max(0, Math.min(...times)) : 0;
+  const max = Math.ceil((touch || (times.length ? Math.max(...times) : 450)) + 8);
+  return { min, max: Math.max(max, min + 1) };
+}
+
+function overlayGaps(flights: OverlayFlight[]): [{ xAxis: number; itemStyle: { color: string } }, { xAxis: number }][] {
+  const bands: [{ xAxis: number; itemStyle: { color: string } }, { xAxis: number }][] = [];
+  for (const item of flights) {
+    const spans = item.flight.gaps_s?.booster?.speed ?? [];
+    for (const span of spans) {
+      if (Number.isFinite(span[0]) && Number.isFinite(span[1])) {
+        bands.push([{ xAxis: span[0], itemStyle: { color: "rgba(226, 164, 58, 0.10)" } }, { xAxis: span[1] }]);
+      }
+    }
+  }
+  return bands;
+}
+
+function overlayLineData(flight: FleetFlight, kind: "alt" | "speed", window: { min: number; max: number }) {
+  return flight.series
+    .filter((row) => row.t_s >= window.min && row.t_s <= window.max)
+    .map((row) => {
+      const value = kind === "alt" ? row.booster_alt_m : row.booster_speed_mps;
+      if (value === null || !Number.isFinite(value)) return [row.t_s, null];
+      return [row.t_s, kind === "alt" ? value / 1000 : value];
+    });
+}
+
+function glitchPoints(item: OverlayFlight, kind: "alt" | "speed", window: { min: number; max: number }) {
+  const field = kind === "alt" ? "alt" : "speed";
+  const glitches = (item.flight.ocr_glitches ?? []).filter(
+    (glitch) => glitch.field === field && (glitch.stream === "booster" || glitch.stream === "stack"),
+  );
+  const points: [number, number][] = [];
+  for (const glitch of glitches) {
+    if (glitch.t_s < window.min || glitch.t_s > window.max) continue;
+    const nearest = item.flight.series.reduce<(typeof item.flight.series)[0] | null>((best, row) => {
+      if (!best) return row;
+      return Math.abs(row.t_s - glitch.t_s) < Math.abs(best.t_s - glitch.t_s) ? row : best;
+    }, null);
+    if (!nearest) continue;
+    const value = kind === "alt" ? nearest.booster_alt_m : nearest.booster_speed_mps;
+    if (value === null || !Number.isFinite(value)) continue;
+    points.push([nearest.t_s, kind === "alt" ? value / 1000 : value]);
+  }
+  return points;
+}
+
+function overlayOption(flights: OverlayFlight[], kind: "alt" | "speed"): EChartsOption {
+  const window = overlayWindow(flights);
+  const unit = kind === "alt" ? "km" : "m/s";
+  const series: Record<string, unknown>[] = flights.map((item, index) => {
+    const color = OVERLAY_COLORS[index % OVERLAY_COLORS.length];
+    return {
+      name: item.label,
+      type: "line",
+      showSymbol: false,
+      connectNulls: false,
+      data: overlayLineData(item.flight, kind, window),
+      color,
+      lineStyle: { color, width: 2 },
+      markArea:
+        index === 0
+          ? {
+              silent: true,
+              data: overlayGaps(flights),
+            }
+          : undefined,
+    };
+  });
+  flights.forEach((item, index) => {
+    const color = OVERLAY_COLORS[index % OVERLAY_COLORS.length];
+    const points = glitchPoints(item, kind, window);
+    if (points.length === 0) return;
+    series.push({
+      name: `${item.label} OCR`,
+      type: "scatter",
+      symbol: "diamond",
+      symbolSize: 11,
+      data: points,
+      itemStyle: {
+        color: "transparent",
+        borderColor: color,
+        borderWidth: 2,
+      },
+      tooltip: { show: true },
+    });
+  });
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    legend: {
+      top: 0,
+      right: 8,
+      textStyle: { color: MUTED, fontFamily: "Barlow, sans-serif", fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+    },
+    grid: { left: 52, right: 16, top: 28, bottom: 28 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+    },
+    xAxis: {
+      type: "value",
+      min: window.min,
+      max: window.max,
+      name: "t (s)",
+      nameLocation: "middle",
+      nameGap: 18,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      name: unit,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series,
+  };
+}
+
+export function overlayAltitudeOption(flights: OverlayFlight[]): EChartsOption {
+  return overlayOption(flights, "alt");
+}
+
+export function overlaySpeedOption(flights: OverlayFlight[]): EChartsOption {
+  return overlayOption(flights, "speed");
+}
+
+function starshipValue(row: FleetFlight["series"][0], stage: StarshipStage, kind: "alt" | "speed") {
+  if (stage === "ship") return kind === "alt" ? (row.ship_alt_m ?? null) : (row.ship_speed_mps ?? null);
+  return kind === "alt" ? row.booster_alt_m : row.booster_speed_mps;
+}
+
+function starshipGaps(flight: FleetFlight, stage: StarshipStage, kind: "alt" | "speed") {
+  const block = stage === "ship" ? flight.gaps_s?.ship ?? flight.gaps_s?.upper : flight.gaps_s?.booster;
+  const spans = kind === "alt" ? (block?.alt ?? []) : (block?.speed ?? []);
+  return spans
+    .filter((span) => Number.isFinite(span[0]) && Number.isFinite(span[1]))
+    .map((span) => [{ xAxis: span[0], itemStyle: { color: "rgba(226, 164, 58, 0.12)" } }, { xAxis: span[1] }]);
+}
+
+function starshipWindow(flight: FleetFlight, stage: StarshipStage, window: StarshipWindow): { min: number; max: number } {
+  if (window) return window;
+  const times = flight.series
+    .filter((row) => {
+      const alt = starshipValue(row, stage, "alt");
+      const speed = starshipValue(row, stage, "speed");
+      return (alt !== null && Number.isFinite(alt)) || (speed !== null && Number.isFinite(speed));
+    })
+    .map((row) => row.t_s);
+  const min = times.length ? Math.max(0, Math.min(...times)) : 0;
+  const end = flight.t_end_s && Number.isFinite(flight.t_end_s) ? flight.t_end_s : times.length ? Math.max(...times) : 450;
+  const max = Math.ceil(Math.min(end, times.length ? Math.max(...times) : end) + 8);
+  return { min, max: Math.max(max, min + 1) };
+}
+
+function starshipOption(
+  flight: FleetFlight,
+  stage: StarshipStage,
+  kind: "alt" | "speed",
+  window: StarshipWindow = null,
+): EChartsOption {
+  const range = starshipWindow(flight, stage, window);
+  const color = kind === "alt" ? SKY : AMBER;
+  const unit = kind === "alt" ? "km" : "m/s";
+  const name = `${stage === "ship" ? "Ship" : "Booster"} ${kind === "alt" ? "altitude" : "speed"}`;
+  const data = flight.series
+    .filter((row) => row.t_s >= range.min && row.t_s <= range.max)
+    .map((row) => {
+      const value = starshipValue(row, stage, kind);
+      if (value === null || !Number.isFinite(value)) return [row.t_s, null];
+      return [row.t_s, kind === "alt" ? value / 1000 : value];
+    });
+  const glitches = (flight.ocr_glitches ?? []).filter((glitch) => {
+    if (glitch.field !== (kind === "alt" ? "alt" : "speed")) return false;
+    if (stage === "ship") return glitch.stream === "ship";
+    return glitch.stream === "booster" || glitch.stream === "stack";
+  });
+  const diamonds: [number, number][] = [];
+  for (const glitch of glitches) {
+    if (glitch.t_s < range.min || glitch.t_s > range.max) continue;
+    const nearest = flight.series.reduce<(typeof flight.series)[0] | null>((best, row) => {
+      if (!best) return row;
+      return Math.abs(row.t_s - glitch.t_s) < Math.abs(best.t_s - glitch.t_s) ? row : best;
+    }, null);
+    if (!nearest) continue;
+    const value = starshipValue(nearest, stage, kind);
+    if (value === null || !Number.isFinite(value)) continue;
+    diamonds.push([nearest.t_s, kind === "alt" ? value / 1000 : value]);
+  }
+
+  const markLine =
+    flight.cutoff_t_s && Number.isFinite(flight.cutoff_t_s)
+      ? {
+          silent: true,
+          symbol: "none",
+          label: { formatter: `T+${flight.cutoff_t_s.toFixed(1)} s cutoff`, color: AMBER, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+          lineStyle: { color: AMBER, type: "dashed" as const },
+          data: [{ xAxis: flight.cutoff_t_s }],
+        }
+      : undefined;
+
+  const series: Record<string, unknown>[] = [
+    {
+      name,
+      type: "line",
+      showSymbol: false,
+      connectNulls: false,
+      data,
+      color,
+      lineStyle: { color, width: 2 },
+      markArea: { silent: true, data: starshipGaps(flight, stage, kind) },
+      markLine,
+    },
+  ];
+  if (diamonds.length > 0) {
+    series.push({
+      name: "OCR glitch",
+      type: "scatter",
+      symbol: "diamond",
+      symbolSize: 11,
+      data: diamonds,
+      itemStyle: { color: "transparent", borderColor: AMBER, borderWidth: 2 },
+    });
+  }
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    grid: { left: 52, right: 16, top: 18, bottom: 28 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+    },
+    xAxis: {
+      type: "value",
+      min: range.min,
+      max: range.max,
+      name: "t (s)",
+      nameLocation: "middle",
+      nameGap: 18,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      name: unit,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series,
+  };
+}
+
+export function starshipAltitudeOption(
+  flight: FleetFlight,
+  stage: StarshipStage,
+  window: StarshipWindow = null,
+): EChartsOption {
+  return starshipOption(flight, stage, "alt", window);
+}
+
+export function starshipSpeedOption(
+  flight: FleetFlight,
+  stage: StarshipStage,
+  window: StarshipWindow = null,
+): EChartsOption {
+  return starshipOption(flight, stage, "speed", window);
 }
 
 export function falconCloudOption(flights: FalconFlight[], filter: LandingFilter): EChartsOption {

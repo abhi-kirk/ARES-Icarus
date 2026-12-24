@@ -1,7 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChartView } from "../ChartView";
-import { crsAltitudeOption, crsSpeedOption, falconCloudOption } from "../lab/labCharts";
-import type { CatalogFlight, CrsFlight, FalconCloud, FalconFlight, LabCatalog, LandingFilter } from "../lab/types";
+import {
+  falconCloudOption,
+  overlayAltitudeOption,
+  overlaySpeedOption,
+  starshipAltitudeOption,
+  starshipSpeedOption,
+} from "../lab/labCharts";
+import type {
+  CatalogFlight,
+  FalconCloud,
+  FalconFlight,
+  FleetFlight,
+  LabCatalog,
+  LabTab,
+  LandingFilter,
+  OverlayFlight,
+} from "../lab/types";
 
 type CatalogState =
   | { status: "loading" }
@@ -17,6 +32,13 @@ type SeriesState<T> =
   | { status: "gated"; code: 401 | 403 }
   | { status: "unconfigured" }
   | { status: "error"; message: string };
+
+const TABS: { id: LabTab; label: string }[] = [
+  { id: "falcon", label: "Falcon Fleet" },
+  { id: "starship", label: "Starship 14 & 15" },
+  { id: "cloud", label: "Landing Cloud" },
+  { id: "icarus", label: "Icarus-I" },
+];
 
 async function loadCatalog(): Promise<CatalogState> {
   try {
@@ -79,12 +101,22 @@ function formatSeconds(value: number | null): string {
   return `${value.toFixed(1)} s`;
 }
 
-function isCrsFlight(value: CrsFlight | null): value is CrsFlight {
-  return Boolean(value && Array.isArray(value.series) && Number.isFinite(value.booster_touchdown_t_s));
+function isFleetFlight(value: FleetFlight | null): value is FleetFlight {
+  return Boolean(value && Array.isArray(value.series));
 }
 
 function isFalconCloud(value: FalconCloud | null): value is FalconCloud {
   return Boolean(value && Array.isArray(value.flights));
+}
+
+function isFalconSeries(flight: CatalogFlight): boolean {
+  return flight.vehicle === "falcon" && (flight.kind === "flight" || flight.kind === "series");
+}
+
+function flightLabel(flight: CatalogFlight): string {
+  const index = flight.meta?.flight_index;
+  if (index !== null && index !== undefined) return `Flight ${index}`;
+  return flight.mission;
 }
 
 function SeriesNote({ state, noun }: { state: SeriesState<unknown>; noun: string }) {
@@ -125,10 +157,22 @@ function SeriesNote({ state, noun }: { state: SeriesState<unknown>; noun: string
   return null;
 }
 
+function VisibilityBadge({ flight }: { flight: CatalogFlight }) {
+  return <span className={flight.visibility === "private" ? "lab-badge is-private" : "lab-badge"}>{flight.visibility}</span>;
+}
+
 export function LabPage() {
   const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
-  const [selectedId, setSelectedId] = useState<string>("");
-  const [crs, setCrs] = useState<SeriesState<CrsFlight>>({ status: "idle" });
+  const [tab, setTab] = useState<LabTab>("falcon");
+  const [serial, setSerial] = useState("");
+  const [landingType, setLandingType] = useState<LandingFilter>("all");
+  const [outcome, setOutcome] = useState("all");
+  const [missionClass, setMissionClass] = useState("all");
+  const [showOcr, setShowOcr] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [seriesById, setSeriesById] = useState<Record<string, SeriesState<FleetFlight>>>({});
+  const [starshipId, setStarshipId] = useState("");
+  const [starship, setStarship] = useState<SeriesState<FleetFlight>>({ status: "idle" });
   const [falcon, setFalcon] = useState<SeriesState<FalconCloud>>({ status: "idle" });
   const [filter, setFilter] = useState<LandingFilter>("all");
 
@@ -143,34 +187,92 @@ export function LabPage() {
   }, []);
 
   const catalog = catalogState.status === "ready" ? catalogState.catalog : null;
-  const seriesFlights = useMemo(
-    () => catalog?.flights.filter((flight) => flight.kind === "series") ?? [],
+  const falconFlights = useMemo(() => catalog?.flights.filter(isFalconSeries) ?? [], [catalog]);
+  const starshipFlights = useMemo(
+    () =>
+      (catalog?.flights.filter((flight) => flight.kind === "starship" || flight.vehicle === "starship") ?? [])
+        .slice()
+        .sort((a, b) => String(a.launch_utc).localeCompare(String(b.launch_utc))),
     [catalog],
   );
   const cloudFlight = catalog?.flights.find((flight) => flight.kind === "cloud") ?? null;
 
-  useEffect(() => {
-    if (!catalog) return;
-    const next = seriesFlights.some((flight) => flight.flight_id === selectedId)
-      ? selectedId
-      : (seriesFlights[0]?.flight_id ?? "");
-    if (next !== selectedId) setSelectedId(next);
-  }, [catalog, selectedId, seriesFlights]);
+  const serialOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const flight of falconFlights) {
+      if (!flight.booster_serial) continue;
+      counts.set(flight.booster_serial, (counts.get(flight.booster_serial) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [falconFlights]);
+
+  const missionOptions = useMemo(() => {
+    const values = new Set<string>();
+    for (const flight of falconFlights) {
+      if (flight.meta?.mission_class) values.add(flight.meta.mission_class);
+    }
+    return [...values].sort();
+  }, [falconFlights]);
+
+  const outcomeOptions = useMemo(() => {
+    const values = new Set<string>();
+    for (const flight of falconFlights) {
+      if (flight.landing_outcome) values.add(flight.landing_outcome);
+    }
+    return [...values].sort();
+  }, [falconFlights]);
 
   useEffect(() => {
-    if (!selectedId) {
-      setCrs({ status: "idle" });
+    if (!serial && serialOptions[0]) setSerial(serialOptions[0][0]);
+  }, [serial, serialOptions]);
+
+  const filteredFalcon = useMemo(() => {
+    return falconFlights
+      .filter((flight) => (serial ? flight.booster_serial === serial : true))
+      .filter((flight) => (landingType === "all" ? true : flight.landing_type === landingType))
+      .filter((flight) => (outcome === "all" ? true : flight.landing_outcome === outcome))
+      .filter((flight) => (missionClass === "all" ? true : flight.meta?.mission_class === missionClass))
+      .filter((flight) => (showOcr ? true : !flight.meta?.has_ocr_glitch))
+      .slice()
+      .sort((a, b) => (a.meta?.flight_index ?? 0) - (b.meta?.flight_index ?? 0) || String(a.launch_utc).localeCompare(String(b.launch_utc)));
+  }, [falconFlights, serial, landingType, outcome, missionClass, showOcr]);
+
+  useEffect(() => {
+    setSelectedIds(earlyMidLatest(filteredFalcon));
+  }, [serial, landingType, outcome, missionClass, showOcr, filteredFalcon.length]);
+
+  useEffect(() => {
+    if (selectedIds.length === 0) return;
+    let cancelled = false;
+    for (const id of selectedIds) {
+      setSeriesById((current) => (current[id]?.status === "ready" ? current : { ...current, [id]: { status: "loading" } }));
+      void loadSeries<FleetFlight>(id).then((state) => {
+        if (!cancelled) setSeriesById((current) => ({ ...current, [id]: state }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedIds]);
+
+  useEffect(() => {
+    if (!starshipId && starshipFlights[0]) setStarshipId(starshipFlights[0].flight_id);
+  }, [starshipFlights, starshipId]);
+
+  useEffect(() => {
+    if (!starshipId) {
+      setStarship({ status: "idle" });
       return;
     }
     let cancelled = false;
-    setCrs({ status: "loading" });
-    void loadSeries<CrsFlight>(selectedId).then((state) => {
-      if (!cancelled) setCrs(state);
+    setStarship({ status: "loading" });
+    void loadSeries<FleetFlight>(starshipId).then((state) => {
+      if (!cancelled) setStarship(state);
     });
     return () => {
       cancelled = true;
     };
-  }, [selectedId]);
+  }, [starshipId]);
 
   useEffect(() => {
     if (!cloudFlight) {
@@ -187,17 +289,39 @@ export function LabPage() {
     };
   }, [cloudFlight]);
 
-  const crsReady = crs.status === "ready" && isCrsFlight(crs.data) ? crs.data : null;
-  const falconReady = falcon.status === "ready" && isFalconCloud(falcon.data) ? falcon.data : null;
-  const selected = seriesFlights.find((flight) => flight.flight_id === selectedId) ?? null;
-
-  const altOption = useMemo(() => (crsReady ? crsAltitudeOption(crsReady) : null), [crsReady]);
-  const speedOption = useMemo(() => (crsReady ? crsSpeedOption(crsReady) : null), [crsReady]);
-  const cloudOption = useMemo(
-    () => (falconReady ? falconCloudOption(falconReady.flights, filter) : null),
-    [falconReady, filter],
+  const overlayFlights: OverlayFlight[] = useMemo(
+    () =>
+      selectedIds
+        .map((id) => {
+          const catalogFlight = falconFlights.find((flight) => flight.flight_id === id);
+          const state = seriesById[id];
+          if (!catalogFlight || !state || state.status !== "ready" || !isFleetFlight(state.data)) return null;
+          return { flight_id: id, label: flightLabel(catalogFlight), flight: state.data };
+        })
+        .filter((item): item is OverlayFlight => item !== null),
+    [falconFlights, selectedIds, seriesById],
   );
 
+  const overlayLoading = selectedIds.some((id) => {
+    const state = seriesById[id];
+    return !state || state.status === "loading" || state.status === "idle";
+  });
+  const overlayProblem = selectedIds
+    .map((id) => seriesById[id])
+    .find((state) => state && state.status !== "ready" && state.status !== "loading" && state.status !== "idle");
+
+  const altOption = useMemo(
+    () => (overlayFlights.length ? overlayAltitudeOption(overlayFlights) : null),
+    [overlayFlights],
+  );
+  const speedOption = useMemo(
+    () => (overlayFlights.length ? overlaySpeedOption(overlayFlights) : null),
+    [overlayFlights],
+  );
+
+  const starshipReady = starship.status === "ready" && isFleetFlight(starship.data) ? starship.data : null;
+  const starshipReturn = starshipReady?.series.some((row) => row.t_s >= 70000) ?? false;
+  const falconReady = falcon.status === "ready" && isFalconCloud(falcon.data) ? falcon.data : null;
   const asds = falconReady ? touchdownStats(falconReady.flights, "ASDS") : null;
   const rtls = falconReady ? touchdownStats(falconReady.flights, "RTLS") : null;
   const plotted =
@@ -205,14 +329,22 @@ export function LabPage() {
       (flight) => flight.booster_touchdown_t_s !== null && flight.booster_max_alt_m !== null,
     ).length ?? 0;
 
+  function toggleFlight(id: string) {
+    setSelectedIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (current.length >= 4) return current;
+      return [...current, id];
+    });
+  }
+
   return (
     <main className="lab-page" id="reading-main">
       <header className="lab-head">
         <h1>Flight Records</h1>
         <p className="lab-lead">
-          The catalog lists the flights this host is allowed to show. A series record is one booster return drawn at
-          one sample a second, with the webcast gaps left open. The landing cloud is every Falcon booster in this
-          export that was tracked to touchdown.
+          The catalog lists the flights this host is allowed to show. A Falcon series is one booster return drawn at
+          one sample a second, with webcast gaps left open. Starship Flights 14 and 15 keep their recorded cutoffs,
+          and the landing cloud is every Falcon booster in this export that was tracked to touchdown.
         </p>
       </header>
 
@@ -230,164 +362,377 @@ export function LabPage() {
           </p>
         ) : null}
         {catalog ? (
-          <>
-            <p className="lab-status-line">
-              <span>{catalog.authenticated ? `Signed in as ${catalog.email ?? "Access user"}` : "Public view"}</span>
-              <span>
-                {catalog.flights.length} flight{catalog.flights.length === 1 ? "" : "s"}
-              </span>
+          <p className="lab-status-line">
+            <span>{catalog.authenticated ? `Signed in as ${catalog.email ?? "Access user"}` : "Public view"}</span>
+            <span>
+              {catalog.flights.length} flight{catalog.flights.length === 1 ? "" : "s"}
+            </span>
+          </p>
+        ) : null}
+      </section>
+
+      <div className="lab-tabs" role="tablist" aria-label="Flight record views">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={tab === item.id ? "lab-tab is-current" : "lab-tab"}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "falcon" ? (
+        <section className="lab-panel" aria-labelledby="falcon-title">
+          <div className="lab-panel-head">
+            <h2 id="falcon-title">Falcon booster fleet</h2>
+            <p className="lab-meta">
+              {falconFlights.length} series flight{falconFlights.length === 1 ? "" : "s"}
+              {serial ? ` · ${serial}` : ""}
             </p>
-            {seriesFlights.length > 0 ? (
+          </div>
+          {catalogState.status === "ready" && falconFlights.length === 0 ? (
+            <p className="lab-empty" role="status">
+              {catalog?.authenticated
+                ? "No Falcon series flights are in the catalog yet. Seed local D1 and R2 with node scripts/seed_lab_local.mjs, then reload."
+                : "No public Falcon series flights are in the catalog. Private records stay hidden until Cloudflare Access signs you in."}
+            </p>
+          ) : null}
+          {falconFlights.length > 0 ? (
+            <>
+              <div className="lab-filter-bar">
+                <label className="lab-select">
+                  <span>Booster serial</span>
+                  <select value={serial} onChange={(event) => setSerial(event.target.value)} aria-label="Booster serial">
+                    {serialOptions.map(([id, count]) => (
+                      <option key={id} value={id}>
+                        {id} ({count})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="lab-select">
+                  <span>Landing type</span>
+                  <select
+                    value={landingType}
+                    onChange={(event) => setLandingType(event.target.value as LandingFilter)}
+                    aria-label="Landing type"
+                  >
+                    <option value="all">All</option>
+                    <option value="ASDS">ASDS</option>
+                    <option value="RTLS">RTLS</option>
+                  </select>
+                </label>
+                <label className="lab-select">
+                  <span>Outcome</span>
+                  <select value={outcome} onChange={(event) => setOutcome(event.target.value)} aria-label="Landing outcome">
+                    <option value="all">All</option>
+                    {outcomeOptions.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="lab-select">
+                  <span>Mission class</span>
+                  <select
+                    value={missionClass}
+                    onChange={(event) => setMissionClass(event.target.value)}
+                    aria-label="Mission class"
+                  >
+                    <option value="all">All</option>
+                    {missionOptions.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="lab-toggle">
+                  <input type="checkbox" checked={showOcr} onChange={(event) => setShowOcr(event.target.checked)} />
+                  Show OCR-flagged
+                </label>
+              </div>
+              <div className="lab-overlay-bar">
+                <button type="button" className="lab-filter" onClick={() => setSelectedIds(earlyMidLatest(filteredFalcon))}>
+                  Early / Mid / Latest
+                </button>
+                <p className="lab-meta">Pick up to 4 flights of this booster. Selected {selectedIds.length} of 4.</p>
+              </div>
+              <div className="lab-flight-list" role="group" aria-label="Booster flights">
+                {filteredFalcon.map((flight) => {
+                  const checked = selectedIds.includes(flight.flight_id);
+                  const disabled = !checked && selectedIds.length >= 4;
+                  return (
+                    <label key={flight.flight_id} className={checked ? "lab-flight is-current" : "lab-flight"}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={disabled}
+                        onChange={() => toggleFlight(flight.flight_id)}
+                      />
+                      <span>
+                        {flightLabel(flight)} · {flight.mission}
+                      </span>
+                      <VisibilityBadge flight={flight} />
+                      {flight.meta?.has_ocr_glitch ? <span className="lab-badge is-ocr">OCR</span> : null}
+                    </label>
+                  );
+                })}
+              </div>
+              {filteredFalcon.length === 0 ? (
+                <p className="lab-empty" role="status">
+                  No flights of this booster match the current filters.
+                </p>
+              ) : null}
+              {overlayLoading ? <p className="lab-empty">Loading selected flights</p> : null}
+              {overlayProblem ? <SeriesNote state={overlayProblem} noun="selected flight" /> : null}
+              {altOption && speedOption ? (
+                <>
+                  <div className="lab-chart">
+                    <p className="lab-chart-label">Booster altitude (km)</p>
+                    <ChartView option={altOption} />
+                  </div>
+                  <div className="lab-chart">
+                    <p className="lab-chart-label">Booster speed (m/s)</p>
+                    <ChartView option={speedOption} />
+                  </div>
+                  <p className="lab-note">
+                    Each trace is one flight of the selected booster. Speed drops out when the broadcast switches to
+                    the Merlin engine diagram, and those blackouts stay as gaps. Hollow diamonds mark OCR jumps larger
+                    than 5 km or 100 m/s. A missing reading is left empty.
+                  </p>
+                </>
+              ) : null}
+              {selectedIds.length > 0 ? (
+                <div className="lab-table-wrap">
+                  <table className="lab-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Flight</th>
+                        <th scope="col">Index</th>
+                        <th scope="col">Launch</th>
+                        <th scope="col">Class</th>
+                        <th scope="col">Landing</th>
+                        <th scope="col">Touchdown</th>
+                        <th scope="col">Speed coverage</th>
+                        <th scope="col">Flags</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedIds.map((id) => {
+                        const flight = falconFlights.find((item) => item.flight_id === id);
+                        if (!flight) return null;
+                        return (
+                          <tr key={id}>
+                            <th scope="row">{flight.mission}</th>
+                            <td>{flight.meta?.flight_index ?? "n/a"}</td>
+                            <td>{flight.launch_utc ?? "n/a"}</td>
+                            <td>{flight.meta?.mission_class ?? "n/a"}</td>
+                            <td>{flight.landing_type ?? "n/a"}</td>
+                            <td>
+                              {flight.booster_touchdown_t_s !== null && Number.isFinite(flight.booster_touchdown_t_s)
+                                ? `${flight.booster_touchdown_t_s.toFixed(1)} s`
+                                : "n/a"}
+                            </td>
+                            <td>
+                              {flight.meta?.cov_speed_pct !== null && flight.meta?.cov_speed_pct !== undefined
+                                ? `${flight.meta.cov_speed_pct.toFixed(1)}%`
+                                : "n/a"}
+                            </td>
+                            <td>{flight.meta?.flags?.length ? flight.meta.flags.join(", ") : "n/a"}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === "starship" ? (
+        <section className="lab-panel" aria-labelledby="starship-title">
+          <div className="lab-panel-head">
+            <h2 id="starship-title">Starship Flights 14 and 15</h2>
+            {starshipFlights.length > 0 ? (
               <label className="lab-select">
-                <span>Series flight</span>
+                <span>Flight</span>
                 <select
-                  value={selectedId}
-                  onChange={(event) => setSelectedId(event.target.value)}
-                  aria-label="Series flight"
+                  value={starshipId}
+                  onChange={(event) => setStarshipId(event.target.value)}
+                  aria-label="Starship flight"
                 >
-                  {seriesFlights.map((flight) => (
+                  {starshipFlights.map((flight) => (
                     <option key={flight.flight_id} value={flight.flight_id}>
                       {flight.mission} ({flight.visibility})
                     </option>
                   ))}
                 </select>
-                {selected ? <VisibilityBadge flight={selected} /> : null}
               </label>
-            ) : (
-              <p className="lab-empty" role="status">
-                {catalog.authenticated
-                  ? "No series flights are in the catalog yet. Seed local D1 and R2 with node scripts/seed_lab_local.mjs, then reload."
-                  : "No public series flights are in the catalog. Private records stay hidden until Cloudflare Access signs you in."}
-              </p>
-            )}
-          </>
-        ) : null}
-      </section>
-
-      <section className="lab-panel" aria-labelledby="crs-title">
-        <div className="lab-panel-head">
-          <h2 id="crs-title">{selected ? selected.mission : "Booster return"}</h2>
-          {crsReady ? (
-            <p className="lab-meta lab-meta-items">
-              {crsReady.booster_serial ? <span>{crsReady.booster_serial}</span> : null}
-              {crsReady.landing_type ? <span>{crsReady.landing_type}</span> : null}
-              {crsReady.landing_site ? <span>{crsReady.landing_site}</span> : null}
-              {Number.isFinite(crsReady.booster_touchdown_t_s) ? (
-                <span>touchdown t {crsReady.booster_touchdown_t_s.toFixed(1)} s</span>
-              ) : null}
-              {crsReady.source_url ? (
-                <a href={crsReady.source_url} target="_blank" rel="noreferrer">
-                  source
-                </a>
-              ) : null}
-            </p>
-          ) : selected ? (
-            <p className="lab-meta lab-meta-items">
-              <VisibilityBadge flight={selected} />
+            ) : null}
+          </div>
+          {catalogState.status === "ready" && starshipFlights.length === 0 ? (
+            <p className="lab-empty" role="status">
+              Starship Flights 14 and 15 are not in this catalog view.
             </p>
           ) : null}
-        </div>
-        {!selected && catalogState.status === "ready" ? (
-          <p className="lab-empty" role="status">
-            Choose a series flight from the catalog to draw altitude and speed.
-          </p>
-        ) : null}
-        {selected ? <SeriesNote state={crs} noun={selected.mission} /> : null}
-        {crs.status === "ready" && !crsReady ? (
-          <p className="lab-empty" role="status">
-            The series payload for this flight is missing the booster samples.
-          </p>
-        ) : null}
-        {crsReady && altOption && speedOption ? (
-          <>
-            <div className="lab-chart">
-              <p className="lab-chart-label">Booster altitude (km)</p>
-              <ChartView option={altOption} />
-            </div>
-            <div className="lab-chart">
-              <p className="lab-chart-label">Booster speed (m/s)</p>
-              <ChartView option={speedOption} />
-            </div>
-            <p className="lab-note">
-              Altitude on this webcast is quantized to 0.1 km below 100 km, so the climb and the descent move in 100 m
-              steps. Speed drops out when the broadcast switches to the Merlin engine diagram. Those blackouts stay as
-              gaps, and the amber bands mark the recorded speed-gap windows. A missing reading is left empty.
-            </p>
-          </>
-        ) : null}
-      </section>
-
-      <section className="lab-panel" aria-labelledby="cloud-title">
-        <div className="lab-panel-head">
-          <h2 id="cloud-title">Falcon booster landing cloud</h2>
-          {falconReady ? (
-            <p className="lab-meta">
-              n = {falconReady.n_flights} tracked boosters, {plotted} with both touchdown time and peak altitude
-            </p>
-          ) : cloudFlight ? (
-            <p className="lab-meta lab-meta-items">
-              <VisibilityBadge flight={cloudFlight} />
+          {starshipId ? <SeriesNote state={starship} noun="Starship series" /> : null}
+          {starship.status === "ready" && !starshipReady ? (
+            <p className="lab-empty" role="status">
+              The series payload for this Starship flight is missing the samples.
             </p>
           ) : null}
-        </div>
-        {catalogState.status === "ready" && !cloudFlight ? (
-          <p className="lab-empty" role="status">
-            The Falcon landing cloud is not in this catalog view.
-          </p>
-        ) : null}
-        {cloudFlight ? <SeriesNote state={falcon} noun="landing cloud" /> : null}
-        {falcon.status === "ready" && !falconReady ? (
-          <p className="lab-empty" role="status">
-            The landing cloud payload is missing the booster rows.
-          </p>
-        ) : null}
-        {falconReady && asds && rtls && cloudOption ? (
-          <>
-            <div className="lab-filters" role="group" aria-label="Landing type">
-              {(["all", "ASDS", "RTLS"] as const).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={filter === id ? "lab-filter is-current" : "lab-filter"}
-                  aria-pressed={filter === id}
-                  onClick={() => setFilter(id)}
-                >
-                  {id === "all" ? "All" : id}
-                </button>
-              ))}
-            </div>
-            <div className="lab-summary">
-              <p>
-                ASDS n = {asds.n}, touchdown p10 / p50 / p90 {formatSeconds(asds.p10)} / {formatSeconds(asds.p50)} /{" "}
-                {formatSeconds(asds.p90)}
-                {asds.nTimed !== asds.n ? ` (${asds.nTimed} with a touchdown time)` : ""}
+          {starshipReady ? (
+            <>
+              <p className="lab-meta lab-meta-items">
+                {starshipReady.booster_serial ? <span>{starshipReady.booster_serial}</span> : null}
+                {starshipReady.landing_type ? <span>{starshipReady.landing_type}</span> : null}
+                {starshipReady.landing_outcome ? <span>{starshipReady.landing_outcome}</span> : null}
+                {starshipReady.t_end_s ? <span>t end {starshipReady.t_end_s.toFixed(1)} s</span> : null}
               </p>
-              <p>
-                RTLS n = {rtls.n}, touchdown p10 / p50 / p90 {formatSeconds(rtls.p10)} / {formatSeconds(rtls.p50)} /{" "}
-                {formatSeconds(rtls.p90)}
-                {rtls.nTimed !== rtls.n ? ` (${rtls.nTimed} with a touchdown time)` : ""}
-              </p>
-            </div>
-            <div className="lab-chart is-cloud">
-              <ChartView option={cloudOption} />
-            </div>
-            <p className="lab-note">
-              Each point is one booster. The horizontal axis is touchdown time after liftoff, and the vertical axis is
-              peak altitude. ASDS is a droneship landing, and RTLS is a return to the launch site. Sky blue marks ASDS,
-              amber marks RTLS, and the filter keeps one cohort or both.
-            </p>
-          </>
-        ) : null}
-      </section>
+              {starshipReady.flight_id.includes("flight-14") ? (
+                <p className="lab-note">
+                  Flight 14 ends at T+900.6 s. The ship entry and splashdown window near T+9 h 29 min is not in this
+                  extract, so the traces stop at that cutoff.
+                </p>
+              ) : (
+                <p className="lab-note">
+                  Flight 15 is Booster 22 aborting to a Gulf splashdown, then Ship 42 returning after the untracked
+                  orbital coast. Ship altitude ends at payload deploy until that return segment.
+                </p>
+              )}
+              <StarshipCharts flight={starshipReady} stage="booster" />
+              <StarshipCharts
+                flight={starshipReady}
+                stage="ship"
+                window={starshipReturn ? { min: 0, max: 4610 } : null}
+              />
+              {starshipReturn ? (
+                <>
+                  <p className="lab-chart-label">Ship return segment</p>
+                  <StarshipCharts flight={starshipReady} stage="ship" window={{ min: 77600, max: 81420 }} />
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+      ) : null}
 
-      <section className="lab-wait" aria-labelledby="icarus-i-wait-title">
-        <h2 id="icarus-i-wait-title">Icarus-I Flight 2</h2>
-        <p>Waiting on Blue Raven 2 flight log. Importer ready in rockets/sim/hprsim/compare.py</p>
-      </section>
+      {tab === "cloud" ? (
+        <section className="lab-panel" aria-labelledby="cloud-title">
+          <div className="lab-panel-head">
+            <h2 id="cloud-title">Falcon booster landing cloud</h2>
+            {falconReady ? (
+              <p className="lab-meta">
+                n = {falconReady.n_flights} tracked boosters, {plotted} with both touchdown time and peak altitude
+              </p>
+            ) : cloudFlight ? (
+              <p className="lab-meta lab-meta-items">
+                <VisibilityBadge flight={cloudFlight} />
+              </p>
+            ) : null}
+          </div>
+          {catalogState.status === "ready" && !cloudFlight ? (
+            <p className="lab-empty" role="status">
+              The Falcon landing cloud is not in this catalog view.
+            </p>
+          ) : null}
+          {cloudFlight ? <SeriesNote state={falcon} noun="landing cloud" /> : null}
+          {falcon.status === "ready" && !falconReady ? (
+            <p className="lab-empty" role="status">
+              The landing cloud payload is missing the booster rows.
+            </p>
+          ) : null}
+          {falconReady && asds && rtls ? (
+            <>
+              <div className="lab-filters" role="group" aria-label="Landing type">
+                {(["all", "ASDS", "RTLS"] as const).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={filter === id ? "lab-filter is-current" : "lab-filter"}
+                    aria-pressed={filter === id}
+                    onClick={() => setFilter(id)}
+                  >
+                    {id === "all" ? "All" : id}
+                  </button>
+                ))}
+              </div>
+              <div className="lab-summary">
+                <p>
+                  ASDS n = {asds.n}, touchdown p10 / p50 / p90 {formatSeconds(asds.p10)} / {formatSeconds(asds.p50)} /{" "}
+                  {formatSeconds(asds.p90)}
+                  {asds.nTimed !== asds.n ? ` (${asds.nTimed} with a touchdown time)` : ""}
+                </p>
+                <p>
+                  RTLS n = {rtls.n}, touchdown p10 / p50 / p90 {formatSeconds(rtls.p10)} / {formatSeconds(rtls.p50)} /{" "}
+                  {formatSeconds(rtls.p90)}
+                  {rtls.nTimed !== rtls.n ? ` (${rtls.nTimed} with a touchdown time)` : ""}
+                </p>
+              </div>
+              <div className="lab-chart is-cloud">
+                <ChartView option={falconCloudOption(falconReady.flights, filter)} />
+              </div>
+              <p className="lab-note">
+                Each point is one booster. The horizontal axis is touchdown time after liftoff, and the vertical axis is
+                peak altitude. ASDS is a droneship landing, and RTLS is a return to the launch site. Sky blue marks ASDS,
+                amber marks RTLS, and the filter keeps one cohort or both.
+              </p>
+            </>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === "icarus" ? (
+        <section className="lab-wait" aria-labelledby="icarus-i-wait-title">
+          <h2 id="icarus-i-wait-title">Icarus-I Flight 2</h2>
+          <p>Waiting on Blue Raven 2 flight log. Importer ready in rockets/sim/hprsim/compare.py</p>
+        </section>
+      ) : null}
     </main>
   );
 }
 
-function VisibilityBadge({ flight }: { flight: CatalogFlight }) {
-  return <span className={flight.visibility === "private" ? "lab-badge is-private" : "lab-badge"}>{flight.visibility}</span>;
+function StarshipCharts({
+  flight,
+  stage,
+  window = null,
+}: {
+  flight: FleetFlight;
+  stage?: "booster" | "ship";
+  window?: { min: number; max: number } | null;
+}) {
+  const stages = stage ? [stage] : (["booster", "ship"] as const);
+  return (
+    <>
+      {stages.map((item) => (
+        <div key={item}>
+          <div className="lab-chart">
+            <p className="lab-chart-label">{item === "ship" ? "Ship" : "Booster"} altitude (km)</p>
+            <ChartView option={starshipAltitudeOption(flight, item, window)} />
+          </div>
+          <div className="lab-chart">
+            <p className="lab-chart-label">{item === "ship" ? "Ship" : "Booster"} speed (m/s)</p>
+            <ChartView option={starshipSpeedOption(flight, item, window)} />
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function earlyMidLatest(flights: CatalogFlight[]): string[] {
+  if (flights.length === 0) return [];
+  if (flights.length === 1) return [flights[0].flight_id];
+  if (flights.length === 2) return [flights[0].flight_id, flights[1].flight_id];
+  const mid = flights[Math.floor((flights.length - 1) / 2)];
+  return [flights[0].flight_id, mid.flight_id, flights[flights.length - 1].flight_id];
 }

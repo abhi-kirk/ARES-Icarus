@@ -5,10 +5,14 @@ import {
   crsSpeedOption,
   falconCloudOption,
   faultLoadOption,
+  overlayAltitudeOption,
+  overlaySpeedOption,
+  starshipAltitudeOption,
+  starshipSpeedOption,
   survivalHeatmapOption,
   survivalMatrixOption,
 } from "./labCharts.ts";
-import type { CrsFlight, FalconFlight, SurvivalRun } from "./types.ts";
+import type { CrsFlight, FalconFlight, FleetFlight, OverlayFlight, SurvivalRun } from "./types.ts";
 
 function crsFlight(overrides: Partial<CrsFlight> = {}): CrsFlight {
   return {
@@ -132,6 +136,147 @@ describe("falconCloudOption", () => {
     assert.match(tip, /91\.2%/);
     const missing = formatter({ data: { flight: flights[2] } });
     assert.match(missing, /n\/a/);
+  });
+});
+
+function fleetFlight(overrides: Partial<FleetFlight> = {}): FleetFlight {
+  return {
+    flight_id: "fleet-a",
+    vehicle: "falcon",
+    rocket: "Falcon 9",
+    mission: "Fleet A",
+    launch_utc: "2026-01-01T00:00:00Z",
+    booster_serial: "B1067",
+    landing_type: "ASDS",
+    landing_site: "OCISLY",
+    landing_outcome: "success",
+    source_url: "https://example.com/fleet",
+    booster_touchdown_t_s: 420,
+    gaps_s: { booster: { speed: [[100, 140]], alt: [] } },
+    ocr_glitches: [{ t_s: 80, stream: "booster", field: "alt", jump: 12000 }],
+    series: [
+      { t_s: 0, booster_alt_m: 0, booster_speed_mps: 0, gap_booster_speed: false, gap_booster_alt: false },
+      { t_s: 80, booster_alt_m: 12000, booster_speed_mps: 400, gap_booster_speed: false, gap_booster_alt: false },
+      { t_s: 120, booster_alt_m: null, booster_speed_mps: null, gap_booster_speed: true, gap_booster_alt: true },
+      { t_s: 420, booster_alt_m: 0, booster_speed_mps: 2, gap_booster_speed: false, gap_booster_alt: false },
+    ],
+    ...overrides,
+  };
+}
+
+describe("overlayAltitudeOption and overlaySpeedOption", () => {
+  const flights: OverlayFlight[] = [
+    { flight_id: "fleet-a", label: "Flight 1", flight: fleetFlight() },
+    {
+      flight_id: "fleet-b",
+      label: "Flight 15",
+      flight: fleetFlight({
+        flight_id: "fleet-b",
+        mission: "Fleet B",
+        ocr_glitches: [{ t_s: 80, stream: "booster", field: "speed", jump: 180 }],
+        series: [
+          { t_s: 0, booster_alt_m: 0, booster_speed_mps: 0, gap_booster_speed: false, gap_booster_alt: false },
+          { t_s: 80, booster_alt_m: 11000, booster_speed_mps: 380, gap_booster_speed: false, gap_booster_alt: false },
+          { t_s: 120, booster_alt_m: null, booster_speed_mps: null, gap_booster_speed: true, gap_booster_alt: true },
+          { t_s: 420, booster_alt_m: 0, booster_speed_mps: 3, gap_booster_speed: false, gap_booster_alt: false },
+        ],
+      }),
+    },
+  ];
+
+  test("overlays flights with disconnected nulls and hollow OCR diamonds", () => {
+    const alt = overlayAltitudeOption(flights);
+    const speed = overlaySpeedOption(flights);
+    for (const option of [alt, speed]) {
+      const lines = seriesOf(option).filter((item) => item.type === "line");
+      assert.equal(lines.length, 2);
+      for (const line of lines) {
+        assert.equal(line.connectNulls, false);
+        const data = line.data as Array<[number, number | null]>;
+        assert.equal(data.some((row) => row[1] === null), true);
+      }
+      const diamonds = seriesOf(option).filter((item) => item.type === "scatter");
+      assert.equal(diamonds.length > 0, true);
+      for (const diamond of diamonds) {
+        assert.equal(diamond.symbol, "diamond");
+        const style = diamond.itemStyle as { color: string; borderWidth: number };
+        assert.equal(style.color, "transparent");
+        assert.equal(style.borderWidth, 2);
+      }
+    }
+    const altLine = seriesOf(alt).find((item) => item.type === "line");
+    const mark = altLine?.markArea as { data: unknown[] };
+    assert.equal(mark.data.length > 0, true);
+  });
+});
+
+describe("starship dual-stage charts", () => {
+  const flight = fleetFlight({
+    flight_id: "2026-09-28_flight-14",
+    vehicle: "starship",
+    mission: "Starship Flight 14",
+    booster_serial: "Booster 21",
+    t_end_s: 900.585,
+    cutoff_t_s: 900.585,
+    gaps_s: {
+      booster: { speed: [[387.1, 416.1]], alt: [] },
+      ship: { speed: [[433.1, 434.2]], alt: [] },
+    },
+    ocr_glitches: [{ t_s: 200, stream: "ship", field: "speed", jump: 140 }],
+    series: [
+      {
+        t_s: 0,
+        booster_alt_m: 0,
+        booster_speed_mps: 0,
+        gap_booster_speed: false,
+        gap_booster_alt: false,
+        ship_alt_m: null,
+        ship_speed_mps: null,
+      },
+      {
+        t_s: 200,
+        booster_alt_m: 80000,
+        booster_speed_mps: 900,
+        gap_booster_speed: false,
+        gap_booster_alt: false,
+        ship_alt_m: 80000,
+        ship_speed_mps: 2100,
+      },
+      {
+        t_s: 434,
+        booster_alt_m: null,
+        booster_speed_mps: null,
+        gap_booster_speed: true,
+        gap_booster_alt: true,
+        ship_alt_m: 150000,
+        ship_speed_mps: null,
+      },
+      {
+        t_s: 900,
+        booster_alt_m: null,
+        booster_speed_mps: null,
+        gap_booster_speed: true,
+        gap_booster_alt: true,
+        ship_alt_m: 228000,
+        ship_speed_mps: 7400,
+      },
+    ],
+  });
+
+  test("builds booster and ship traces that stop at the Flight 14 cutoff", () => {
+    const boosterAlt = starshipAltitudeOption(flight, "booster");
+    const shipSpeed = starshipSpeedOption(flight, "ship");
+    const boosterLine = seriesOf(boosterAlt)[0];
+    const shipLine = seriesOf(shipSpeed)[0];
+    assert.equal(boosterLine.connectNulls, false);
+    assert.equal(shipLine.connectNulls, false);
+    const shipData = shipLine.data as Array<[number, number | null]>;
+    assert.equal(shipData.some((row) => row[1] === null), true);
+    const cutoff = boosterLine.markLine as { data: Array<{ xAxis: number }> };
+    assert.equal(cutoff.data[0].xAxis, 900.585);
+    const diamonds = seriesOf(shipSpeed).filter((item) => item.type === "scatter");
+    assert.equal(diamonds.length, 1);
+    assert.equal(diamonds[0].symbol, "diamond");
   });
 });
 

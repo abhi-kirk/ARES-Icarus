@@ -1,4 +1,4 @@
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import {
   accessBypassEnabled,
   accessTokenFromRequest,
@@ -46,10 +46,19 @@ type FlightRow = {
   booster_touchdown_t_s: number | null;
   visibility: "public" | "private";
   r2_key: string;
+  meta_json?: string | null;
+};
+
+export type LabMeta = {
+  flight_index: number | null;
+  mission_class: string | null;
+  cov_speed_pct: number | null;
+  has_ocr_glitch: boolean;
+  flags: string[];
 };
 
 const CATALOG_COLUMNS =
-  "flight_id, vehicle, kind, rocket, mission, launch_utc, booster_serial, landing_type, landing_site, landing_outcome, source_url, booster_touchdown_t_s, visibility";
+  "flight_id, vehicle, kind, rocket, mission, launch_utc, booster_serial, landing_type, landing_site, landing_outcome, source_url, booster_touchdown_t_s, visibility, meta_json";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -62,11 +71,28 @@ export function mountLabRoutes<E extends LabBindings>(
     if (!db) return Response.json({ error: "LAB_DB is not bound" }, { status: 503, headers: NO_STORE });
 
     const session = await catalogSession(c.req.raw, c.env, options);
+    const filters = catalogFilters(c);
     try {
-      const query = session.authenticated
-        ? `SELECT ${CATALOG_COLUMNS} FROM flights ORDER BY launch_utc IS NULL, launch_utc DESC, flight_id`
-        : `SELECT ${CATALOG_COLUMNS} FROM flights WHERE visibility = 'public' ORDER BY launch_utc IS NULL, launch_utc DESC, flight_id`;
-      const result = await db.prepare(query).all<FlightRow>();
+      const clauses: string[] = [];
+      const binds: unknown[] = [];
+      if (!session.authenticated) clauses.push("visibility = 'public'");
+      if (filters.vehicle) {
+        clauses.push("vehicle = ?");
+        binds.push(filters.vehicle);
+      }
+      if (filters.serial) {
+        clauses.push("booster_serial = ?");
+        binds.push(filters.serial);
+      }
+      if (filters.landing_type) {
+        clauses.push("landing_type = ?");
+        binds.push(filters.landing_type);
+      }
+      const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
+      const query = `SELECT ${CATALOG_COLUMNS} FROM flights${where} ORDER BY launch_utc IS NULL, launch_utc DESC, flight_id`;
+      const statement = db.prepare(query);
+      const bound = binds.length ? statement.bind(...binds) : statement;
+      const result = await bound.all<FlightRow>();
       const flights = (result.results ?? []).map(publicFlight);
       return Response.json(
         { authenticated: session.authenticated, email: session.email, flights },
@@ -126,6 +152,21 @@ export function mountLabRoutes<E extends LabBindings>(
   });
 }
 
+function catalogFilters(c: Context): { vehicle: string | null; serial: string | null; landing_type: string | null } {
+  return {
+    vehicle: cleanQuery(c.req.query("vehicle")),
+    serial: cleanQuery(c.req.query("serial")),
+    landing_type: cleanQuery(c.req.query("landing_type")),
+  };
+}
+
+function cleanQuery(value: string | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 120) return null;
+  return trimmed;
+}
+
 async function catalogSession(
   request: Request,
   env: LabBindings,
@@ -139,6 +180,62 @@ async function catalogSession(
   const verified = await verifyAccessJwt(token, env, options);
   if (!verified.ok) return { authenticated: false, email: null };
   return { authenticated: true, email: verified.email || null };
+}
+
+export function parseLabMeta(raw: unknown): LabMeta {
+  const empty: LabMeta = {
+    flight_index: null,
+    mission_class: null,
+    cov_speed_pct: null,
+    has_ocr_glitch: false,
+    flags: [],
+  };
+  if (raw === null || raw === undefined || raw === "") return empty;
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return empty;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return empty;
+  const record = parsed as Record<string, unknown>;
+  return {
+    flight_index: finiteNumber(record.flight_index ?? record.flight_index_in_catalog),
+    mission_class: stringOrNull(record.mission_class),
+    cov_speed_pct: finiteNumber(record.cov_speed_pct ?? record.cov_booster_speed_pct),
+    has_ocr_glitch: Boolean(record.has_ocr_glitch),
+    flags: flagList(record.flags),
+  };
+}
+
+function finiteNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const number = Number(value);
+    if (Number.isFinite(number)) return number;
+  }
+  return null;
+}
+
+function stringOrNull(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
+function flagList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  }
+  if (typeof value === "string" && value.trim()) {
+    return value
+      .split(/[;,]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
 }
 
 function publicFlight(row: FlightRow) {
@@ -156,5 +253,6 @@ function publicFlight(row: FlightRow) {
     source_url: row.source_url,
     booster_touchdown_t_s: row.booster_touchdown_t_s,
     visibility: row.visibility,
+    meta: parseLabMeta(row.meta_json),
   };
 }

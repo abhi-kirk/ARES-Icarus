@@ -343,6 +343,8 @@ async function inspectPage(page, target, viewport) {
       });
       const needsChart = kind === "scene" || kind === "simulator";
       if (kind === "lab") {
+        const tabs = [...document.querySelectorAll(".lab-tab")].map((node) => (node.textContent || "").trim());
+        if (tabs.length < 4) failures.push(`lab tab bar is missing, found ${tabs.length} tabs`);
         const labCharts = [...document.querySelectorAll(".lab-chart canvas")];
         const empty = document.querySelector(".lab-empty");
         if (labCharts.length === 0 && !empty) failures.push("lab page has neither charts nor an empty state");

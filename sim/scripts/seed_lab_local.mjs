@@ -3,8 +3,9 @@
  * Seed local D1 + R2 for the Flight Reconstruction Lab.
  *
  * Reads gitignored exports only:
- *   .cache/flight-records-export/crs35_1hz.json
+ *   .cache/lab-series/manifest.json and compact 1 Hz JSON
  *   .cache/flight-records-export/falcon_landing_cloud.json
+ *   .cache/flight-records-export/crs35_1hz.json (fallback if the fleet manifest is missing)
  *
  * Writes compact series under gitignored .cache/lab-series/ and a SQL seed
  * under gitignored .cache/lab_seed.sql, then applies them with wrangler --local.
@@ -12,20 +13,17 @@
  * Default visibility is private so a forgotten flag cannot publish webcasts.
  *
  *   node scripts/seed_lab_local.mjs
+ *   node scripts/seed_lab_local.mjs --all
+ *   node scripts/seed_lab_local.mjs --limit 8
  *   node scripts/seed_lab_local.mjs --visibility public
  *
  * Remote seeding is never run by this script. After Abhi creates the D1
  * database and R2 bucket, fills database_id in wrangler.jsonc, and chooses
- * visibility, the remote commands are:
- *
- *   npx wrangler d1 execute icarus-lab --remote --file=migrations/0001_lab_flights.sql
- *   npx wrangler d1 execute icarus-lab --remote --file=../.cache/lab_seed.sql
- *   npx wrangler r2 object put icarus-lab-series/series/falcon/2026-10-13_Dragon-CRS-2-SpX-35.json --file=../.cache/lab-series/2026-10-13_Dragon-CRS-2-SpX-35.json --content-type=application/json --remote
- *   npx wrangler r2 object put icarus-lab-series/series/falcon/falcon_landing_cloud.json --file=../.cache/lab-series/falcon_landing_cloud.json --content-type=application/json --remote
+ * visibility, the remote commands stay manual.
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,6 +32,7 @@ const SIM_DIR = join(SCRIPT_DIR, "..");
 const ROOT = join(SIM_DIR, "..");
 const EXPORT_DIR = join(ROOT, ".cache/flight-records-export");
 const SERIES_DIR = join(ROOT, ".cache/lab-series");
+const MANIFEST = join(SERIES_DIR, "manifest.json");
 const SEED_SQL = join(ROOT, ".cache/lab_seed.sql");
 const CRS_EXPORT = join(EXPORT_DIR, "crs35_1hz.json");
 const CLOUD_EXPORT = join(EXPORT_DIR, "falcon_landing_cloud.json");
@@ -48,12 +47,20 @@ function fail(message) {
 
 function parseArgs(argv) {
   let visibility = "private";
+  let limit = null;
+  let all = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--visibility") {
       visibility = argv[++i];
+    } else if (arg === "--limit") {
+      limit = Number(argv[++i]);
+    } else if (arg === "--all") {
+      all = true;
     } else if (arg === "--help" || arg === "-h") {
-      console.log("Usage: node scripts/seed_lab_local.mjs [--visibility public|private]");
+      console.log(
+        "Usage: node scripts/seed_lab_local.mjs [--visibility public|private] [--limit N] [--all]",
+      );
       process.exit(0);
     } else {
       fail(`Unknown flag: ${arg}`);
@@ -62,7 +69,11 @@ function parseArgs(argv) {
   if (visibility !== "public" && visibility !== "private") {
     fail('--visibility must be "public" or "private"');
   }
-  return { visibility };
+  if (limit !== null && (!Number.isInteger(limit) || limit < 1)) {
+    fail("--limit must be a positive integer");
+  }
+  if (all && limit !== null) fail("Use either --all or --limit, not both");
+  return { visibility, limit, all };
 }
 
 async function readJson(path) {
@@ -73,6 +84,14 @@ async function readJson(path) {
       `Could not read ${path}: ${error instanceof Error ? error.message : error}\n` +
         "Stage the webcast exports first. This script never invents flight rows.",
     );
+  }
+}
+
+async function readJsonIfPresent(path) {
+  try {
+    return JSON.parse(await readFile(path, "utf8"));
+  } catch {
+    return null;
   }
 }
 
@@ -170,35 +189,96 @@ function runWrangler(args) {
   }
 }
 
-const { visibility } = parseArgs(process.argv.slice(2));
+function putR2(key, filePath) {
+  runWrangler([
+    "r2",
+    "object",
+    "put",
+    `icarus-lab-series/${key}`,
+    "--file",
+    filePath,
+    "--content-type",
+    "application/json",
+    "--local",
+  ]);
+}
 
-const crs = compactCrs(await readJson(CRS_EXPORT));
+function selectFleet(manifest, limit) {
+  const flights = Array.isArray(manifest?.flights) ? manifest.flights.slice() : [];
+  const falcon = flights.filter((flight) => flight.kind === "flight" || flight.vehicle === "falcon");
+  const starship = flights.filter((flight) => flight.kind === "starship" || flight.vehicle === "starship");
+  falcon.sort((a, b) => String(a.launch_utc || a.flight_id).localeCompare(String(b.launch_utc || b.flight_id)));
+  const chosenFalcon = limit === null ? falcon : falcon.slice(-limit);
+  return [...chosenFalcon, ...starship];
+}
+
+const { visibility, limit } = parseArgs(process.argv.slice(2));
+
 const falcon = compactFalcon(await readJson(CLOUD_EXPORT));
-
 await mkdir(SERIES_DIR, { recursive: true });
-const crsSeriesPath = join(SERIES_DIR, "2026-10-13_Dragon-CRS-2-SpX-35.json");
 const cloudSeriesPath = join(SERIES_DIR, "falcon_landing_cloud.json");
-await writeFile(crsSeriesPath, JSON.stringify(crs));
 await writeFile(cloudSeriesPath, JSON.stringify(falcon));
 
-const seedSql = [
-  insertFlight({
-    flight_id: crs.flight_id,
-    vehicle: crs.vehicle || "falcon",
-    kind: "series",
-    rocket: crs.rocket ?? null,
-    mission: crs.mission,
-    launch_utc: crs.launch_utc ?? null,
-    booster_serial: crs.booster_serial ?? null,
-    landing_type: crs.landing_type ?? null,
-    landing_site: crs.landing_site ?? null,
-    landing_outcome: crs.landing_outcome ?? null,
-    source_url: crs.source_url ?? null,
-    booster_touchdown_t_s: crs.booster_touchdown_t_s ?? null,
-    visibility,
-    r2_key: CRS_R2_KEY,
-    meta_json: JSON.stringify({ gaps_s: crs.gaps_s, note: crs.note }),
-  }),
+const manifest = await readJsonIfPresent(MANIFEST);
+const seedRows = [];
+const uploads = [];
+
+if (manifest && Array.isArray(manifest.flights) && manifest.flights.length > 0) {
+  const chosen = selectFleet(manifest, limit);
+  for (const flight of chosen) {
+    const seriesPath = join(ROOT, flight.series_path);
+    const raw = await readJson(seriesPath);
+    if (!raw || raw.flight_id !== flight.flight_id) {
+      fail(`Series file ${seriesPath} does not match manifest flight ${flight.flight_id}`);
+    }
+    seedRows.push(
+      insertFlight({
+        flight_id: flight.flight_id,
+        vehicle: flight.vehicle,
+        kind: flight.kind,
+        rocket: flight.rocket ?? null,
+        mission: flight.mission,
+        launch_utc: flight.launch_utc ?? null,
+        booster_serial: flight.booster_serial ?? null,
+        landing_type: flight.landing_type ?? null,
+        landing_site: flight.landing_site ?? null,
+        landing_outcome: flight.landing_outcome ?? null,
+        source_url: flight.source_url ?? null,
+        booster_touchdown_t_s: flight.booster_touchdown_t_s ?? null,
+        visibility,
+        r2_key: flight.r2_key,
+        meta_json: JSON.stringify(flight.meta ?? {}),
+      }),
+    );
+    uploads.push({ key: flight.r2_key, path: seriesPath });
+  }
+} else {
+  const crs = compactCrs(await readJson(CRS_EXPORT));
+  const crsSeriesPath = join(SERIES_DIR, "2026-10-13_Dragon-CRS-2-SpX-35.json");
+  await writeFile(crsSeriesPath, JSON.stringify(crs));
+  seedRows.push(
+    insertFlight({
+      flight_id: crs.flight_id,
+      vehicle: crs.vehicle || "falcon",
+      kind: "flight",
+      rocket: crs.rocket ?? null,
+      mission: crs.mission,
+      launch_utc: crs.launch_utc ?? null,
+      booster_serial: crs.booster_serial ?? null,
+      landing_type: crs.landing_type ?? null,
+      landing_site: crs.landing_site ?? null,
+      landing_outcome: crs.landing_outcome ?? null,
+      source_url: crs.source_url ?? null,
+      booster_touchdown_t_s: crs.booster_touchdown_t_s ?? null,
+      visibility,
+      r2_key: CRS_R2_KEY,
+      meta_json: JSON.stringify({ gaps_s: crs.gaps_s, note: crs.note }),
+    }),
+  );
+  uploads.push({ key: CRS_R2_KEY, path: crsSeriesPath });
+}
+
+seedRows.push(
   insertFlight({
     flight_id: CLOUD_FLIGHT_ID,
     vehicle: "falcon",
@@ -219,51 +299,43 @@ const seedSql = [
       percentile_method: falcon.percentile_method,
     }),
   }),
-  "",
-].join("\n");
+);
+uploads.push({ key: CLOUD_R2_KEY, path: cloudSeriesPath });
 
-await writeFile(SEED_SQL, seedSql);
+await writeFile(SEED_SQL, `${seedRows.join("\n")}\n`);
 
 runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", "migrations/0001_lab_flights.sql"]);
 runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", SEED_SQL]);
-runWrangler([
-  "r2",
-  "object",
-  "put",
-  `icarus-lab-series/${CRS_R2_KEY}`,
-  "--file",
-  crsSeriesPath,
-  "--content-type",
-  "application/json",
-  "--local",
-]);
-runWrangler([
-  "r2",
-  "object",
-  "put",
-  `icarus-lab-series/${CLOUD_R2_KEY}`,
-  "--file",
-  cloudSeriesPath,
-  "--content-type",
-  "application/json",
-  "--local",
-]);
+
+let uploaded = 0;
+for (const item of uploads) {
+  putR2(item.key, item.path);
+  uploaded += 1;
+  if (uploaded % 50 === 0 || uploaded === uploads.length) {
+    console.error(`Uploaded ${uploaded} / ${uploads.length} R2 objects`);
+  }
+}
+
+const falconSeriesDir = join(SERIES_DIR, "falcon");
+let falconFiles = 0;
+try {
+  falconFiles = (await readdir(falconSeriesDir)).filter((name) => name.endsWith(".json")).length;
+} catch {
+  falconFiles = 0;
+}
 
 console.log(
   JSON.stringify(
     {
       visibility,
-      crs_flight_id: crs.flight_id,
-      crs_samples: crs.series.length,
-      falcon_flights: falcon.flights.length,
+      limit,
+      seeded_rows: seedRows.length,
+      uploaded_objects: uploads.length,
+      falcon_series_files: falconFiles,
+      falcon_cloud_flights: falcon.flights.length,
       seed_sql: SEED_SQL,
       series_dir: SERIES_DIR,
-      remote_never_run: [
-        "npx wrangler d1 execute icarus-lab --remote --file=migrations/0001_lab_flights.sql",
-        "npx wrangler d1 execute icarus-lab --remote --file=../.cache/lab_seed.sql",
-        `npx wrangler r2 object put icarus-lab-series/${CRS_R2_KEY} --file=${crsSeriesPath} --content-type=application/json --remote`,
-        `npx wrangler r2 object put icarus-lab-series/${CLOUD_R2_KEY} --file=${cloudSeriesPath} --content-type=application/json --remote`,
-      ],
+      remote_never_run: true,
     },
     null,
     2,

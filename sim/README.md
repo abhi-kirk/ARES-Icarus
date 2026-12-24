@@ -32,7 +32,7 @@ The left panel is the case. The right panel is the plots. On the climb and the r
 
 ## Lab
 
-`/lab` reads the flight catalog from `GET /api/lab/flights` and each series from `GET /api/lab/flights/:id/series`. D1 holds the catalog, R2 holds the compact 1 Hz JSON, and a private row stays hidden until Cloudflare Access verifies. Locally, seed with `node scripts/seed_lab_local.mjs` after the webcast exports sit in `.cache/flight-records-export/`. The default seed marks those rows private. Set `LAB_DEV_BYPASS_AUTH=1` in `.dev.vars` only on this laptop when you need the private catalog without an Access JWT.
+`/lab` reads the flight catalog from `GET /api/lab/flights` and each series from `GET /api/lab/flights/:id/series`. D1 holds the catalog, R2 holds the compact 1 Hz JSON, and a private row stays hidden until Cloudflare Access verifies. Locally, run `python3 .cache/export_lab_fleet.py` and then `node scripts/seed_lab_local.mjs --all` after the landing-cloud export sits in `.cache/flight-records-export/`. `--limit N` seeds a short Falcon subset for a smoke check. The default seed marks those rows private. Set `LAB_DEV_BYPASS_AUTH=1` in `.dev.vars` only on this laptop when you need the private catalog without an Access JWT.
 
 ## Run
 

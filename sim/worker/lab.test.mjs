@@ -80,10 +80,24 @@ function memoryDb(rows) {
           return statement;
         },
         async all() {
-          if (sql.includes("WHERE visibility = 'public'")) {
-            return { results: rows.filter((row) => row.visibility === "public") };
+          let results = rows.slice();
+          if (sql.includes("visibility = 'public'")) {
+            results = results.filter((row) => row.visibility === "public");
           }
-          return { results: rows.slice() };
+          let bindIndex = 0;
+          if (sql.includes("vehicle = ?")) {
+            const vehicle = statement.bound[bindIndex++];
+            results = results.filter((row) => row.vehicle === vehicle);
+          }
+          if (sql.includes("booster_serial = ?")) {
+            const serial = statement.bound[bindIndex++];
+            results = results.filter((row) => row.booster_serial === serial);
+          }
+          if (sql.includes("landing_type = ?")) {
+            const landingType = statement.bound[bindIndex++];
+            results = results.filter((row) => row.landing_type === landingType);
+          }
+          return { results };
         },
         async first() {
           const id = statement.bound[0];
@@ -137,6 +151,55 @@ const PRIVATE_FLIGHT = {
   booster_touchdown_t_s: 441.206,
   visibility: "private",
   r2_key: "series/falcon/private-series.json",
+  meta_json: JSON.stringify({
+    flight_index_in_catalog: 8,
+    mission_class: "dragon_crew_crs",
+    cov_booster_speed_pct: 90.86,
+    has_ocr_glitch: false,
+    flags: ["S1_TRACKED_TO_TOUCHDOWN"],
+  }),
+};
+
+const STARSHIP_FLIGHT = {
+  flight_id: "2026-09-28_flight-14",
+  vehicle: "starship",
+  kind: "starship",
+  rocket: "Starship V3",
+  mission: "Starship Flight 14",
+  launch_utc: "2026-09-28T12:48:59Z",
+  booster_serial: "Booster 21",
+  landing_type: "Ocean",
+  landing_site: "Gulf of Mexico",
+  landing_outcome: "success",
+  source_url: "https://example.com/starship-14",
+  booster_touchdown_t_s: 416.034,
+  visibility: "private",
+  r2_key: "series/starship/2026-09-28_flight-14.json",
+  meta_json: "{not-json",
+};
+
+const FALCON_B1067 = {
+  flight_id: "b1067-flight",
+  vehicle: "falcon",
+  kind: "flight",
+  rocket: "Falcon 9",
+  mission: "Starlink hop",
+  launch_utc: "2026-02-01T00:00:00Z",
+  booster_serial: "B1067",
+  landing_type: "ASDS",
+  landing_site: "OCISLY",
+  landing_outcome: "success",
+  source_url: "https://example.com/b1067",
+  booster_touchdown_t_s: 510,
+  visibility: "private",
+  r2_key: "series/falcon/b1067-flight.json",
+  meta_json: JSON.stringify({
+    flight_index_in_catalog: 12,
+    mission_class: "starlink_starshield",
+    cov_booster_speed_pct: 88.1,
+    has_ocr_glitch: true,
+    flags: "NO_S2_TRACK;S1_TRACKED_TO_TOUCHDOWN",
+  }),
 };
 
 function labApp(env, options) {
@@ -336,6 +399,8 @@ describe("/api/lab", () => {
   const objects = new Map([
     ["series/falcon/public-series.json", JSON.stringify({ flight_id: "public-series", series: [] })],
     ["series/falcon/private-series.json", JSON.stringify({ flight_id: "private-series", series: [{ t_s: 1 }] })],
+    ["series/starship/2026-09-28_flight-14.json", JSON.stringify({ flight_id: "2026-09-28_flight-14", series: [{ t_s: 1 }] })],
+    ["series/falcon/b1067-flight.json", JSON.stringify({ flight_id: "b1067-flight", series: [{ t_s: 2 }] })],
   ]);
 
   test("missing LAB_DB returns 503", async () => {
@@ -450,5 +515,98 @@ describe("/api/lab", () => {
     assert.equal(response.status, 200);
     const payload = await response.json();
     assert.equal(payload.flight_id, "public-series");
+  });
+
+  test("authenticated catalog returns parsed meta and filters by vehicle, serial, and landing type", async () => {
+    const app = labApp({
+      LAB_DB: memoryDb([PUBLIC_FLIGHT, PRIVATE_FLIGHT, STARSHIP_FLIGHT, FALCON_B1067]),
+      LAB_R2: memoryR2(objects),
+      LAB_DEV_BYPASS_AUTH: "1",
+    });
+    const catalog = await app.request("/api/lab/flights");
+    assert.equal(catalog.status, 200);
+    const body = await catalog.json();
+    const crs = body.flights.find((flight) => flight.flight_id === "private-series");
+    assert.deepEqual(crs.meta, {
+      flight_index: 8,
+      mission_class: "dragon_crew_crs",
+      cov_speed_pct: 90.86,
+      has_ocr_glitch: false,
+      flags: ["S1_TRACKED_TO_TOUCHDOWN"],
+    });
+    const broken = body.flights.find((flight) => flight.flight_id === "2026-09-28_flight-14");
+    assert.deepEqual(broken.meta, {
+      flight_index: null,
+      mission_class: null,
+      cov_speed_pct: null,
+      has_ocr_glitch: false,
+      flags: [],
+    });
+    const flagged = body.flights.find((flight) => flight.flight_id === "b1067-flight");
+    assert.equal(flagged.meta.has_ocr_glitch, true);
+    assert.deepEqual(flagged.meta.flags, ["NO_S2_TRACK", "S1_TRACKED_TO_TOUCHDOWN"]);
+
+    const starship = await app.request("/api/lab/flights?vehicle=starship");
+    const starshipBody = await starship.json();
+    assert.deepEqual(
+      starshipBody.flights.map((flight) => flight.flight_id),
+      ["2026-09-28_flight-14"],
+    );
+
+    const serial = await app.request("/api/lab/flights?serial=B1067");
+    const serialBody = await serial.json();
+    assert.deepEqual(
+      serialBody.flights.map((flight) => flight.flight_id),
+      ["b1067-flight"],
+    );
+
+    const rtls = await app.request("/api/lab/flights?vehicle=falcon&landing_type=RTLS");
+    const rtlsBody = await rtls.json();
+    assert.deepEqual(
+      rtlsBody.flights.map((flight) => flight.flight_id).sort(),
+      ["private-series", "public-series"],
+    );
+  });
+
+  test("unauthenticated caller cannot see private Starship or Falcon rows", async () => {
+    const app = labApp({
+      LAB_DB: memoryDb([PUBLIC_FLIGHT, PRIVATE_FLIGHT, STARSHIP_FLIGHT, FALCON_B1067]),
+      LAB_R2: memoryR2(objects),
+      ACCESS_TEAM_DOMAIN: TEAM,
+      ACCESS_AUD: AUD,
+    });
+    const catalog = await app.request("/api/lab/flights?vehicle=starship");
+    assert.equal(catalog.status, 200);
+    const body = await catalog.json();
+    assert.equal(body.authenticated, false);
+    assert.deepEqual(body.flights, []);
+    assert.equal(JSON.stringify(body).includes("Starship Flight 14"), false);
+    assert.equal(JSON.stringify(body).includes("b1067-flight"), false);
+
+    const starshipSeries = await app.request("/api/lab/flights/2026-09-28_flight-14/series");
+    assert.equal(starshipSeries.status, 401);
+    const falconSeries = await app.request("/api/lab/flights/b1067-flight/series");
+    assert.equal(falconSeries.status, 401);
+  });
+
+  test("malformed meta_json does not drop the catalog row", async () => {
+    const app = labApp({
+      LAB_DB: memoryDb([{ ...PRIVATE_FLIGHT, meta_json: "[]" }, { ...PUBLIC_FLIGHT, meta_json: null }]),
+      LAB_R2: memoryR2(objects),
+      LAB_DEV_BYPASS_AUTH: "1",
+    });
+    const response = await app.request("/api/lab/flights");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.flights.length, 2);
+    for (const flight of body.flights) {
+      assert.deepEqual(flight.meta, {
+        flight_index: null,
+        mission_class: null,
+        cov_speed_pct: null,
+        has_ocr_glitch: false,
+        flags: [],
+      });
+    }
   });
 });

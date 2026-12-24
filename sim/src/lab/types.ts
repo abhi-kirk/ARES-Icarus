@@ -49,6 +49,16 @@ export type LandingFilter = "all" | "ASDS" | "RTLS";
 
 export type FlightVisibility = "public" | "private";
 
+export type LabTab = "falcon" | "starship" | "cloud" | "icarus";
+
+export type LabMeta = {
+  flight_index: number | null;
+  mission_class: string | null;
+  cov_speed_pct: number | null;
+  has_ocr_glitch: boolean;
+  flags: string[];
+};
+
 export type CatalogFlight = {
   flight_id: string;
   vehicle: string;
@@ -63,7 +73,63 @@ export type CatalogFlight = {
   source_url: string | null;
   booster_touchdown_t_s: number | null;
   visibility: FlightVisibility;
+  meta?: LabMeta;
 };
+
+export type OcrGlitch = {
+  t_s: number;
+  stream: string;
+  field: string;
+  jump: number;
+};
+
+export type FleetSample = {
+  t_s: number;
+  booster_alt_m: number | null;
+  booster_speed_mps: number | null;
+  gap_booster_speed: boolean;
+  gap_booster_alt: boolean;
+  ship_alt_m?: number | null;
+  ship_speed_mps?: number | null;
+  gap_ship_speed?: boolean;
+  gap_ship_alt?: boolean;
+};
+
+export type FleetFlight = {
+  flight_id: string;
+  vehicle: string;
+  rocket: string | null;
+  mission: string;
+  launch_utc: string | null;
+  booster_serial: string | null;
+  landing_type: string | null;
+  landing_site: string | null;
+  landing_outcome: string | null;
+  source_url: string | null;
+  booster_touchdown_t_s: number | null;
+  t_end_s?: number | null;
+  cutoff_t_s?: number | null;
+  upper_touchdown_t_s?: number | null;
+  missing_windows?: { kind: string; start_s?: number; end_s?: number; after_t_s?: number | null; note: string }[];
+  gaps_s?: {
+    booster?: { speed?: GapSpan[]; alt?: GapSpan[] };
+    upper?: { speed?: GapSpan[]; alt?: GapSpan[] };
+    ship?: { speed?: GapSpan[]; alt?: GapSpan[] };
+    stack?: { speed?: GapSpan[]; alt?: GapSpan[] };
+  };
+  ocr_glitches?: OcrGlitch[];
+  note?: string;
+  series: FleetSample[];
+};
+
+export type OverlayFlight = {
+  flight_id: string;
+  label: string;
+  flight: FleetFlight;
+};
+
+export type StarshipStage = "booster" | "ship";
+export type StarshipWindow = { min: number; max: number } | null;
 
 export type LabCatalog = {
   authenticated: boolean;
