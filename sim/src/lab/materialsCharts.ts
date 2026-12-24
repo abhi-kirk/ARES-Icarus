@@ -36,6 +36,7 @@ const AXIS_LABEL = {
   color: MUTED,
   fontFamily: "Fragment Mono, monospace",
   fontSize: 10,
+  hideOverlap: true,
 };
 
 const TOOLTIP = {
@@ -45,10 +46,10 @@ const TOOLTIP = {
 };
 
 const TEMP_MARKS = [
-  { name: "LH2", xAxis: 20 },
-  { name: "LOX", xAxis: 90 },
-  { name: "LCH4", xAxis: 112 },
-  { name: "Room", xAxis: 295 },
+  { name: "LH2 20K", xAxis: 20, label: { position: "insideStartTop" as const, distance: 6 } },
+  { name: "LOX 90K", xAxis: 90, label: { position: "insideEndTop" as const, distance: 10 } },
+  { name: "LCH4 112K", xAxis: 112, label: { position: "insideStartBottom" as const, distance: 8 } },
+  { name: "Room", xAxis: 295, label: { position: "insideEndTop" as const, distance: 6 } },
 ];
 
 function finite(value: number): number {
@@ -96,6 +97,7 @@ export function strengthVsTempOption(
           fontFamily: "Fragment Mono, monospace",
           fontSize: 10,
           formatter: "{b}",
+          distance: 8,
         },
         lineStyle: { color: HAIRLINE, type: "dashed", width: 1 },
         data: TEMP_MARKS,
@@ -107,11 +109,11 @@ export function strengthVsTempOption(
     backgroundColor: "transparent",
     tooltip: { ...TOOLTIP, trigger: "axis" },
     legend: {
-      top: 4,
+      bottom: 0,
       type: "scroll",
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
     },
-    grid: { left: 52, right: 16, top: 36, bottom: 36 },
+    grid: { left: 58, right: 18, top: 38, bottom: 52 },
     xAxis: {
       type: "value",
       name: "Temperature (K)",
@@ -155,9 +157,10 @@ export function categoryCountOrComparisonOption(
     tooltip: { ...TOOLTIP, trigger: "axis", axisPointer: { type: "shadow" } },
     legend: {
       top: 4,
+      right: 12,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
     },
-    grid: { left: 52, right: 16, top: 36, bottom: 48 },
+    grid: { left: 58, right: 18, top: 44, bottom: 58 },
     xAxis: {
       type: "category",
       data: labels,

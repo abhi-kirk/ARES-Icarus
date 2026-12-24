@@ -30,7 +30,14 @@ const AXIS_LABEL = {
   color: MUTED,
   fontFamily: "Fragment Mono, monospace",
   fontSize: 10,
+  hideOverlap: true,
 };
+
+function roundedAxisMax(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 10;
+  const step = value >= 400 ? 50 : value >= 80 ? 20 : 10;
+  return Math.ceil(value / step) * step;
+}
 
 const TOOLTIP = {
   backgroundColor: PANEL,
@@ -117,7 +124,7 @@ function boosterWindow(flight: CrsFlight): { min: number; max: number } {
     .map((row) => row.t_s);
   const min = times.length ? Math.max(0, Math.min(...times)) : 0;
   const touch = Number.isFinite(flight.booster_touchdown_t_s) ? flight.booster_touchdown_t_s : 450;
-  const max = Math.ceil(touch + 8);
+  const max = roundedAxisMax(touch + 8);
   return { min, max: Math.max(max, min + 1) };
 }
 
@@ -147,7 +154,7 @@ function crsLineOption(
   return {
     backgroundColor: "transparent",
     animation: false,
-    grid: { left: 52, right: 16, top: 18, bottom: 28 },
+    grid: { left: 52, right: 36, top: 18, bottom: 32 },
     tooltip: {
       ...TOOLTIP,
       trigger: "axis",
@@ -234,7 +241,8 @@ function overlayWindow(flights: OverlayFlight[]): { min: number; max: number } {
     }
   }
   const min = times.length ? Math.max(0, Math.min(...times)) : 0;
-  const max = Math.ceil((touch || (times.length ? Math.max(...times) : 450)) + 8);
+  const raw = (touch || (times.length ? Math.max(...times) : 450)) + 8;
+  const max = roundedAxisMax(raw);
   return { min, max: Math.max(max, min + 1) };
 }
 
@@ -332,7 +340,7 @@ function overlayOption(flights: OverlayFlight[], kind: "alt" | "speed"): ECharts
       itemWidth: 10,
       itemHeight: 10,
     },
-    grid: { left: 52, right: 16, top: 28, bottom: 28 },
+    grid: { left: 52, right: 36, top: 28, bottom: 32 },
     tooltip: {
       ...TOOLTIP,
       trigger: "axis",
@@ -397,7 +405,8 @@ function starshipWindow(flight: FleetFlight, stage: StarshipStage, window: Stars
     .map((row) => row.t_s);
   const min = times.length ? Math.max(0, Math.min(...times)) : 0;
   const end = flight.t_end_s && Number.isFinite(flight.t_end_s) ? flight.t_end_s : times.length ? Math.max(...times) : 450;
-  const max = Math.ceil(Math.min(end, times.length ? Math.max(...times) : end) + 8);
+  const raw = Math.min(end, times.length ? Math.max(...times) : end) + 8;
+  const max = roundedAxisMax(raw);
   return { min, max: Math.max(max, min + 1) };
 }
 
@@ -474,7 +483,7 @@ function starshipOption(
   return {
     backgroundColor: "transparent",
     animation: false,
-    grid: { left: 52, right: 16, top: 18, bottom: 28 },
+    grid: { left: 52, right: 36, top: 18, bottom: 32 },
     tooltip: {
       ...TOOLTIP,
       trigger: "axis",
@@ -565,7 +574,7 @@ export function falconCloudOption(flights: FalconFlight[], filter: LandingFilter
       itemWidth: 10,
       itemHeight: 10,
     },
-    grid: { left: 52, right: 18, top: 28, bottom: 40 },
+    grid: { left: 52, right: 36, top: 28, bottom: 44 },
     tooltip: {
       ...TOOLTIP,
       trigger: "item",

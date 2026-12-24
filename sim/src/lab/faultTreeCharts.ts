@@ -13,6 +13,7 @@ const AXIS_LABEL = {
   color: MUTED,
   fontFamily: "Fragment Mono, monospace",
   fontSize: 10,
+  hideOverlap: true,
 };
 
 const TOOLTIP = {
@@ -21,16 +22,33 @@ const TOOLTIP = {
   textStyle: { color: INK, fontFamily: "Fragment Mono, monospace", fontSize: 11 },
 };
 
+export type ImportanceMetric = "birnbaum" | "fussellVesely";
+
 function finite(value: number): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-export function importanceBarOption(rows: ImportanceRow[], limit = 12): EChartsOption {
+function shortName(name: string): string {
+  if (name.length <= 30) return name;
+  return `${name.slice(0, 29)}…`;
+}
+
+export function importanceBarOption(
+  rows: ImportanceRow[],
+  limit = 12,
+  metric: ImportanceMetric = "birnbaum",
+): EChartsOption {
   const ranked = rows
     .slice()
-    .sort((a, b) => b.birnbaum - a.birnbaum || b.fussellVesely - a.fussellVesely || a.name.localeCompare(b.name))
+    .sort((a, b) => {
+      const delta = metric === "birnbaum" ? b.birnbaum - a.birnbaum : b.fussellVesely - a.fussellVesely;
+      return delta || b.birnbaum - a.birnbaum || a.name.localeCompare(b.name);
+    })
     .slice(0, limit)
     .reverse();
+
+  const values = ranked.map((row) => finite(metric === "birnbaum" ? row.birnbaum : row.fussellVesely));
+  const maxValue = Math.max(0.05, ...values);
 
   return {
     backgroundColor: "transparent",
@@ -38,36 +56,34 @@ export function importanceBarOption(rows: ImportanceRow[], limit = 12): EChartsO
       ...TOOLTIP,
       trigger: "axis",
       axisPointer: { type: "shadow" },
+      formatter: (params: unknown) => {
+        const items = Array.isArray(params) ? params : [params];
+        const first = items[0] as { name?: string; value?: number };
+        const row = ranked.find((item) => shortName(item.name) === first.name || item.name === first.name);
+        if (!row) return String(first.name ?? "");
+        return `${row.name}<br/>Birnbaum ${row.birnbaum.toFixed(3)}<br/>Fussell-Vesely ${row.fussellVesely.toFixed(3)}`;
+      },
     },
-    legend: {
-      top: 4,
-      textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
-    },
-    grid: { left: 118, right: 16, top: 32, bottom: 24 },
+    legend: { show: false },
+    grid: { left: 196, right: 18, top: 16, bottom: 28 },
     xAxis: {
       type: "value",
       min: 0,
-      max: 1,
+      max: metric === "birnbaum" ? 1 : Math.min(1, Math.ceil(maxValue * 20) / 20),
       axisLabel: AXIS_LABEL,
       splitLine: { lineStyle: { color: GRID } },
     },
     yAxis: {
       type: "category",
-      data: ranked.map((row) => row.name),
-      axisLabel: { ...AXIS_LABEL, width: 110, overflow: "truncate" },
+      data: ranked.map((row) => shortName(row.name)),
+      axisLabel: { ...AXIS_LABEL, width: 184, overflow: "truncate", interval: 0 },
     },
     series: [
       {
-        name: "Birnbaum",
+        name: metric === "birnbaum" ? "Birnbaum" : "Fussell-Vesely",
         type: "bar",
-        data: ranked.map((row) => finite(row.birnbaum)),
-        itemStyle: { color: SKY },
-      },
-      {
-        name: "Fussell-Vesely",
-        type: "bar",
-        data: ranked.map((row) => finite(row.fussellVesely)),
-        itemStyle: { color: AMBER },
+        data: values,
+        itemStyle: { color: metric === "birnbaum" ? SKY : AMBER },
       },
     ],
   };
@@ -80,7 +96,7 @@ export function betaSensitivityOption(points: { beta: number; pLov: number }[]):
       ...TOOLTIP,
       trigger: "axis",
     },
-    grid: { left: 52, right: 16, top: 24, bottom: 32 },
+    grid: { left: 56, right: 18, top: 28, bottom: 36 },
     xAxis: {
       type: "value",
       name: "β",

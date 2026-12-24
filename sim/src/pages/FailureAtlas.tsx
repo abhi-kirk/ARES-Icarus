@@ -1,355 +1,455 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ChartView } from "../ChartView";
-import { failuresByDecadeOption, failuresByPhaseOption, failuresBySubsystemOption } from "../lab/failureCharts";
+import { FailureSunburst } from "../lab/FailureSunburstCanvas";
+import { failuresByDecadeOption } from "../lab/failureCharts";
+import { sunburstPathFilters, type SunburstNode, type SunburstRing } from "../lab/failureSunburst";
 import {
   atlasKpis,
-  CYCLE_LABELS,
   DEFAULT_ATLAS_FILTERS,
   filterAtlasEvents,
   isFailureAtlasFile,
-  PHASE_LABELS,
-  SUBSYSTEM_LABELS,
   uniqueSorted,
-  type AtlasConfidenceFilter,
   type AtlasFilters,
   type AtlasRegimeFilter,
   type FailureAtlasEvent,
   type FailureAtlasFile,
 } from "../lab/failureTypes";
-import { follow } from "../route";
+import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 
-type LoadState =
-  | { status: "loading" }
-  | { status: "missing" }
-  | { status: "ready"; data: FailureAtlasFile };
-
-function pct(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
+async function fetchFailureAtlas(): Promise<FailureAtlasFile | null> {
+  const response = await fetch("/lab-data/failure_atlas.json");
+  if (!response.ok) return null;
+  const data = (await response.json()) as unknown;
+  if (!isFailureAtlasFile(data)) return null;
+  return data;
 }
 
-function labelOf(map: Record<string, string>, key: string): string {
-  return map[key] ?? key;
+function missing(value: string | null | undefined): string {
+  if (value === null || value === undefined || String(value).trim() === "") return "—";
+  return value;
 }
 
 export function FailureAtlasPage() {
-  const [load, setLoad] = useState<LoadState>({ status: "loading" });
+  const query = useQuery({
+    queryKey: ["failure-atlas"],
+    queryFn: fetchFailureAtlas,
+  });
   const [filters, setFilters] = useState<AtlasFilters>(DEFAULT_ATLAS_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [ring, setRing] = useState<SunburstRing>("regime");
+  const [focusKey, setFocusKey] = useState("root");
 
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/lab-data/failure_atlas.json")
-      .then(async (response) => {
-        if (!response.ok) return { status: "missing" } as const;
-        const data = (await response.json()) as unknown;
-        if (!isFailureAtlasFile(data)) return { status: "missing" } as const;
-        return { status: "ready", data } as const;
-      })
-      .catch(() => ({ status: "missing" }) as const)
-      .then((state) => {
-        if (!cancelled) setLoad(state);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const events = load.status === "ready" ? load.data.events : [];
+  const file = query.data ?? null;
+  const events = file?.events ?? [];
   const filtered = useMemo(() => filterAtlasEvents(events, filters), [events, filters]);
-  const kpis = useMemo(() => atlasKpis(filtered), [filtered]);
+  const sunburstSource = useMemo(
+    () => filterAtlasEvents(events, { ...filters, cycle: "all", subsystem: "all", family: "all" }),
+    [events, filters],
+  );
+  const corpus = useMemo(() => atlasKpis(events), [events]);
+  const classified = useMemo(
+    () => events.filter((event) => event.subsystem && event.subsystem !== "unknown").length,
+    [events],
+  );
   const families = useMemo(() => uniqueSorted(events.map((event) => event.vehicle_family || event.vehicle)), [events]);
   const cycles = useMemo(() => uniqueSorted(events.map((event) => event.propulsion_cycle)), [events]);
   const subsystems = useMemo(() => uniqueSorted(events.map((event) => event.subsystem)), [events]);
-  const decades = useMemo(
-    () => [...new Set(events.map((event) => event.decade).filter((value): value is number => value !== null))].sort((a, b) => a - b),
-    [events],
-  );
   const selected = filtered.find((event) => event.event_id === selectedId) ?? filtered[0] ?? null;
   const decadeOption = useMemo(() => (filtered.length ? failuresByDecadeOption(filtered) : null), [filtered]);
-  const subsystemOption = useMemo(() => (filtered.length ? failuresBySubsystemOption(filtered) : null), [filtered]);
-  const phaseOption = useMemo(() => (filtered.length ? failuresByPhaseOption(filtered) : null), [filtered]);
   const visibleRows = filtered.slice(0, 180);
+
+  useEffect(() => {
+    if (selected && selected.event_id !== selectedId) setSelectedId(selected.event_id);
+  }, [selected, selectedId]);
 
   function patch(next: Partial<AtlasFilters>) {
     setFilters((current) => ({ ...current, ...next }));
   }
 
-  return (
-    <main className="atlas-page" id="reading-main">
-      <header className="atlas-head">
-        <p className="atlas-kicker">
-          <a href="/lab" onClick={(event) => follow(event, "/lab")}>
-            Flight Records
-          </a>
-        </p>
-        <h1>Failure atlas</h1>
-        <p className="atlas-lead">
-          Each row is one launch failure, pad loss, or unsuccessful recovery drawn from GCAT and Launch Library 2.
-          GCAT LaunchCode and FailCode stay as McDowell recorded them. A filled mode sits beside those codes and
-          carries the source link, the match confidence, and the caveats.
-        </p>
-      </header>
+  function onSunburstFocus(node: SunburstNode | null) {
+    if (!node || node.kind === "root") {
+      setFocusKey("root");
+      patch({ cycle: "all", subsystem: "all", family: "all" });
+      return;
+    }
+    setFocusKey(node.key);
+    const path = sunburstPathFilters(node);
+    const nextRegime =
+      path.regime === "orbital" || path.regime === "recovery" || path.regime === "pad"
+        ? path.regime
+        : filters.regime;
+    patch({
+      cycle: path.cycle ?? "all",
+      subsystem: path.subsystem ?? "all",
+      family: path.family ?? "all",
+      regime: nextRegime,
+    });
+  }
 
-      {load.status === "loading" ? (
-        <p className="atlas-empty" role="status">
+  const loading = query.isLoading;
+  const missingFile = query.isFetched && !file;
+
+  return (
+    <LabShell
+      active="failures"
+      title="Failure Atlas"
+      subtitle="Launch, pad, and recovery losses drawn from GCAT and Launch Library 2."
+      infoTitle="Failure Atlas sources"
+      infoBody={
+        <>
+          <p>
+            Each row is one launch failure, pad loss, or unsuccessful recovery. GCAT LaunchCode and FailCode stay as
+            McDowell recorded them. A filled mode sits beside those codes and carries the source link, the match
+            confidence, and the caveats.
+          </p>
+          <p>
+            {file ? file.attribution.join(" · ") : "Jonathan C. McDowell, GCAT, and Launch Library 2."} Unknown stays off
+            the default sunburst so classified hardware failures fill the rings. Turn Include unknown on to put the
+            unclassified historical rows back.
+          </p>
+        </>
+      }
+      kpis={
+        file ? (
+          <>
+            <KpiTile label="Total events" value={file.n_events.toLocaleString("en-US")} sub="GCAT and LL2 extract" tone="accent" />
+            <KpiTile
+              label="Official reports"
+              value={String(corpus.reports)}
+              sub="Rows with an investigation URL"
+              tone="nominal"
+            />
+            <KpiTile
+              label="Classified subsystems"
+              value={classified.toLocaleString("en-US")}
+              sub="Known hardware assignment"
+            />
+            <KpiTile
+              label="Filtered view"
+              value={filtered.length.toLocaleString("en-US")}
+              sub={filters.includeUnknown ? "Unknown included" : "Unknown hidden"}
+              tone="warn"
+            />
+          </>
+        ) : null
+      }
+    >
+      {loading ? (
+        <p className="atlas-empty m-0 text-[14px] text-[#94a3b8]" role="status">
           Loading failure atlas
         </p>
       ) : null}
-      {load.status === "missing" ? (
-        <p className="atlas-empty" role="status">
+      {missingFile ? (
+        <p className="atlas-empty m-0 text-[14px] text-[#94a3b8]" role="status">
           failure_atlas.json is not staged. Rebuild the local launch-failure extract and copy the compact export into
           sim/public/lab-data, then reload. This page does not invent mishap rows.
         </p>
       ) : null}
 
-      {load.status === "ready" ? (
+      {file ? (
         <>
-          <p className="atlas-attr">
-            {load.data.attribution.join(" · ")} · {load.data.n_events} events
-          </p>
+          <section
+            className="grid min-h-[420px] grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]"
+            aria-label="Failure atlas visuals"
+          >
+            <div className="relative min-h-[420px] overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(245,245,245,0.11)] px-3 py-2">
+                <div className="flex items-center gap-1.5">
+                  <strong className="text-[13px] font-semibold text-[#f5f5f5]">Peel the onion</strong>
+                  <InfoTip label="About the sunburst rings" title="Sunburst rings">
+                    <p>
+                      Ring 1 is propulsion cycle or flight regime, ring 2 is hardware subsystem, and ring 3 is vehicle
+                      family. Click an arc to zoom and filter the mishap list. Click the center to step back out.
+                      Unclassified historical rows stay hidden until Include unknown is on, so real hardware failures fill
+                      the chart.
+                    </p>
+                  </InfoTip>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SegmentedControl
+                    ariaLabel="Sunburst inner ring"
+                    compact
+                    value={ring}
+                    options={[
+                      { value: "regime", label: "Regime" },
+                      { value: "cycle", label: "Cycle" },
+                    ]}
+                    onChange={(value) => {
+                      setRing(value);
+                      setFocusKey("root");
+                    }}
+                  />
+                  <Toggle
+                    label="Include unknown"
+                    pressed={filters.includeUnknown}
+                    onPressed={(pressed) => {
+                      patch({ includeUnknown: pressed });
+                      setFocusKey("root");
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="h-[420px]">
+                <FailureSunburst
+                  events={sunburstSource}
+                  includeUnknown={filters.includeUnknown}
+                  ring={ring}
+                  focusKey={focusKey}
+                  onFocus={onSunburstFocus}
+                />
+              </div>
+            </div>
 
-          <div className="atlas-filter-bar">
-            <label className="atlas-select">
-              <span>Regime</span>
-              <select
-                value={filters.regime}
-                onChange={(event) => patch({ regime: event.target.value as AtlasRegimeFilter })}
-                aria-label="Regime"
-              >
-                <option value="all">All</option>
-                <option value="orbital">Orbital</option>
-                <option value="recovery">Recovery / Landing</option>
-                <option value="pad">Pad</option>
-              </select>
-            </label>
-            <label className="atlas-select">
-              <span>Decade from</span>
-              <select
-                value={filters.decadeFrom ?? ""}
-                onChange={(event) => patch({ decadeFrom: event.target.value ? Number(event.target.value) : null })}
-                aria-label="Decade from"
-              >
-                <option value="">Any</option>
-                {decades.map((decade) => (
-                  <option key={decade} value={decade}>
-                    {decade}s
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="atlas-select">
-              <span>Decade to</span>
-              <select
-                value={filters.decadeTo ?? ""}
-                onChange={(event) => patch({ decadeTo: event.target.value ? Number(event.target.value) : null })}
-                aria-label="Decade to"
-              >
-                <option value="">Any</option>
-                {decades.map((decade) => (
-                  <option key={decade} value={decade}>
-                    {decade}s
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="atlas-select">
-              <span>Vehicle family</span>
-              <select value={filters.family} onChange={(event) => patch({ family: event.target.value })} aria-label="Vehicle family">
-                <option value="all">All</option>
-                {families.map((family) => (
-                  <option key={family} value={family}>
-                    {family}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="atlas-select">
-              <span>Propulsion cycle</span>
-              <select value={filters.cycle} onChange={(event) => patch({ cycle: event.target.value })} aria-label="Propulsion cycle">
-                <option value="all">All</option>
-                {cycles.map((cycle) => (
-                  <option key={cycle} value={cycle}>
-                    {labelOf(CYCLE_LABELS, cycle)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="atlas-select">
-              <span>Subsystem</span>
-              <select
-                value={filters.subsystem}
-                onChange={(event) => patch({ subsystem: event.target.value })}
-                aria-label="Subsystem"
-              >
-                <option value="all">All</option>
-                {subsystems.map((subsystem) => (
-                  <option key={subsystem} value={subsystem}>
-                    {labelOf(SUBSYSTEM_LABELS, subsystem)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="atlas-select">
-              <span>Confidence</span>
-              <select
-                value={filters.confidence}
-                onChange={(event) => patch({ confidence: event.target.value as AtlasConfidenceFilter })}
-                aria-label="Confidence"
-              >
-                <option value="high_medium">High + Medium only</option>
-                <option value="all">All, including low</option>
-              </select>
-            </label>
-            <label className="atlas-select">
-              <span>Search</span>
+            <div className="atlas-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
+              <div className="flex items-center gap-1.5 px-3 pt-2">
+                <p className="atlas-chart-label m-0">Decade and outcome</p>
+                <InfoTip label="About the decade chart" title="Decade and outcome">
+                  <p>
+                    Each bar stacks ascent, pad, landing, and suborbital losses by decade. A reusable landing loss is a
+                    later event, and GCAT can still code the ascent as a success.
+                  </p>
+                </InfoTip>
+              </div>
+              {decadeOption ? <ChartView option={decadeOption} /> : null}
+            </div>
+          </section>
+
+          <section
+            className="flex flex-wrap items-end gap-2 rounded-[10px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-2.5"
+            aria-label="Mishap filters"
+          >
+            <label className="flex min-w-[180px] flex-1 flex-col gap-1">
+              <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Search</span>
               <input
+                className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
                 value={filters.query}
                 onChange={(event) => patch({ query: event.target.value })}
                 aria-label="Search mishaps"
                 placeholder="Tag, vehicle, cause"
               />
             </label>
-          </div>
-
-          <section className="atlas-kpis" aria-label="Filtered counts">
-            <p>
-              <strong>{kpis.n}</strong> events
-            </p>
-            <p>
-              <strong>{pct(kpis.knownSubsystemPct)}</strong> with a known subsystem
-            </p>
-            <p>
-              <strong>{pct(kpis.recoveryPct)}</strong> recovery vs <strong>{pct(kpis.ascentPct)}</strong> ascent or pad
-            </p>
-            <p>
-              <strong>{kpis.reports}</strong> attached official reports
-            </p>
+            <FilterSelect
+              label="Vehicle"
+              value={filters.family}
+              onChange={(value) => patch({ family: value })}
+              options={[{ value: "all", label: "All" }, ...families.map((family) => ({ value: family, label: family }))]}
+            />
+            <FilterSelect
+              label="Outcome"
+              value={filters.regime}
+              onChange={(value) => patch({ regime: value as AtlasRegimeFilter })}
+              options={[
+                { value: "all", label: "All" },
+                { value: "orbital", label: "Orbital" },
+                { value: "recovery", label: "Recovery" },
+                { value: "pad", label: "Pad" },
+              ]}
+            />
+            <FilterSelect
+              label="Subsystem"
+              value={filters.subsystem}
+              onChange={(value) => patch({ subsystem: value })}
+              options={[
+                { value: "all", label: "All" },
+                ...subsystems
+                  .filter((subsystem) => filters.includeUnknown || subsystem !== "unknown")
+                  .map((subsystem) => ({ value: subsystem, label: humanizeToken(subsystem) })),
+              ]}
+            />
+            <FilterSelect
+              label="Cycle"
+              value={filters.cycle}
+              onChange={(value) => patch({ cycle: value })}
+              options={[
+                { value: "all", label: "All" },
+                ...cycles
+                  .filter((cycle) => filters.includeUnknown || cycle !== "unknown")
+                  .map((cycle) => ({ value: cycle, label: humanizeToken(cycle) })),
+              ]}
+            />
+            <Toggle
+              label="Has official report"
+              pressed={filters.hasReport}
+              onPressed={(pressed) => patch({ hasReport: pressed })}
+            />
+            <Toggle
+              label="Include unknown"
+              pressed={filters.includeUnknown}
+              onPressed={(pressed) => patch({ includeUnknown: pressed })}
+            />
           </section>
 
           {filtered.length === 0 ? (
-            <p className="atlas-empty" role="status">
+            <p className="atlas-empty m-0 text-[14px] text-[#94a3b8]" role="status">
               No events match the current filters.
             </p>
           ) : (
-            <>
-              <div className="atlas-charts">
-                <div className="atlas-chart">
-                  <p className="atlas-chart-label">Failures by decade</p>
-                  {decadeOption ? <ChartView option={decadeOption} /> : null}
-                </div>
-                <div className="atlas-chart">
-                  <p className="atlas-chart-label">Failures by subsystem</p>
-                  {subsystemOption ? <ChartView option={subsystemOption} /> : null}
-                </div>
-                <div className="atlas-chart">
-                  <p className="atlas-chart-label">Failures by flight phase</p>
-                  {phaseOption ? <ChartView option={phaseOption} /> : null}
-                </div>
-              </div>
-              <p className="atlas-note">
-                Unknown stays on the subsystem chart. A reusable landing loss is a later event, and GCAT can still
-                code the ascent as a success. Max q is peak aerodynamic pressure.
-              </p>
-
-              <div className="atlas-split">
-                <div className="atlas-table-wrap">
-                  <table className="atlas-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Tag</th>
-                        <th scope="col">Date</th>
-                        <th scope="col">Vehicle</th>
-                        <th scope="col">Regime</th>
-                        <th scope="col">FailCode</th>
-                        <th scope="col">Subsystem</th>
-                        <th scope="col">Phase</th>
-                        <th scope="col">Confidence</th>
+            <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.75fr)]">
+              <div className="ls-table-wrap max-h-[620px] overflow-auto">
+                <table className="ls-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Tag</th>
+                      <th scope="col">Date</th>
+                      <th scope="col">Vehicle</th>
+                      <th scope="col">Outcome</th>
+                      <th scope="col">Fail code</th>
+                      <th scope="col">Subsystem</th>
+                      <th scope="col">Phase</th>
+                      <th scope="col">Confidence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map((event) => (
+                      <tr
+                        key={event.event_id}
+                        className={selected?.event_id === event.event_id ? "is-selected" : undefined}
+                        onClick={() => setSelectedId(event.event_id)}
+                      >
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="whitespace-nowrap border-0 bg-transparent p-0 text-left font-[inherit] text-[#5cb8e4]"
+                            onClick={() => setSelectedId(event.event_id)}
+                          >
+                            {event.launch_tag}
+                          </button>
+                        </th>
+                        <td className="ls-num">{missing(event.date)}</td>
+                        <td>{missing(event.vehicle)}</td>
+                        <td>{humanizeToken(String(event.atlas_regime))}</td>
+                        <td className="ls-num">{humanizeToken(event.gcat_fail_code)}</td>
+                        <td>{humanizeToken(event.subsystem)}</td>
+                        <td>{humanizeToken(event.flight_phase)}</td>
+                        <td>{humanizeToken(String(event.confidence))}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {visibleRows.map((event) => (
-                        <tr
-                          key={event.event_id}
-                          className={selected?.event_id === event.event_id ? "is-current" : undefined}
-                        >
-                          <th scope="row">
-                            <button type="button" className="atlas-row" onClick={() => setSelectedId(event.event_id)}>
-                              {event.launch_tag}
-                            </button>
-                          </th>
-                          <td>{event.date ?? "n/a"}</td>
-                          <td>{event.vehicle ?? "n/a"}</td>
-                          <td>{event.atlas_regime}</td>
-                          <td>{event.gcat_fail_code ?? "n/a"}</td>
-                          <td>{labelOf(SUBSYSTEM_LABELS, event.subsystem)}</td>
-                          <td>{labelOf(PHASE_LABELS, event.flight_phase)}</td>
-                          <td>{event.confidence}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {filtered.length > visibleRows.length ? (
-                    <p className="atlas-note">
-                      Showing {visibleRows.length} of {filtered.length} filtered events. Narrow the filters to see the
-                      rest.
-                    </p>
-                  ) : null}
-                </div>
-                {selected ? <MishapCard event={selected} /> : null}
+                    ))}
+                  </tbody>
+                </table>
+                {filtered.length > visibleRows.length ? (
+                  <p className="m-0 px-3 py-2 text-[12px] text-[#94a3b8]">
+                    Showing {visibleRows.length} of {filtered.length} filtered events. Narrow the filters to see the rest.
+                  </p>
+                ) : null}
               </div>
-            </>
+              {selected ? <MishapCard event={selected} /> : null}
+            </div>
           )}
         </>
       ) : null}
-    </main>
+    </LabShell>
+  );
+}
+
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <label className="flex min-w-[132px] flex-col gap-1">
+      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">{label}</span>
+      <select
+        className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-label={label}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Toggle({
+  label,
+  pressed,
+  onPressed,
+}: {
+  label: string;
+  pressed: boolean;
+  onPressed: (pressed: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={
+        pressed
+          ? "h-9 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2.5 text-[12px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5]"
+          : "h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[12px] text-[#cbd5e1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5]"
+      }
+      aria-pressed={pressed}
+      onClick={() => onPressed(!pressed)}
+    >
+      {label}
+    </button>
   );
 }
 
 function MishapCard({ event }: { event: FailureAtlasEvent }) {
   const report = event.investigation_url || event.source_url;
   return (
-    <aside className="atlas-card" aria-label="Mishap detail">
-      <h2>
-        {event.launch_tag} · {event.vehicle ?? "Unknown vehicle"}
-      </h2>
-      <p className="atlas-card-meta">
-        {event.date ?? "n/a"} · {event.atlas_regime} · GCAT {event.gcat_launch_code ?? "n/a"} /{" "}
-        {event.gcat_fail_code ?? "n/a"}
+    <aside
+      className="atlas-detail sticky top-14 max-h-[620px] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4"
+      aria-label="Mishap detail"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="m-0 text-[1.05rem] font-semibold text-[#f5f5f5]">
+          {event.launch_tag} · {event.vehicle ?? "Unknown vehicle"}
+        </h2>
+        <Badge tone={event.investigation_url ? "nominal" : "neutral"}>{event.investigation_url ? "Report" : "No report"}</Badge>
+      </div>
+      <p className="mt-1 mb-3 font-mono text-[12px] tabular-nums text-[#94a3b8]">
+        {missing(event.date)} · {humanizeToken(String(event.atlas_regime))} · GCAT {missing(event.gcat_launch_code)} /{" "}
+        {missing(event.gcat_fail_code)}
       </p>
-      <dl>
+      <dl className="m-0 grid grid-cols-2 gap-2">
         <div>
-          <dt>Subsystem</dt>
-          <dd>{labelOf(SUBSYSTEM_LABELS, event.subsystem)}</dd>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Subsystem</dt>
+          <dd className="m-0 text-[13px] text-[#e2e8f0]">{humanizeToken(event.subsystem)}</dd>
         </div>
         <div>
-          <dt>Cycle</dt>
-          <dd>{labelOf(CYCLE_LABELS, event.propulsion_cycle)}</dd>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Cycle</dt>
+          <dd className="m-0 text-[13px] text-[#e2e8f0]">{humanizeToken(event.propulsion_cycle)}</dd>
         </div>
         <div>
-          <dt>Phase</dt>
-          <dd>{labelOf(PHASE_LABELS, event.flight_phase)}</dd>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Phase</dt>
+          <dd className="m-0 text-[13px] text-[#e2e8f0]">{humanizeToken(event.flight_phase)}</dd>
         </div>
         <div>
-          <dt>Confidence</dt>
-          <dd>{event.confidence}</dd>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Confidence</dt>
+          <dd className="m-0 text-[13px] text-[#e2e8f0]">{humanizeToken(String(event.confidence))}</dd>
         </div>
       </dl>
-      <p>{event.root_cause_summary || "No cited cause summary is attached to this row."}</p>
+      <p className="mt-3 mb-0 text-[13px] leading-relaxed text-[#cbd5e1]">
+        {event.root_cause_summary || "No cited cause summary is attached to this row."}
+      </p>
       {event.caveats.length ? (
-        <ul>
+        <ul className="mt-2 mb-0 pl-4 text-[12px] leading-relaxed text-[#94a3b8]">
           {event.caveats.map((caveat) => (
             <li key={caveat}>{caveat}</li>
           ))}
         </ul>
       ) : null}
       {report ? (
-        <p>
-          <a href={report} target="_blank" rel="noreferrer">
+        <p className="mt-3 mb-0">
+          <a className="text-[13px] text-[#5cb8e4] no-underline" href={report} target="_blank" rel="noreferrer">
             Open source
           </a>
         </p>
       ) : (
-        <p>No source URL is attached.</p>
+        <p className="mt-3 mb-0 text-[13px] text-[#94a3b8]">No source URL is attached.</p>
       )}
     </aside>
   );

@@ -23,6 +23,7 @@ import {
   type ProgramHistory,
 } from "../lab/demrel";
 import { bayesianPosteriorOption, growthCurveOption, testSizingOption } from "../lab/demrelCharts";
+import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider, SegmentedControl } from "../lab/ui";
 import { follow } from "../route";
 
 const DEFAULT_R = 0.99;
@@ -30,15 +31,22 @@ const DEFAULT_C = 0.9;
 const DEFAULT_SUCCESSES = 22;
 const DEFAULT_FAILURES = 0;
 
+function growthTone(badge: string): "nominal" | "warn" | "critical" | "neutral" {
+  if (badge === "Improving") return "nominal";
+  if (badge === "Degrading") return "critical";
+  if (badge === "Flat") return "warn";
+  return "neutral";
+}
+
 function growthSentence(program: ProgramHistory, beta: number, badge: string): string {
   if (badge === "No failures") {
     return `${program.shortName} has no unsuccessful flights in this cited sequence, so Crow-AMSAA has no failure times to fit and the growth shape stays undefined.`;
   }
   if (badge === "Improving") {
-    return `${program.shortName} has Crow-AMSAA β = ${beta.toFixed(3)}. A growth shape below 1 means failures arrived more often early in the sequence, which is the test-analyze-and-fix pattern: later flights fail less often than the first ones.`;
+    return `${program.shortName} has Crow-AMSAA β = ${beta.toFixed(3)}. A growth shape below 1 means failures arrived more often early in the sequence, which is the test-analyze-and-fix pattern.`;
   }
   if (badge === "Degrading") {
-    return `${program.shortName} has Crow-AMSAA β = ${beta.toFixed(3)}. A growth shape above 1 means failures bunched toward the later flights, so the sequence is getting worse rather than settling.`;
+    return `${program.shortName} has Crow-AMSAA β = ${beta.toFixed(3)}. A growth shape above 1 means failures bunched toward the later flights.`;
   }
   return `${program.shortName} has Crow-AMSAA β = ${beta.toFixed(3)}. A growth shape near 1 means the failure intensity stayed roughly flat across the cited flights.`;
 }
@@ -102,201 +110,156 @@ export function DemRelPlannerPage() {
   }
 
   return (
-    <main className="dr-page" id="reading-main">
-      <header className="dr-head">
-        <p className="dr-kicker">
-          <a href="/lab" onClick={(event) => follow(event, "/lab")}>
-            Flight Records
-          </a>
-          {" · "}
-          <a href="/lab/failures" onClick={(event) => follow(event, "/lab/failures")}>
-            Failure atlas
-          </a>
-          {" · "}
-          <a href="/lab/systems" onClick={(event) => follow(event, "/lab/systems")}>
-            Subsystem fault tree
-          </a>
-          {" · "}
-          <a href="/lab/materials" onClick={(event) => follow(event, "/lab/materials")}>
-            Rocket materials
-          </a>
-          {" · "}
-          <a href="/lab/graph" onClick={(event) => follow(event, "/lab/graph")}>
-            Reliability physics library
-          </a>
-          {" · "}
-          <a href="/simulator/reuse" onClick={(event) => follow(event, "/simulator/reuse")}>
-            Reuse explorer
-          </a>
-        </p>
-        <h1>Demonstrated reliability</h1>
-        <p className="dr-lead">
-          Demonstrated reliability is the reliability a test campaign has actually shown, at a stated confidence. If a
-          hot-fire, a cycle, or a flight can only succeed or fail, a run of n tests with k failures tells you how high
-          the reliability can be claimed. Raising the target reliability or the confidence raises the number of tests
-          you still need.
-        </p>
-        <p className="dr-note">
-          The binomial and Beta numbers on this page are exact teaching calculations. Qualification targets in the
-          readiness matrix are labeled lab defaults. Flight outcomes come from GCAT LaunchCode, with recovery notes
-          from the local failure atlas.
-        </p>
-      </header>
-
-      <section className="dr-kpis" aria-label="Demonstrated reliability readings">
-        <p>
-          <strong>{nZero}</strong> zero-failure tests
-        </p>
-        <p>
-          <strong>{formatReliability(frequentist)}</strong> frequentist LCB
-        </p>
-        <p>
-          <strong>{formatReliability(posterior.lowerCredibleBound)}</strong> Bayesian LCB
-        </p>
-        <p>
-          <strong>{fit.failures === 0 ? "n/a" : fit.beta.toFixed(3)}</strong> Crow-AMSAA β
-        </p>
-        <p>
-          <strong>{fit.badge}</strong>
-        </p>
-      </section>
-
-      <section className="dr-section" aria-labelledby="dr-sizing-title">
-        <h2 id="dr-sizing-title">Test sizing and Bayesian updating</h2>
-        <p className="dr-note">
-          Target reliability R is the success probability you want to claim. Confidence C is how sure you want to be
-          that the claim is not an accident of a short run. With zero failures, the smallest n is the ceiling of
-          ln(1 − C) / ln(R). Allowing one or two failures raises n, because those failures have to be paid for with
-          extra successes.
-        </p>
-        <div className="dr-toolbar">
-          <label className="dr-slider">
-            <span>Target reliability R {reliability.toFixed(3)}</span>
-            <input
-              type="range"
-              min={0.8}
-              max={0.999}
-              step={0.001}
-              value={reliability}
-              aria-label="Target reliability"
-              onChange={(event) => setReliability(Number(event.target.value))}
-            />
-          </label>
-          <label className="dr-slider">
-            <span>Confidence C {confidence.toFixed(2)}</span>
-            <input
-              type="range"
-              min={0.5}
-              max={0.99}
-              step={0.01}
-              value={confidence}
-              aria-label="Confidence"
-              onChange={(event) => setConfidence(Number(event.target.value))}
-            />
-          </label>
-          <label className="dr-slider">
-            <span>Observed successes {successes}</span>
-            <input
-              type="range"
-              min={0}
-              max={400}
-              step={1}
-              value={successes}
-              aria-label="Observed successes"
-              onChange={(event) => setSuccesses(Number(event.target.value))}
-            />
-          </label>
-          <label className="dr-slider">
-            <span>Observed failures {failures}</span>
-            <input
-              type="range"
-              min={0}
-              max={40}
-              step={1}
-              value={failures}
-              aria-label="Observed failures"
-              onChange={(event) => setFailures(Number(event.target.value))}
-            />
-          </label>
-        </div>
-        <div className="dr-presets" role="group" aria-label="Prior preset">
-          {PRIOR_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className={preset.id === priorId ? "dr-preset is-current" : "dr-preset"}
-              onClick={() => setPriorId(preset.id)}
-            >
-              {preset.label}
-            </button>
-          ))}
-          <button type="button" className="dr-reset" onClick={resetPlanner}>
-            Reset planner
+    <LabShell
+      active="demrel"
+      title="Demonstrated Reliability"
+      subtitle="Zero-failure test sizing, Beta-Binomial updating, and Crow-AMSAA growth on cited flights."
+      infoTitle="Demonstrated reliability methods"
+      infoBody={
+        <>
+          <p>
+            Demonstrated reliability is the reliability a test campaign has actually shown, at a stated confidence. With
+            zero failures, the smallest n is the ceiling of ln(1 − C) / ln(R). Clopper-Pearson is the exact frequentist
+            lower bound. The Beta-Binomial update starts from a Uniform, Skeptical, or Heritage prior.
+          </p>
+          <p>
+            Crow-AMSAA fits a growth shape β from the flight numbers of unsuccessful flights. Flight outcomes come from
+            GCAT LaunchCode. Qualification targets are labeled lab defaults. NASA-STD-5012 and MIL-HDBK-189C are the
+            public standards cited on this page.
+          </p>
+        </>
+      }
+      kpis={
+        <>
+          <KpiTile label="Zero-failure tests (n₀)" value={String(nZero)} sub={`R ${reliability.toFixed(3)} · C ${confidence.toFixed(2)}`} tone="accent" />
+          <KpiTile label="Frequentist LCB" value={formatReliability(frequentist)} sub="Clopper-Pearson" />
+          <KpiTile label="Bayesian LCB" value={formatReliability(posterior.lowerCredibleBound)} sub={prior.label} tone="nominal" />
+          <KpiTile
+            label="Crow-AMSAA β̂"
+            value={fit.failures === 0 ? "—" : fit.beta.toFixed(3)}
+            sub={fit.badge}
+            tone={growthTone(fit.badge)}
+          />
+        </>
+      }
+    >
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]" aria-label="Test sizing and Bayesian stage">
+        <aside className="flex flex-col gap-3 rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-3">
+          <LabSlider
+            label="Target R"
+            valueText={reliability.toFixed(3)}
+            value={reliability}
+            min={0.8}
+            max={0.999}
+            step={0.001}
+            ariaLabel="Target reliability"
+            onChange={setReliability}
+          />
+          <LabSlider
+            label="Confidence C"
+            valueText={confidence.toFixed(2)}
+            value={confidence}
+            min={0.5}
+            max={0.99}
+            step={0.01}
+            ariaLabel="Confidence"
+            onChange={setConfidence}
+          />
+          <LabSlider
+            label="Successes"
+            valueText={String(successes)}
+            value={successes}
+            min={0}
+            max={400}
+            step={1}
+            ariaLabel="Observed successes"
+            onChange={setSuccesses}
+          />
+          <LabSlider
+            label="Failures"
+            valueText={String(failures)}
+            value={failures}
+            min={0}
+            max={40}
+            step={1}
+            ariaLabel="Observed failures"
+            onChange={setFailures}
+          />
+          <SegmentedControl
+            ariaLabel="Prior preset"
+            compact
+            value={priorId}
+            options={PRIOR_PRESETS.map((preset) => ({
+              value: preset.id,
+              label: preset.id === "uniform" ? "Uniform" : preset.id === "skeptical" ? "Skeptical" : "Heritage",
+            }))}
+            onChange={setPriorId}
+          />
+          <button
+            type="button"
+            className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[12px] text-[#e2e8f0]"
+            onClick={resetPlanner}
+          >
+            Reset
           </button>
-        </div>
-        <p className="dr-note">{prior.note}</p>
-        <p className="dr-note">
-          At R = {reliability.toFixed(3)} and C = {confidence.toFixed(2)}, the campaign needs {nZero} tests with no
-          failures, {nOne} tests with at most one failure, or {nTwo} tests with at most two failures. After {successes}{" "}
-          successes and {failures} failures, the Clopper-Pearson lower bound is {formatPercent(frequentist)}. The{" "}
-          {prior.label} posterior mean is {formatPercent(posterior.mean)}, and the Bayesian lower credible bound is{" "}
-          {formatPercent(posterior.lowerCredibleBound)}.
-        </p>
-        <div className="dr-charts">
-          <div className="dr-chart">
-            <p className="dr-chart-label">Required tests n versus target reliability R</p>
+          <p className="m-0 text-[12px] leading-relaxed text-[#94a3b8]">
+            Needs {nZero} / {nOne} / {nTwo} tests for k = 0 / 1 / 2. Posterior mean {formatPercent(posterior.mean)}.
+          </p>
+        </aside>
+        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="dr-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+            <p className="dr-chart-label">Test sizing</p>
             <ChartView option={sizingOption} />
           </div>
-          <div className="dr-chart">
-            <p className="dr-chart-label">Prior and posterior reliability density</p>
+          <div className="dr-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+            <p className="dr-chart-label">Bayesian posterior</p>
             <ChartView option={posteriorOption} />
           </div>
         </div>
       </section>
 
-      <section className="dr-section" aria-labelledby="dr-growth-title">
-        <h2 id="dr-growth-title">Real rocket reliability growth</h2>
-        <p className="dr-note">
-          Crow-AMSAA, also called the Duane model in cumulative form, treats failures as a process whose intensity
-          can fall as design fixes land. The growth shape β is fit from the flight numbers of the unsuccessful
-          flights. MIL-HDBK-189C is the public reliability-growth handbook for that test-analyze-and-fix loop.
-        </p>
-        <div className="dr-presets" role="group" aria-label="Rocket program">
-          {PROGRAM_HISTORIES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={item.id === programId ? "dr-preset is-current" : "dr-preset"}
-              onClick={() => setProgramId(item.id)}
-            >
-              {item.name}
-            </button>
-          ))}
+      <section aria-label="Crow-AMSAA growth">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Reliability growth</h2>
+            <InfoTip label="About Crow-AMSAA growth" title="Crow-AMSAA growth">
+              <p>{growthSentence(program, fit.beta, fit.badge)}</p>
+              <p>
+                {program.shortName} in this extract: {counts.trials} flights, {counts.successes} successes, {counts.failures}{" "}
+                non-successes. {program.scopeNote}
+              </p>
+              <p>
+                {program.sourceNote}{" "}
+                <a href={MIL_HDBK_189C_URL} target="_blank" rel="noreferrer">
+                  MIL-HDBK-189C
+                </a>
+              </p>
+            </InfoTip>
+          </div>
+          <SegmentedControl
+            ariaLabel="Rocket program"
+            compact
+            value={programId}
+            options={PROGRAM_HISTORIES.map((item) => ({
+              value: item.id,
+              label: `${item.shortName} (${item.flights.length})`,
+            }))}
+            onChange={setProgramId}
+          />
         </div>
-        <p className="dr-note">{growthSentence(program, fit.beta, fit.badge)}</p>
-        <p className="dr-note">
-          {program.shortName} in this extract: {counts.trials} flights, {counts.successes} successes, {counts.failures}{" "}
-          non-successes. {program.scopeNote}
-        </p>
-        <div className="dr-chart dr-chart-wide">
+        <div className="dr-chart dr-chart-wide overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
           <p className="dr-chart-label">Cumulative success and Crow-AMSAA intensity</p>
           <ChartView option={growthOption} />
         </div>
-        <p className="dr-cite">
-          {program.sourceNote}{" "}
-          <a href={MIL_HDBK_189C_URL} target="_blank" rel="noreferrer">
-            MIL-HDBK-189C
-          </a>
-        </p>
-        <div className="dr-table-wrap">
-          <table className="dr-table">
+        <div className="ls-table-wrap mt-3">
+          <table className="dr-table ls-table">
             <thead>
               <tr>
                 <th scope="col">n</th>
                 <th scope="col">Date</th>
                 <th scope="col">Flight</th>
                 <th scope="col">GCAT</th>
-                <th scope="col">LaunchCode</th>
+                <th scope="col">Launch code</th>
                 <th scope="col">Outcome</th>
                 <th scope="col">Note</th>
               </tr>
@@ -307,104 +270,129 @@ export function DemRelPlannerPage() {
                 : program.flights
               ).map((flight) => (
                 <tr key={`${program.id}-${flight.launchTag}`} className={flight.success ? undefined : "is-fail"}>
-                  <td>{flight.n}</td>
-                  <td>{flight.date}</td>
+                  <td className="ls-num">{flight.n}</td>
+                  <td className="ls-num">{flight.date}</td>
                   <th scope="row">{flight.flight}</th>
                   <td>{flight.launchTag}</td>
-                  <td>{flight.launchCode}</td>
-                  <td>{flight.success ? "success" : "non-success"}</td>
-                  <td>{flight.note || "none"}</td>
+                  <td className="ls-num">{flight.launchCode}</td>
+                  <td>
+                    <Badge tone={flight.success ? "nominal" : "critical"}>{flight.success ? "Success" : "Non-success"}</Badge>
+                  </td>
+                  <td>{flight.note || "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {program.flights.length > 40 ? (
-          <p className="dr-note">
-            The table shows the first 20 flights and every non-success. The chart uses the full cited sequence of{" "}
-            {program.flights.length} flights.
-          </p>
-        ) : null}
       </section>
 
-      <section className="dr-section" aria-labelledby="dr-qual-title">
-        <h2 id="dr-qual-title">Qualification readiness matrix</h2>
-        <p className="dr-note">
-          Each row is one rocket subsystem and the qualification test that stands in for its flight life. Completed
-          tests are treated as successful demonstrations with zero failures, so the demonstrated lower bound is the
-          Clopper-Pearson bound after that many successes. The program roll-up is the series product of those bounds,
-          the same weakest-link idea as the series-chain scene.
-        </p>
-        <p className="dr-cite">
-          Public standards cited here:{" "}
-          <a href={NASA_STD_5012_URL} target="_blank" rel="noreferrer">
-            NASA-STD-5012
-          </a>
-          {", "}
-          <a href={SMC_S_016_URL} target="_blank" rel="noreferrer">
-            SMC-S-016
-          </a>
-          {", "}
-          <a href={MIL_HDBK_189C_URL} target="_blank" rel="noreferrer">
-            MIL-HDBK-189C
-          </a>
-          . Targets and completed counts start as teaching defaults.
-        </p>
-        <div className="dr-kpis" aria-label="Qualification roll-up">
-          <p>
-            <strong>
-              {readyCount}/{qualRows.length}
-            </strong>{" "}
-            subsystems at target
-          </p>
-          <p>
-            <strong>{formatReliability(systemLcb)}</strong> series LCB
-          </p>
+      <section aria-label="Qualification readiness">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Qualification readiness</h2>
+            <InfoTip label="About qualification readiness" title="Qualification readiness">
+              <p>
+                Each row is one rocket subsystem and the qualification test that stands in for its flight life. Completed
+                tests are treated as successful demonstrations with zero failures, so the demonstrated lower bound is the
+                Clopper-Pearson bound after that many successes. The program roll-up is the series product of those
+                bounds.
+              </p>
+              <p>
+                Public standards:{" "}
+                <a href={NASA_STD_5012_URL} target="_blank" rel="noreferrer">
+                  NASA-STD-5012
+                </a>
+                {", "}
+                <a href={SMC_S_016_URL} target="_blank" rel="noreferrer">
+                  SMC-S-016
+                </a>
+                {", "}
+                <a href={MIL_HDBK_189C_URL} target="_blank" rel="noreferrer">
+                  MIL-HDBK-189C
+                </a>
+                .
+              </p>
+            </InfoTip>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge tone={readyCount === qualRows.length ? "nominal" : "warn"}>
+              {readyCount}/{qualRows.length} at target
+            </Badge>
+            <Badge tone="accent">Series LCB {formatReliability(systemLcb)}</Badge>
+          </div>
         </div>
-        <div className="dr-qual">
-          {qualRows.map((row) => {
-            const scenePath = pathForSceneId(row.dynamicsSceneId);
-            return (
-              <article key={row.id} className={row.ready ? "dr-card is-ready" : "dr-card"}>
-                <h3>{row.name}</h3>
-                <p className="dr-card-meta">
-                  {row.testType} · {row.done}/{row.target} {row.unit}
-                </p>
-                <p>{row.explanation}</p>
-                <p className="dr-card-meta">{row.standardNote}</p>
-                <label className="dr-slider">
-                  <span>
-                    Completed {row.unit} {row.done}
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(row.target * 2, 12)}
-                    step={1}
-                    value={row.done}
-                    aria-label={`${row.name} completed tests`}
-                    onChange={(event) =>
-                      setCompleted((current) => ({ ...current, [row.id]: Number(event.target.value) }))
-                    }
-                  />
-                </label>
-                <p className="dr-card-meta">
-                  Demonstrated LCB {formatReliability(row.lcb)} at C = {confidence.toFixed(2)}
-                </p>
-                <p className="dr-card-links">
-                  <a href={scenePath} onClick={(event) => follow(event, scenePath)}>
-                    Dynamics scene
-                  </a>
-                  {" · "}
-                  <a href={row.labPath} onClick={(event) => follow(event, row.labPath)}>
-                    Subsystem fault tree
-                  </a>
-                </p>
-              </article>
-            );
-          })}
+        <div className="mb-3 h-2 overflow-hidden rounded-full bg-[rgba(245,245,245,0.08)]" aria-hidden="true">
+          <div
+            className="h-full rounded-full bg-[#34d399]"
+            style={{ width: `${Math.max(0, Math.min(100, systemLcb * 100))}%` }}
+          />
+        </div>
+        <div className="dr-qual ls-table-wrap">
+          <table className="ls-table">
+            <thead>
+              <tr>
+                <th scope="col">Subsystem</th>
+                <th scope="col">Test</th>
+                <th scope="col">Completed</th>
+                <th scope="col">Progress</th>
+                <th scope="col">LCB</th>
+                <th scope="col">Links</th>
+              </tr>
+            </thead>
+            <tbody>
+              {qualRows.map((row) => {
+                const scenePath = pathForSceneId(row.dynamicsSceneId);
+                const pct = Math.max(0, Math.min(100, (row.done / Math.max(1, row.target)) * 100));
+                return (
+                  <tr key={row.id} className={row.ready ? "is-selected" : undefined}>
+                    <th scope="row">
+                      <div className="flex items-center gap-1.5">
+                        <span>{row.name}</span>
+                        <InfoTip label={`About ${row.name}`} title={row.name}>
+                          <p>{row.explanation}</p>
+                          <p>{row.standardNote}</p>
+                        </InfoTip>
+                      </div>
+                    </th>
+                    <td>{humanizeToken(row.testType)}</td>
+                    <td className="min-w-[180px]">
+                      <LabSlider
+                        label={row.unit}
+                        valueText={`${row.done}/${row.target}`}
+                        value={row.done}
+                        min={0}
+                        max={Math.max(row.target * 2, 12)}
+                        step={1}
+                        ariaLabel={`${row.name} completed tests`}
+                        onChange={(value) => setCompleted((current) => ({ ...current, [row.id]: value }))}
+                      />
+                    </td>
+                    <td className="min-w-[120px]">
+                      <div className="h-2 overflow-hidden rounded-full bg-[rgba(245,245,245,0.08)]">
+                        <div
+                          className={row.ready ? "h-full bg-[#34d399]" : "h-full bg-[#e2a43a]"}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </td>
+                    <td className="ls-num">{formatReliability(row.lcb)}</td>
+                    <td>
+                      <div className="flex flex-col gap-1">
+                        <a className="text-[12px] text-[#5cb8e4] no-underline" href={scenePath} onClick={(event) => follow(event, scenePath)}>
+                          Dynamics scene
+                        </a>
+                        <a className="text-[12px] text-[#5cb8e4] no-underline" href={row.labPath} onClick={(event) => follow(event, row.labPath)}>
+                          Fault tree
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </section>
-    </main>
+    </LabShell>
   );
 }

@@ -351,6 +351,9 @@ async function inspectPage(page, target, viewport) {
         const charts = [...document.querySelectorAll(".atlas-chart canvas")];
         const empty = document.querySelector(".atlas-empty");
         if (charts.length === 0 && !empty) failures.push("failure atlas has neither charts nor an empty state");
+        if (!empty && !document.querySelector(".atlas-chart svg, svg[aria-label='Zoomable failure sunburst']")) {
+          failures.push("failure atlas sunburst svg is missing");
+        }
         for (const canvas of charts) {
           const box = canvas.getBoundingClientRect();
           if (!(box.width > 80 && box.height > 60)) {
@@ -361,6 +364,7 @@ async function inspectPage(page, target, viewport) {
       if (kind === "systems") {
         const charts = [...document.querySelectorAll(".ft-chart canvas")];
         if (!document.querySelector(".ft-tree")) failures.push("fault tree hierarchy is missing");
+        if (!document.querySelector(".ft-tree svg")) failures.push("fault tree svg is missing");
         if (!document.querySelector(".ft-table")) failures.push("minimal cut set table is missing");
         if (charts.length < 2) failures.push(`fault tree expected 2 charts, found ${charts.length}`);
         for (const canvas of charts) {
@@ -395,10 +399,10 @@ async function inspectPage(page, target, viewport) {
         }
       }
       if (kind === "graph") {
-        const charts = [...document.querySelectorAll(".rpl-chart svg, .rpl-chart canvas")];
+        const charts = [...document.querySelectorAll(".rpl-sigma-container canvas")];
         if (!document.querySelector(".rpl-inspect")) failures.push("RPL inspector is missing");
         if (!document.querySelector(".rpl-table")) failures.push("RPL risk hub table is missing");
-        if (charts.length < 1) failures.push(`RPL graph expected 1 chart, found ${charts.length}`);
+        if (charts.length < 1) failures.push(`RPL graph expected 1 canvas, found ${charts.length}`);
         for (const canvas of charts) {
           const box = canvas.getBoundingClientRect();
           if (!(box.width > 80 && box.height > 60)) {
@@ -604,10 +608,11 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
               if (loading) return false;
               const charts = [...document.querySelectorAll(".atlas-chart canvas")];
               if (charts.length > 0) {
-                return charts.every((chart) => {
+                const sized = charts.every((chart) => {
                   const box = chart.getBoundingClientRect();
                   return box.width > 80 && box.height > 60;
                 });
+                return sized && Boolean(document.querySelector("svg[aria-label='Zoomable failure sunburst']"));
               }
               return Boolean(document.querySelector(".atlas-empty"));
             }
@@ -616,6 +621,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
               if (!h1 || h1 === "Loading") return false;
               const charts = [...document.querySelectorAll(".ft-chart canvas")];
               if (charts.length < 2) return false;
+              if (!document.querySelector(".ft-tree svg")) return false;
               return charts.every((chart) => {
                 const box = chart.getBoundingClientRect();
                 return box.width > 80 && box.height > 60;
@@ -648,7 +654,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
             if (kind === "graph") {
               const h1 = document.querySelector("h1")?.textContent?.trim() || "";
               if (!h1 || h1 === "Loading") return false;
-              const charts = [...document.querySelectorAll(".rpl-chart svg, .rpl-chart canvas")];
+              const charts = [...document.querySelectorAll(".rpl-sigma-container canvas")];
               if (charts.length < 1) return false;
               return charts.every((chart) => {
                 const box = chart.getBoundingClientRect();

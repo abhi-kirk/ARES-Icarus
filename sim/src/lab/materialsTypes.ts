@@ -358,7 +358,7 @@ export function qualFactorCount(standards: QualStandard[]): number {
 }
 
 export function formatMaybeNumber(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "null";
+  if (value === null || !Number.isFinite(value)) return "—";
   if (Math.abs(value) < 10) return value.toFixed(3);
   return value.toFixed(1);
 }

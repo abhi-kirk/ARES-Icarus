@@ -77,9 +77,16 @@ describe("filterAtlasEvents", () => {
       gated.map((row) => row.event_id).sort(),
       ["gcat:2015-F02", "ll2:51"],
     );
-    const unknown = filterAtlasEvents(events, { ...DEFAULT_ATLAS_FILTERS, confidence: "all", subsystem: "unknown" });
+    const unknown = filterAtlasEvents(events, {
+      ...DEFAULT_ATLAS_FILTERS,
+      confidence: "all",
+      subsystem: "unknown",
+      includeUnknown: true,
+    });
     assert.equal(unknown.length, 1);
     assert.equal(unknown[0].subsystem, "unknown");
+    const hidden = filterAtlasEvents(events, { ...DEFAULT_ATLAS_FILTERS, confidence: "all", subsystem: "unknown" });
+    assert.equal(hidden.length, 0);
   });
 
   test("filters regime, family, cycle, decade, and text", () => {
@@ -88,6 +95,7 @@ describe("filterAtlasEvents", () => {
     const atlas = filterAtlasEvents(events, {
       ...DEFAULT_ATLAS_FILTERS,
       confidence: "all",
+      includeUnknown: true,
       family: "Atlas",
       decadeFrom: 1960,
       decadeTo: 1960,

@@ -46,6 +46,8 @@ export type AtlasFilters = {
   subsystem: string;
   confidence: AtlasConfidenceFilter;
   query: string;
+  includeUnknown: boolean;
+  hasReport: boolean;
 };
 
 export const SUBSYSTEM_LABELS: Record<string, string> = {
@@ -93,6 +95,8 @@ export const DEFAULT_ATLAS_FILTERS: AtlasFilters = {
   subsystem: "all",
   confidence: "high_medium",
   query: "",
+  includeUnknown: false,
+  hasReport: false,
 };
 
 export function isFailureAtlasFile(value: unknown): value is FailureAtlasFile {
@@ -115,6 +119,8 @@ export function filterAtlasEvents(events: FailureAtlasEvent[], filters: AtlasFil
     if (filters.family !== "all" && (event.vehicle_family || event.vehicle || "") !== filters.family) return false;
     if (filters.cycle !== "all" && event.propulsion_cycle !== filters.cycle) return false;
     if (filters.subsystem !== "all" && event.subsystem !== filters.subsystem) return false;
+    if (!filters.includeUnknown && event.subsystem === "unknown") return false;
+    if (filters.hasReport && !event.investigation_url) return false;
     if (!confidenceAllowed(String(event.confidence), filters.confidence)) return false;
     if (!query) return true;
     const hay = [

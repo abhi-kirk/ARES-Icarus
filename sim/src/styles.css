@@ -7036,3 +7036,38 @@ body {
     right: 0.75rem;
   }
 }
+
+/* ============================================================================
+   Legacy DemRel / Materials Table & Layout Overrides inside .ls-shell
+   ============================================================================ */
+
+.ls-shell .dr-chart-wide,
+.ls-shell .dr-table-wrap,
+.ls-shell .dr-qual {
+  max-width: none;
+  width: 100%;
+}
+
+.ls-shell .dr-qual {
+  display: block;
+}
+
+.ls-shell .dr-table,
+.ls-shell .mat-qual {
+  width: 100%;
+  table-layout: auto;
+}
+
+.ls-shell .dr-table thead th,
+.ls-shell .mat-qual thead th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.ls-shell .dr-table tbody th,
+.ls-shell .dr-table tbody td,
+.ls-shell .mat-qual tbody th,
+.ls-shell .mat-qual tbody td {
+  white-space: normal;
+  overflow-wrap: break-word;
+}

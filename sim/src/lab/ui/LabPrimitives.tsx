@@ -197,6 +197,7 @@ const TOKEN_OVERRIDES: Record<string, string> = {
   propulsion_chamber_nozzle: "Propulsion · Chamber & nozzle",
   staged_combustion_ox: "Ox-rich staged combustion",
   staged_combustion_ff: "Full-flow staged combustion",
+  staged_combustion_ffsc: "Full-flow staged combustion",
   gas_generator: "Gas generator",
   electric_pump: "Electric pump",
 };
