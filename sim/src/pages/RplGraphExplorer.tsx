@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChartView } from "../ChartView";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import * as Popover from "@radix-ui/react-popover";
+import { ArrowRight, Compass, ExternalLink, Filter, Route, Search, X } from "lucide-react";
 import { pathForSceneId } from "../catalog";
-import { rplGraphOption } from "../lab/rplCharts";
 import {
-  coreSubgraph,
   graphCounts,
   hydrateRplGraph,
   incidentEdges,
   isRplFullFile,
   kindCounts,
-  MAX_VISIBLE_NODES,
-  neighborhood,
   nodeHrefFor,
   rankRiskHubs,
   resolveRplId,
@@ -22,41 +20,30 @@ import {
   type RplNode,
   type RplNodeKind,
 } from "../lab/rplGraph";
+import {
+  RPL_KIND_COLORS,
+  RplSigmaCanvas,
+  type RplColorScheme,
+  type RplLayoutMode,
+} from "../lab/RplSigmaCanvas";
+import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { follow } from "../route";
 import type { SceneId } from "../scenes/types";
 
-const KIND_LABELS: Record<RplNodeKind, string> = {
-  subsystem: "Subsystems",
-  fault_event: "Fault events",
-  material: "Materials",
-  mishap: "Mishaps",
-  standard: "Standards",
-  program: "Programs",
-  scene: "Scenes",
-  launch: "Launches",
-  vehicle: "Vehicles",
-  family: "Families",
-  flight: "Flights",
-  booster: "Boosters",
-  qual_factor: "Qual factors",
-  organization: "Organizations",
-  site: "Sites",
-  citation: "Citations",
-  gap_fill: "Gap fills",
-  failure_event: "Failure events",
-  failure_mode: "Failure modes",
-  failure_class: "Failure classes",
-  regime: "Regimes",
-  state: "States",
-};
-
-const DEFAULT_FOCUS = "copv-carbon-epoxy";
 const PATH_PRESETS = [
-  { from: "COPV", to: "Falcon 9 CRS-7" },
-  { from: "Inconel 718", to: "Starship Flight 8" },
-  { from: "B1067", to: "NASA-STD-5012" },
+  { from: "COPV", to: "Falcon 9 CRS-7", label: "COPV → CRS-7" },
+  { from: "Inconel 718", to: "Starship Flight 8", label: "Inconel → Flight 8" },
+  { from: "B1067", to: "NASA-STD-5012", label: "B1067 → NASA-STD-5012" },
 ];
-const HUB_FILTERS: Array<RplNodeKind | "all"> = ["all", "subsystem", "material", "program", "fault_event", "standard"];
+
+const HUB_FILTERS: Array<{ value: RplNodeKind | "all"; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "subsystem", label: "Subsystems" },
+  { value: "material", label: "Materials" },
+  { value: "program", label: "Programs" },
+  { value: "fault_event", label: "Fault events" },
+  { value: "standard", label: "Standards" },
+];
 
 function nodeHref(node: RplNode): string | null {
   if (node.kind === "scene") return pathForSceneId(node.id as SceneId);
@@ -74,434 +61,557 @@ function formatCount(value: number): string {
   return value.toLocaleString("en-US");
 }
 
+async function fetchFullRpl(): Promise<RplGraph | null> {
+  const response = await fetch("/lab-data/rpl_full.json");
+  if (!response.ok) return null;
+  const payload = (await response.json()) as unknown;
+  if (!isRplFullFile(payload)) return null;
+  return hydrateRplGraph(payload);
+}
+
 export function RplGraphExplorerPage() {
-  const [graph, setGraph] = useState<RplGraph>(RPL_GRAPH);
-  const [fullReady, setFullReady] = useState(false);
-  const [viewMode, setViewMode] = useState<"core" | "focus">("core");
-  const [focusId, setFocusId] = useState(DEFAULT_FOCUS);
+  const { data: fullGraph } = useQuery({
+    queryKey: ["rpl-full-graph"],
+    queryFn: fetchFullRpl,
+  });
+
+  const graph = fullGraph ?? RPL_GRAPH;
+  const fullReady = Boolean(fullGraph);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [flyTo, setFlyTo] = useState<{ id: string; seq: number } | null>(null);
+  const [colorScheme, setColorScheme] = useState<RplColorScheme>("community");
+  const [layoutMode, setLayoutMode] = useState<RplLayoutMode>("galaxy");
+  const [communityCount, setCommunityCount] = useState<number>(0);
   const [query, setQuery] = useState("");
-  const [depth, setDepth] = useState<1 | 2>(1);
-  const [layout, setLayout] = useState<"force" | "circular">("force");
   const [kinds, setKinds] = useState<RplNodeKind[]>([...RPL_FULL_KINDS]);
   const [fromQuery, setFromQuery] = useState("COPV");
   const [toQuery, setToQuery] = useState("Falcon 9 CRS-7");
-  const [pathNote, setPathNote] = useState("");
+  const [showPath, setShowPath] = useState(false);
   const [hubKind, setHubKind] = useState<RplNodeKind | "all">("all");
 
+  // Escape closes floating inspector drawer cleanly
   useEffect(() => {
-    let cancelled = false;
-    void fetch("/lab-data/rpl_full.json")
-      .then(async (response) => {
-        if (!response.ok) return null;
-        return (await response.json()) as unknown;
-      })
-      .then((payload) => {
-        if (cancelled || !isRplFullFile(payload)) return;
-        setGraph(hydrateRplGraph(payload));
-        setFullReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setFullReady(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && selectedId) {
+        setSelectedId(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedId]);
 
   const counts = useMemo(() => graphCounts(graph), [graph]);
-  const domains = useMemo(() => kindCounts(graph), [graph]);
+  const domainMap = useMemo(() => kindCounts(graph), [graph]);
+  const domains = useMemo(
+    () =>
+      RPL_FULL_KINDS.map((kind) => ({ kind, count: domainMap[kind] ?? 0 }))
+        .filter((entry) => entry.count > 0)
+        .sort((a, b) => b.count - a.count),
+    [domainMap],
+  );
+  const allowedKinds = useMemo(() => new Set(kinds), [kinds]);
+
   const hubs = useMemo(() => rankRiskHubs(graph, 12, hubKind), [graph, hubKind]);
+  const maxBetweenness = useMemo(
+    () => Math.max(0.0001, ...hubs.map((h) => (Number.isFinite(h.betweenness) ? h.betweenness : 0))),
+    [hubs],
+  );
   const hubById = useMemo(() => {
     const rows = rankRiskHubs(graph, graph.nodes.length, "all");
     return new Map(rows.map((hub) => [hub.id, hub]));
   }, [graph]);
-  const focus = graph.nodeById.get(focusId) ?? graph.nodeById.get(DEFAULT_FOCUS) ?? graph.nodes[0];
-  const hood = useMemo(() => {
-    if (viewMode === "core") return coreSubgraph(graph.coreNodeIds ? graph : RPL_GRAPH);
-    return neighborhood(graph, focus.id, depth, MAX_VISIBLE_NODES);
-  }, [graph, viewMode, focus.id, depth]);
-  const visible = useMemo(() => {
-    const allowed = new Set(kinds);
-    const nodes = hood.nodes.filter((node) => node.id === hood.focusId || viewMode === "core" || allowed.has(node.kind));
-    const ids = new Set(nodes.map((node) => node.id));
-    return {
-      ...hood,
-      nodes,
-      edges: hood.edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to)),
-    };
-  }, [hood, kinds, viewMode]);
-  const option = useMemo(
-    () => rplGraphOption(visible, viewMode === "focus" ? focus.id : "", layout),
-    [visible, focus.id, layout, viewMode],
-  );
+
+  const selectedNode = selectedId ? (graph.nodeById.get(selectedId) ?? null) : null;
   const hits = useMemo(() => (query.trim() ? searchRplNodes(graph, query, 8) : []), [graph, query]);
+
   const path = useMemo(() => {
+    if (!showPath) return null;
     const fromId = resolveRplId(graph, fromQuery);
     const toId = resolveRplId(graph, toQuery);
     if (!fromId || !toId) return null;
     return shortestPath(graph, fromId, toId);
-  }, [graph, fromQuery, toQuery]);
-  const incident = incidentEdges(graph, focus.id);
-  const hub = hubById.get(focus.id);
-  const href = nodeHref(focus);
-  const badge = fullReady
-    ? `Full RPL (${formatCount(counts.nodes)} nodes · ${formatCount(counts.edges)} edges)`
-    : `Core RPL (${RPL_GRAPH.nodes.length} nodes)`;
+  }, [graph, fromQuery, toQuery, showPath]);
+
+  const incident = useMemo(() => {
+    if (!selectedNode) return [];
+    const raw = incidentEdges(graph, selectedNode.id);
+    const out = raw.outgoing
+      .map((edge) => {
+        const other = graph.nodeById.get(edge.to);
+        return other ? { edge, other, direction: "out" as const } : null;
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+    const inc = raw.incoming
+      .map((edge) => {
+        const other = graph.nodeById.get(edge.from);
+        return other ? { edge, other, direction: "in" as const } : null;
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+    return [...out, ...inc];
+  }, [selectedNode, graph]);
+
+  const selectedHub = selectedNode ? hubById.get(selectedNode.id) : undefined;
+  const selectedHref = selectedNode ? nodeHref(selectedNode) : null;
 
   function toggleKind(kind: RplNodeKind) {
     setKinds((current) => (current.includes(kind) ? current.filter((item) => item !== kind) : [...current, kind]));
   }
 
-  function focusNode(id: string) {
+  const selectOnCanvas = useCallback((id: string) => {
+    setSelectedId(id);
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedId(null);
+  }, []);
+
+  function focusAndFly(id: string) {
     if (!graph.nodeById.has(id)) return;
-    setFocusId(id);
-    setViewMode("focus");
+    setSelectedId(id);
+    setFlyTo((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
+    setQuery("");
   }
 
-  function runSearch() {
-    const top = searchRplNodes(graph, query, 1)[0];
-    if (top) focusNode(top.node.id);
-  }
-
-  function runPath() {
-    if (!path) {
-      setPathNote("No cross-domain path connects those two names in this library.");
-      return;
+  function applyPreset(from: string, to: string) {
+    setFromQuery(from);
+    setToQuery(to);
+    setShowPath(true);
+    const fromId = resolveRplId(graph, from);
+    if (fromId) {
+      setSelectedId(fromId);
+      setFlyTo((prev) => ({ id: fromId, seq: (prev?.seq ?? 0) + 1 }));
     }
-    setPathNote("");
-    focusNode(path.nodeIds[0]);
   }
 
   return (
-    <main className="rpl-page" id="reading-main">
-      <header className="rpl-head">
-        <p className="rpl-kicker">
-          <a href="/lab" onClick={(event) => follow(event, "/lab")}>
-            Flight Records
-          </a>
-          {" · "}
-          <a href="/lab/failures" onClick={(event) => follow(event, "/lab/failures")}>
-            Failure atlas
-          </a>
-          {" · "}
-          <a href="/lab/systems" onClick={(event) => follow(event, "/lab/systems")}>
-            Subsystem fault tree
-          </a>
-          {" · "}
-          <a href="/lab/demrel" onClick={(event) => follow(event, "/lab/demrel")}>
-            Demonstrated reliability
-          </a>
-          {" · "}
-          <a href="/lab/materials" onClick={(event) => follow(event, "/lab/materials")}>
-            Rocket materials
-          </a>
-        </p>
-        <h1>Reliability physics library</h1>
-        <p className="rpl-lead">
-          This graph joins launch failures, vehicles, flights, boosters, the methalox fault tree, cited materials,
-          qualification factors, official mishap reports, and Rocket Dynamics scenes. The canvas opens on the
-          cross-domain core. Search or click any of the loaded nodes to open a capped neighborhood, or ask the path
-          finder for a shortest chain across the full library.
-        </p>
-        <p className="rpl-note">
-          Degree counts how many neighbors a node has. Betweenness counts how often that node sits on the shortest path
-          between other nodes. {graph.betweennessNote ?? "Core betweenness is exact Brandes on the compact graph."}{" "}
-          Provenance stays on each node, so paths travel through engineering entities.
-        </p>
-      </header>
-
-      <section className="rpl-kpis" aria-label="Library readings">
-        <p>
-          <strong>{formatCount(counts.nodes)}</strong> nodes
-        </p>
-        <p>
-          <strong>{formatCount(counts.edges)}</strong> edges
-        </p>
-        <p>
-          <strong>{counts.kinds}</strong> entity domains
-        </p>
-        <p>
-          <strong>{visible.nodes.length}</strong> drawn now
-        </p>
-        <p className="rpl-badge">{badge}</p>
-      </section>
-
-      <div className="rpl-chips" role="group" aria-label="Domain counts">
-        {RPL_FULL_KINDS.filter((kind) => (domains[kind] ?? 0) > 0).map((kind) => (
-          <span key={kind} className="rpl-domain">
-            {KIND_LABELS[kind]} {formatCount(domains[kind] ?? 0)}
-          </span>
-        ))}
-      </div>
-
-      <section className="rpl-controls" aria-label="Graph controls">
-        <label className="rpl-search">
-          <span>Search the library</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") runSearch();
-            }}
-            aria-label="Search reliability physics library nodes"
+    <LabShell
+      active="graph"
+      title="Reliability Physics Library"
+      subtitle="Full-interconnection WebGL knowledge graph across launches, flights, fault trees, materials, and standards."
+      infoTitle="Reliability Physics Library Architecture"
+      infoBody={
+        <>
+          <p>
+            Renders all {formatCount(counts.nodes)} nodes and {formatCount(counts.edges)} typed edges at once via Sigma
+            WebGL + Graphology. Hover any node to spotlight its connections; click any node to inspect it in the
+            floating drawer without moving or resetting the graph.
+          </p>
+          <p>
+            Drag any single node without disturbing its neighbors. Toggle between Louvain community detection clusters
+            (seeded D3 HSL palette) and Entity Domain colors, or switch between Galaxy (ForceAtlas2) and Circle layouts
+            (cached in localStorage).
+          </p>
+        </>
+      }
+      actions={
+        <Badge tone={fullReady ? "nominal" : "accent"} dot>
+          {fullReady
+            ? `WebGL · ${formatCount(counts.nodes)} nodes`
+            : `Core · ${RPL_GRAPH.nodes.length} nodes`}
+        </Badge>
+      }
+      kpis={
+        <>
+          <KpiTile
+            label="Nodes"
+            value={formatCount(counts.nodes)}
+            sub={`${domains.length} entity domains`}
+            tone="accent"
           />
-        </label>
-        <button type="button" className="rpl-preset" onClick={runSearch}>
-          Focus match
-        </button>
-        <div className="rpl-presets" role="group" aria-label="View mode">
-          <button
-            type="button"
-            className={viewMode === "core" ? "rpl-preset is-current" : "rpl-preset"}
-            onClick={() => setViewMode("core")}
-          >
-            Cross-domain core
-          </button>
-          <button
-            type="button"
-            className={viewMode === "focus" ? "rpl-preset is-current" : "rpl-preset"}
-            onClick={() => setViewMode("focus")}
-          >
-            Focus neighborhood
-          </button>
-        </div>
-        <div className="rpl-presets" role="group" aria-label="Neighborhood depth">
-          <button
-            type="button"
-            className={depth === 1 ? "rpl-preset is-current" : "rpl-preset"}
-            onClick={() => {
-              setDepth(1);
-              setViewMode("focus");
-            }}
-          >
-            1-hop
-          </button>
-          <button
-            type="button"
-            className={depth === 2 ? "rpl-preset is-current" : "rpl-preset"}
-            onClick={() => {
-              setDepth(2);
-              setViewMode("focus");
-            }}
-          >
-            2-hop
-          </button>
-        </div>
-        <div className="rpl-presets" role="group" aria-label="Graph layout">
-          <button
-            type="button"
-            className={layout === "force" ? "rpl-preset is-current" : "rpl-preset"}
-            onClick={() => setLayout("force")}
-          >
-            Force
-          </button>
-          <button
-            type="button"
-            className={layout === "circular" ? "rpl-preset is-current" : "rpl-preset"}
-            onClick={() => setLayout("circular")}
-          >
-            Circular
-          </button>
-        </div>
-      </section>
-
-      <div className="rpl-chips" role="group" aria-label="Node kinds">
-        {RPL_FULL_KINDS.filter((kind) => (domains[kind] ?? 0) > 0).map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className={kinds.includes(kind) ? "rpl-preset is-current" : "rpl-preset"}
-            onClick={() => toggleKind(kind)}
-          >
-            {KIND_LABELS[kind]}
-          </button>
-        ))}
-      </div>
-
-      {hits.length > 0 ? (
-        <ul className="rpl-hits">
-          {hits.map((hit) => (
-            <li key={hit.node.id}>
-              <button type="button" className="rpl-hit" onClick={() => focusNode(hit.node.id)}>
-                {hit.node.label}
-                <span>{KIND_LABELS[hit.node.kind]}</span>
+          <KpiTile label="Typed edges" value={formatCount(counts.edges)} sub="All interconnections live" />
+          <KpiTile
+            label="Louvain clusters"
+            value={communityCount > 0 ? formatCount(communityCount) : "—"}
+            sub="Detected communities"
+            tone="nominal"
+          />
+          <KpiTile
+            label="Active layout"
+            value={layoutMode === "galaxy" ? "Galaxy" : "Circle"}
+            sub={colorScheme === "community" ? "Louvain clusters" : "Entity domains"}
+          />
+        </>
+      }
+      fullBleed
+    >
+      {/* Full-width zero-layout-shift WebGL stage; clicking a node opens floating right overlay drawer */}
+      <section className="rpl-stage-full" aria-label="Interactive WebGL RPL workspace">
+        <div className="rpl-floating-bar">
+          <div className="rpl-search-wrap">
+            <Search size={14} className="rpl-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="rpl-search-input"
+              value={query}
+              placeholder={`Search ${formatCount(counts.nodes)} nodes (B1067, COPV, CRS-7…)`}
+              aria-label="Search RPL nodes"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query ? (
+              <button
+                type="button"
+                className="rpl-search-clear"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+              >
+                <X size={13} />
               </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+            ) : null}
+            {hits.length > 0 ? (
+              <ul className="rpl-search-menu" role="listbox" aria-label="Matching nodes">
+                {hits.map((hit) => (
+                  <li key={hit.node.id}>
+                    <button type="button" className="rpl-search-hit" onClick={() => focusAndFly(hit.node.id)}>
+                      <span
+                        className="rpl-dot"
+                        style={{ background: RPL_KIND_COLORS[hit.node.kind] ?? "#94a3b8" }}
+                        aria-hidden="true"
+                      />
+                      <span className="rpl-hit-label">{hit.node.label}</span>
+                      <span className="rpl-hit-kind">{humanizeToken(hit.node.kind)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
 
-      <section className="rpl-path" aria-label="Path finder">
-        <label>
-          <span>From</span>
-          <input value={fromQuery} onChange={(event) => setFromQuery(event.target.value)} aria-label="Path start node" />
-        </label>
-        <label>
-          <span>To</span>
-          <input value={toQuery} onChange={(event) => setToQuery(event.target.value)} aria-label="Path end node" />
-        </label>
-        <button type="button" className="rpl-preset" onClick={runPath}>
-          Find path
-        </button>
-        {PATH_PRESETS.map((preset) => (
-          <button
-            key={`${preset.from}-${preset.to}`}
-            type="button"
-            className="rpl-preset"
-            onClick={() => {
-              setFromQuery(preset.from);
-              setToQuery(preset.to);
-            }}
+          <div className="rpl-hud-group">
+            <SegmentedControl
+              ariaLabel="Color scheme"
+              compact
+              value={colorScheme}
+              options={[
+                { value: "community", label: "Louvain clusters" },
+                { value: "domain", label: "Domains" },
+              ]}
+              onChange={setColorScheme}
+            />
+
+            <SegmentedControl
+              ariaLabel="Graph layout"
+              compact
+              value={layoutMode}
+              options={[
+                { value: "galaxy", label: "Galaxy" },
+                { value: "circle", label: "Circle" },
+              ]}
+              onChange={setLayoutMode}
+            />
+
+            <Popover.Root>
+              <Popover.Trigger asChild>
+                <button
+                  type="button"
+                  className={kinds.length < RPL_FULL_KINDS.length ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
+                >
+                  <Filter size={13} strokeWidth={1.8} aria-hidden="true" />
+                  <span>
+                    Domains ({kinds.length}/{domains.length})
+                  </span>
+                </button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content className="rpl-filter-popover" sideOffset={8} align="end" collisionPadding={12}>
+                  <div className="rpl-filter-head">
+                    <strong>Filter entity domains</strong>
+                    <div className="rpl-filter-actions">
+                      <button type="button" onClick={() => setKinds([...RPL_FULL_KINDS])}>
+                        All
+                      </button>
+                      <button type="button" onClick={() => setKinds([])}>
+                        None
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rpl-filter-grid">
+                    {domains.map((entry) => {
+                      const checked = kinds.includes(entry.kind);
+                      return (
+                        <button
+                          key={entry.kind}
+                          type="button"
+                          className={checked ? "rpl-domain-chip is-on" : "rpl-domain-chip"}
+                          aria-pressed={checked}
+                          onClick={() => toggleKind(entry.kind)}
+                        >
+                          <span
+                            className="rpl-dot"
+                            style={{ background: RPL_KIND_COLORS[entry.kind] ?? "#94a3b8" }}
+                            aria-hidden="true"
+                          />
+                          <span>{humanizeToken(entry.kind)}</span>
+                          <span className="rpl-chip-n">{formatCount(entry.count)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+
+            <button
+              type="button"
+              className={showPath ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
+              aria-pressed={showPath}
+              onClick={() => setShowPath((open) => !open)}
+            >
+              <Route size={13} strokeWidth={1.8} aria-hidden="true" />
+              <span>Path finder</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="rpl-chart rpl-chart-full">
+          <RplSigmaCanvas
+            rplGraph={graph}
+            selectedId={selectedId}
+            flyToId={flyTo}
+            colorScheme={colorScheme}
+            layoutMode={layoutMode}
+            allowedKinds={allowedKinds}
+            pathNodeIds={path?.nodeIds ?? []}
+            onSelect={selectOnCanvas}
+            onClearSelection={clearSelection}
+            onCommunityCount={setCommunityCount}
+          />
+
+          {/* Floating Right-Hand Overlay Inspector Drawer (zero layout shift!) */}
+          <aside
+            className={selectedNode ? "rpl-inspect rpl-drawer is-open" : "rpl-inspect rpl-drawer"}
+            aria-label="Node inspector"
+            aria-hidden={!selectedNode}
           >
-            {preset.from} to {preset.to}
-          </button>
-        ))}
-        {path ? (
-          <p className="rpl-path-chain">
-            {path.nodeIds.map((id, index) => {
-              const node = graph.nodeById.get(id);
-              return (
-                <span key={id}>
-                  {index > 0 ? " → " : ""}
-                  <button type="button" className="rpl-path-node" onClick={() => focusNode(id)}>
-                    {node?.label ?? id}
+            {selectedNode ? (
+              <>
+                <div className="rpl-drawer-top">
+                  <div className="rpl-inspect-badges">
+                    <span className="rpl-kind-pill">
+                      <span
+                        className="rpl-dot"
+                        style={{ background: RPL_KIND_COLORS[selectedNode.kind] ?? "#94a3b8" }}
+                        aria-hidden="true"
+                      />
+                      {humanizeToken(selectedNode.kind)}
+                    </span>
+                    {selectedNode.launchTag ? <Badge tone="neutral">{selectedNode.launchTag}</Badge> : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="rpl-drawer-close"
+                    aria-label="Close inspector"
+                    onClick={() => setSelectedId(null)}
+                  >
+                    <X size={15} strokeWidth={1.8} />
                   </button>
-                </span>
-              );
-            })}
-          </p>
-        ) : (
-          <p className="rpl-note">{pathNote || "Enter two library names to see the shortest cross-domain chain."}</p>
-        )}
+                </div>
+
+                <div className="rpl-inspect-head">
+                  <h2>{selectedNode.label}</h2>
+                  <p className="rpl-inspect-summary">{selectedNode.summary}</p>
+                </div>
+
+                <div className="rpl-inspect-metrics">
+                  <div>
+                    <span>Degree</span>
+                    <strong>{selectedHub ? formatCount(selectedHub.degree) : incident.length}</strong>
+                  </div>
+                  <div>
+                    <span>Betweenness</span>
+                    <strong>{selectedHub ? formatCentrality(selectedHub.betweenness) : "0"}</strong>
+                  </div>
+                  <div>
+                    <span>Links</span>
+                    <strong>{formatCount(incident.length)}</strong>
+                  </div>
+                </div>
+
+                {selectedHref || selectedNode.sourceUrl ? (
+                  <div className="rpl-inspect-links">
+                    {selectedHref ? (
+                      <a
+                        href={selectedHref}
+                        className="rpl-action-link"
+                        onClick={(event) => follow(event, selectedHref)}
+                      >
+                        <Compass size={13} strokeWidth={1.8} aria-hidden="true" />
+                        <span>Open in Icarus</span>
+                      </a>
+                    ) : null}
+                    {selectedNode.sourceUrl ? (
+                      <a
+                        href={selectedNode.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rpl-action-link is-ghost"
+                      >
+                        <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
+                        <span>Primary source</span>
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="rpl-inspect-edges">
+                  <div className="rpl-edges-head">
+                    <h3>Connected entities</h3>
+                    <span>{formatCount(incident.length)}</span>
+                  </div>
+                  <ul className="rpl-edge-list">
+                    {incident.slice(0, 40).map((item, idx) => {
+                      const other = item.other;
+                      return (
+                        <li key={`${item.edge.from}-${item.edge.to}-${item.edge.kind}-${idx}`}>
+                          <button type="button" className="rpl-edge-row" onClick={() => focusAndFly(other.id)}>
+                            <span
+                              className="rpl-dot"
+                              style={{ background: RPL_KIND_COLORS[other.kind] ?? "#94a3b8" }}
+                              aria-hidden="true"
+                            />
+                            <span className="rpl-edge-main">
+                              <strong>{other.label}</strong>
+                              <small>
+                                {item.direction === "out" ? "→" : "←"} {humanizeToken(item.edge.kind)} ·{" "}
+                                {humanizeToken(other.kind)}
+                              </small>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </>
+            ) : null}
+          </aside>
+
+          {/* Floating Path Finder Overlay (zero layout shift!) */}
+          {showPath ? (
+            <div className="rpl-path-overlay" aria-label="Shortest path finder">
+              <div className="rpl-path-inputs">
+                <input
+                  type="text"
+                  value={fromQuery}
+                  aria-label="Path start node"
+                  placeholder="From node…"
+                  onChange={(event) => setFromQuery(event.target.value)}
+                />
+                <ArrowRight size={14} className="rpl-path-arrow" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={toQuery}
+                  aria-label="Path end node"
+                  placeholder="To node…"
+                  onChange={(event) => setToQuery(event.target.value)}
+                />
+                <div className="rpl-path-presets">
+                  {PATH_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className="rpl-preset-btn"
+                      onClick={() => applyPreset(preset.from, preset.to)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {path ? (
+                <div className="rpl-path-chain" role="status">
+                  {path.nodeIds.map((id, idx) => {
+                    const node = graph.nodeById.get(id);
+                    const edge = path.edges[idx];
+                    return (
+                      <span key={id} className="rpl-chain-step">
+                        <button type="button" className="rpl-chain-node" onClick={() => focusAndFly(id)}>
+                          {node?.label ?? id}
+                        </button>
+                        {edge ? <span className="rpl-chain-rel">{humanizeToken(edge.kind)}</span> : null}
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rpl-path-empty" role="status">
+                  No path found between those two terms in the graph.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </div>
       </section>
 
-      <div className="rpl-split">
-        <div className="rpl-chart">
-          <p className="rpl-chart-label">
-            {viewMode === "core"
-              ? `Cross-domain core, ${visible.nodes.length} nodes`
-              : `${depth}-hop neighborhood of ${focus.label}`}
-          </p>
-          {viewMode === "focus" && hood.capped ? (
-            <p className="rpl-cap">
-              Showing {visible.nodes.length} of {hood.totalNodes} neighbors. Filter by domain or search to narrow.
-            </p>
-          ) : null}
-          <ChartView
-            key={`${viewMode}-${layout}-${depth}-${focus.id}-${visible.nodes.length}`}
-            option={option}
-            onSelect={(params) => {
-              const item = params as { dataType?: string; data?: { id?: string } };
-              if (item.dataType === "node" && item.data?.id) focusNode(item.data.id);
-            }}
+      <section className="rpl-hubs-section" aria-label="Top risk hubs">
+        <div className="rpl-hubs-head">
+          <div className="rpl-hubs-title">
+            <h2>Top Risk Hubs</h2>
+            <InfoTip label="About Risk Hub Centrality" title="Risk Hub Centrality">
+              <p>
+                Ranks entities by how many shortest failure pathways pass through them (Brandes betweenness centrality)
+                and total direct connections (degree). Click any row to highlight and fly to that node in the WebGL
+                galaxy above.
+              </p>
+            </InfoTip>
+          </div>
+          <SegmentedControl
+            ariaLabel="Filter risk hubs by domain"
+            compact
+            value={hubKind}
+            options={HUB_FILTERS}
+            onChange={setHubKind}
           />
         </div>
-        <aside className="rpl-inspect" aria-label="Node inspector">
-          <p className="rpl-kind">{KIND_LABELS[focus.kind]}</p>
-          <h2>{focus.label}</h2>
-          <p>{focus.summary}</p>
-          <p className="rpl-meta">
-            Degree {hub?.degree ?? focus.degree ?? 0}, degree centrality{" "}
-            {formatCentrality(hub?.degreeCentrality ?? focus.degreeCentrality ?? 0)}, betweenness{" "}
-            {formatCentrality(hub?.betweenness ?? focus.betweenness ?? 0)}.
-          </p>
-          {href ? (
-            <p>
-              <a href={href} onClick={(event) => follow(event, href)}>
-                Open the matching lab or dynamics page
-              </a>
-            </p>
-          ) : null}
-          {focus.sourceUrl ? (
-            <p>
-              <a href={focus.sourceUrl} target="_blank" rel="noreferrer">
-                Cited source
-              </a>
-              {focus.launchTag ? ` · ${focus.launchTag}` : ""}
-            </p>
-          ) : focus.launchTag ? (
-            <p>Launch tag {focus.launchTag}</p>
-          ) : null}
-          {focus.provenance ? <p>Provenance {focus.provenance}</p> : null}
-          <h3>Outgoing edges</h3>
-          {incident.outgoing.length === 0 ? <p className="rpl-note">This node has no outgoing edges.</p> : null}
-          <ul>
-            {incident.outgoing.slice(0, 24).map((edge) => {
-              const other = graph.nodeById.get(edge.to);
-              return (
-                <li key={`${edge.kind}-${edge.to}`}>
-                  {edge.kind}{" "}
-                  <button type="button" className="rpl-path-node" onClick={() => focusNode(edge.to)}>
-                    {other?.label ?? edge.to}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <h3>Incoming edges</h3>
-          {incident.incoming.length === 0 ? <p className="rpl-note">This node has no incoming edges.</p> : null}
-          <ul>
-            {incident.incoming.slice(0, 24).map((edge) => {
-              const other = graph.nodeById.get(edge.from);
-              return (
-                <li key={`${edge.kind}-${edge.from}`}>
-                  {edge.kind}{" "}
-                  <button type="button" className="rpl-path-node" onClick={() => focusNode(edge.from)}>
-                    {other?.label ?? edge.from}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </aside>
-      </div>
 
-      <section className="rpl-section" aria-labelledby="rpl-hubs-title">
-        <h2 id="rpl-hubs-title">Top risk hubs</h2>
-        <p className="rpl-note">
-          These nodes sit on the largest number of shortest paths between other library entries. Click a row to focus
-          that node.
-        </p>
-        <div className="rpl-chips" role="group" aria-label="Hub domain filter">
-          {HUB_FILTERS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              className={hubKind === kind ? "rpl-preset is-current" : "rpl-preset"}
-              onClick={() => setHubKind(kind)}
-            >
-              {kind === "all" ? "All" : KIND_LABELS[kind]}
-            </button>
-          ))}
-        </div>
-        <div className="rpl-table-wrap">
-          <table className="rpl-table">
+        <div className="ls-table-wrap">
+          <table className="rpl-table ls-table">
             <thead>
               <tr>
-                <th scope="col">Node</th>
-                <th scope="col">Kind</th>
+                <th scope="col">Entity</th>
+                <th scope="col">Domain</th>
                 <th scope="col">Degree</th>
                 <th scope="col">Betweenness</th>
               </tr>
             </thead>
             <tbody>
-              {hubs.map((row) => (
-                <tr key={row.id}>
-                  <th scope="row">
-                    <button type="button" className="rpl-path-node" onClick={() => focusNode(row.id)}>
-                      {row.label}
-                    </button>
-                  </th>
-                  <td>{KIND_LABELS[row.kind]}</td>
-                  <td>{row.degree}</td>
-                  <td>{formatCentrality(row.betweenness)}</td>
-                </tr>
-              ))}
+              {hubs.map((row) => {
+                const barPct = Math.min(100, Math.max(4, (row.betweenness / maxBetweenness) * 100));
+                return (
+                  <tr
+                    key={row.id}
+                    className={row.id === selectedId ? "is-selected" : undefined}
+                    onClick={() => focusAndFly(row.id)}
+                  >
+                    <th scope="row">
+                      <button type="button" className="rpl-table-btn" onClick={() => focusAndFly(row.id)}>
+                        <span
+                          className="rpl-dot"
+                          style={{ background: RPL_KIND_COLORS[row.kind] ?? "#94a3b8" }}
+                          aria-hidden="true"
+                        />
+                        <span>{humanizeToken(row.label)}</span>
+                      </button>
+                    </th>
+                    <td>
+                      <Badge tone="neutral">{humanizeToken(row.kind)}</Badge>
+                    </td>
+                    <td className="ls-num">{formatCount(row.degree)}</td>
+                    <td className="ls-num">
+                      <div className="rpl-bar-cell">
+                        <span>{formatCentrality(row.betweenness)}</span>
+                        <span className="rpl-bar-track" aria-hidden="true">
+                          <span className="rpl-bar-fill" style={{ width: `${barPct}%` }} />
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </section>
-    </main>
+    </LabShell>
   );
 }

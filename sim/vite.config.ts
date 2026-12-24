@@ -1,4 +1,5 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -6,6 +7,12 @@ function vendorChunk(id: string): string | undefined {
   if (!id.includes("node_modules")) return undefined;
   if (id.includes("/node_modules/echarts/") || id.includes("/node_modules/zrender/")) {
     return "vendor-echarts";
+  }
+  if (id.includes("/node_modules/d3") || id.includes("/node_modules/internmap/")) {
+    return "vendor-d3";
+  }
+  if (id.includes("/node_modules/sigma/") || id.includes("/node_modules/graphology")) {
+    return "vendor-sigma";
   }
   if (
     id.includes("/node_modules/three/") ||
@@ -30,7 +37,7 @@ function vendorChunk(id: string): string | undefined {
 }
 
 export default defineConfig({
-  plugins: [react(), cloudflare({ viteEnvironment: { name: "worker" } })],
+  plugins: [tailwindcss(), react(), cloudflare({ viteEnvironment: { name: "worker" } })],
   server: {
     host: "127.0.0.1",
     port: 5174,

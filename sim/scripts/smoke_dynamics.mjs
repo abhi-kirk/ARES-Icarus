@@ -395,7 +395,7 @@ async function inspectPage(page, target, viewport) {
         }
       }
       if (kind === "graph") {
-        const charts = [...document.querySelectorAll(".rpl-chart canvas")];
+        const charts = [...document.querySelectorAll(".rpl-chart svg, .rpl-chart canvas")];
         if (!document.querySelector(".rpl-inspect")) failures.push("RPL inspector is missing");
         if (!document.querySelector(".rpl-table")) failures.push("RPL risk hub table is missing");
         if (charts.length < 1) failures.push(`RPL graph expected 1 chart, found ${charts.length}`);
@@ -648,7 +648,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
             if (kind === "graph") {
               const h1 = document.querySelector("h1")?.textContent?.trim() || "";
               if (!h1 || h1 === "Loading") return false;
-              const charts = [...document.querySelectorAll(".rpl-chart canvas")];
+              const charts = [...document.querySelectorAll(".rpl-chart svg, .rpl-chart canvas")];
               if (charts.length < 1) return false;
               return charts.every((chart) => {
                 const box = chart.getBoundingClientRect();
