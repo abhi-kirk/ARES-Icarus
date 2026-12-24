@@ -23,6 +23,7 @@ import {
 import {
   RPL_KIND_COLORS,
   RplSigmaCanvas,
+  TOP_RENDER_LIMIT,
   type RplColorScheme,
   type RplLayoutMode,
 } from "../lab/RplSigmaCanvas";
@@ -80,9 +81,11 @@ export function RplGraphExplorerPage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flyTo, setFlyTo] = useState<{ id: string; seq: number } | null>(null);
+  const [injectedIds, setInjectedIds] = useState<string[]>([]);
+  const [showAllNodes, setShowAllNodes] = useState(false);
   const [colorScheme, setColorScheme] = useState<RplColorScheme>("community");
   const [layoutMode, setLayoutMode] = useState<RplLayoutMode>("galaxy");
-  const [communityCount, setCommunityCount] = useState<number>(0);
+  const [canvasStats, setCanvasStats] = useState({ renderedNodes: 0, renderedEdges: 0, communityCount: 0 });
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<RplNodeKind[]>([...RPL_FULL_KINDS]);
   const [fromQuery, setFromQuery] = useState("COPV");
@@ -133,6 +136,12 @@ export function RplGraphExplorerPage() {
     return shortestPath(graph, fromId, toId);
   }, [graph, fromQuery, toQuery, showPath]);
 
+  useEffect(() => {
+    if (path && path.nodeIds.length > 0) {
+      injectNodes(path.nodeIds);
+    }
+  }, [path]);
+
   const incident = useMemo(() => {
     if (!selectedNode) return [];
     const raw = incidentEdges(graph, selectedNode.id);
@@ -165,8 +174,23 @@ export function RplGraphExplorerPage() {
     setSelectedId(null);
   }, []);
 
+  function injectNodes(ids: string[]) {
+    setInjectedIds((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const id of ids) {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      return changed ? [...next] : prev;
+    });
+  }
+
   function focusAndFly(id: string) {
     if (!graph.nodeById.has(id)) return;
+    injectNodes([id]);
     setSelectedId(id);
     setFlyTo((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
     setQuery("");
@@ -177,7 +201,13 @@ export function RplGraphExplorerPage() {
     setToQuery(to);
     setShowPath(true);
     const fromId = resolveRplId(graph, from);
+    const toId = resolveRplId(graph, to);
+    if (fromId && toId) {
+      const found = shortestPath(graph, fromId, toId);
+      if (found) injectNodes(found.nodeIds);
+    }
     if (fromId) {
+      injectNodes([fromId]);
       setSelectedId(fromId);
       setFlyTo((prev) => ({ id: fromId, seq: (prev?.seq ?? 0) + 1 }));
     }
@@ -204,26 +234,42 @@ export function RplGraphExplorerPage() {
         </>
       }
       actions={
-        <Badge tone={fullReady ? "nominal" : "accent"} dot>
-          {fullReady
-            ? `WebGL · ${formatCount(counts.nodes)} nodes`
-            : `Core · ${RPL_GRAPH.nodes.length} nodes`}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className={showAllNodes ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
+            aria-pressed={showAllNodes}
+            onClick={() => setShowAllNodes((prev) => !prev)}
+          >
+            {showAllNodes
+              ? `Showing all ${formatCount(counts.nodes)}`
+              : `Top ${formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)} of ${formatCount(counts.nodes)}`}
+          </button>
+          <Badge tone={fullReady ? "nominal" : "accent"} dot>
+            {fullReady
+              ? `WebGL · ${formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)} live`
+              : `Core · ${RPL_GRAPH.nodes.length} nodes`}
+          </Badge>
+        </div>
       }
       kpis={
         <>
           <KpiTile
-            label="Nodes"
+            label="Indexed library"
             value={formatCount(counts.nodes)}
-            sub={`${domains.length} entity domains`}
+            sub={`${formatCount(counts.edges)} edges searchable`}
             tone="accent"
           />
-          <KpiTile label="Typed edges" value={formatCount(counts.edges)} sub="All interconnections live" />
+          <KpiTile
+            label="Live WebGL view"
+            value={formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)}
+            sub={`${formatCount(canvasStats.renderedEdges)} edges · search injects live`}
+            tone="nominal"
+          />
           <KpiTile
             label="Louvain clusters"
-            value={communityCount > 0 ? formatCount(communityCount) : "—"}
+            value={canvasStats.communityCount > 0 ? formatCount(canvasStats.communityCount) : "—"}
             sub="Detected communities"
-            tone="nominal"
           />
           <KpiTile
             label="Active layout"
@@ -372,6 +418,8 @@ export function RplGraphExplorerPage() {
               rplGraph={graph}
               selectedId={selectedId}
               flyToId={flyTo}
+              injectedIds={injectedIds}
+              showAllNodes={showAllNodes}
               colorScheme={colorScheme}
               layoutMode={layoutMode}
               allowedKinds={allowedKinds}
@@ -379,7 +427,7 @@ export function RplGraphExplorerPage() {
               pathNodeIds={path?.nodeIds ?? []}
               onSelect={selectOnCanvas}
               onClearSelection={clearSelection}
-              onCommunityCount={setCommunityCount}
+              onStatsChange={setCanvasStats}
             />
           )}
 

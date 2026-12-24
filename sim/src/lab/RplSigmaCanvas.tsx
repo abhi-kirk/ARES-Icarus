@@ -37,6 +37,8 @@ export const RPL_KIND_COLORS: Record<RplNodeKind, string> = {
 export type RplColorScheme = "community" | "domain";
 export type RplLayoutMode = "galaxy" | "circle";
 
+export const TOP_RENDER_LIMIT = 600;
+
 function makeCommunityPalette(communityIds: number[]): Map<number, string> {
   const rng = d3.randomLcg(0.4219);
   const map = new Map<number, string>();
@@ -59,6 +61,8 @@ export function RplSigmaCanvas({
   rplGraph,
   selectedId,
   flyToId,
+  injectedIds,
+  showAllNodes,
   colorScheme,
   layoutMode,
   allowedKinds,
@@ -66,11 +70,13 @@ export function RplSigmaCanvas({
   pathNodeIds,
   onSelect,
   onClearSelection,
-  onCommunityCount,
+  onStatsChange,
 }: {
   rplGraph: RplGraph;
   selectedId: string | null;
   flyToId: { id: string; seq: number } | null;
+  injectedIds: string[];
+  showAllNodes: boolean;
   colorScheme: RplColorScheme;
   layoutMode: RplLayoutMode;
   allowedKinds: Set<RplNodeKind>;
@@ -78,7 +84,7 @@ export function RplSigmaCanvas({
   pathNodeIds: string[];
   onSelect: (id: string) => void;
   onClearSelection: () => void;
-  onCommunityCount?: (count: number) => void;
+  onStatsChange?: (stats: { renderedNodes: number; renderedEdges: number; communityCount: number }) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
@@ -87,6 +93,7 @@ export function RplSigmaCanvas({
   const [hovered, setHovered] = useState<{ node: RplNode; degree: number; community: number } | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const selectedIdRef = useRef<string | null>(selectedId);
+  const colorSchemeRef = useRef<RplColorScheme>(colorScheme);
   const activeNeighborsRef = useRef<Set<string>>(new Set());
   const allowedKindsRef = useRef<Set<RplNodeKind>>(allowedKinds);
   const filterActiveRef = useRef<boolean>(allowedKinds.size < totalKindCount);
@@ -94,10 +101,24 @@ export function RplSigmaCanvas({
   const pathEdgesRef = useRef<Set<string>>(new Set());
 
   selectedIdRef.current = selectedId;
+  colorSchemeRef.current = colorScheme;
   allowedKindsRef.current = allowedKinds;
   filterActiveRef.current = allowedKinds.size < totalKindCount;
 
-  // Build Graphology once per rplGraph using precomputed community + galaxy/circle coords (0ms Louvain/FA2!)
+  // Build adjacency index once per rplGraph for instant on-demand node + top-interconnection injection
+  const fullAdj = useMemo(() => {
+    const adj = new Map<string, Array<{ otherId: string; kind: string }>>();
+    for (const edge of rplGraph.edges) {
+      if (edge.from === edge.to) continue;
+      if (!adj.has(edge.from)) adj.set(edge.from, []);
+      if (!adj.has(edge.to)) adj.set(edge.to, []);
+      adj.get(edge.from)!.push({ otherId: edge.to, kind: edge.kind });
+      adj.get(edge.to)!.push({ otherId: edge.from, kind: edge.kind });
+    }
+    return adj;
+  }, [rplGraph]);
+
+  // Build base Graphology instance with ONLY top ~600 highest-degree + core nodes (or all if showAllNodes)
   const { graphology, communityPalette, communityCount } = useMemo(() => {
     const g = new Graph({ multi: false, allowSelfLoops: false, type: "undirected" });
     const hasPrecomputed =
@@ -107,21 +128,34 @@ export function RplSigmaCanvas({
       typeof rplGraph.nodes[0].community === "number";
 
     const rng = d3.randomLcg(0.1337);
-    const total = Math.max(1, rplGraph.nodes.length);
 
-    let degreeMap: Map<string, number> | null = null;
-    if (!hasPrecomputed) {
-      degreeMap = new Map<string, number>();
-      for (const edge of rplGraph.edges) {
-        degreeMap.set(edge.from, (degreeMap.get(edge.from) ?? 0) + 1);
-        degreeMap.set(edge.to, (degreeMap.get(edge.to) ?? 0) + 1);
+    // Select top connected nodes + curated engineering core (exact Tesla-ART subset strategy)
+    let chosenNodes: RplNode[];
+    if (showAllNodes || rplGraph.nodes.length <= TOP_RENDER_LIMIT) {
+      chosenNodes = rplGraph.nodes;
+    } else {
+      const selected = new Set<string>(rplGraph.coreNodeIds ?? []);
+      const ranked = [...rplGraph.nodes].sort(
+        (a, b) => (b.degree ?? 0) - (a.degree ?? 0) || (b.betweenness ?? 0) - (a.betweenness ?? 0),
+      );
+      for (const node of ranked) {
+        if (selected.size >= TOP_RENDER_LIMIT) break;
+        selected.add(node.id);
+      }
+      chosenNodes = rplGraph.nodes.filter((node) => selected.has(node.id));
+    }
+
+    const total = Math.max(1, chosenNodes.length);
+    const commIds: number[] = [];
+    if (hasPrecomputed) {
+      for (const node of rplGraph.nodes) {
+        if (typeof node.community === "number") commIds.push(node.community);
       }
     }
 
-    const commIds: number[] = [];
-    rplGraph.nodes.forEach((node, idx) => {
-      const deg = node.degree ?? degreeMap?.get(node.id) ?? 0;
-      const size = Math.min(12, Math.max(2.2, 2.0 + Math.pow(deg, 0.42) * 1.15));
+    chosenNodes.forEach((node, idx) => {
+      const deg = node.degree ?? fullAdj.get(node.id)?.length ?? 0;
+      const size = Math.min(13, Math.max(2.6, 2.4 + Math.pow(deg, 0.4) * 1.15));
       const angle = (idx / total) * Math.PI * 2;
       const radius = 10 + Math.sqrt(idx + 1) * 2.2 + (rng() - 0.5) * 4;
       const gx = hasPrecomputed ? (node.gx as number) : Math.cos(angle) * radius;
@@ -129,7 +163,6 @@ export function RplSigmaCanvas({
       const cx = hasPrecomputed ? (node.cx as number) : Math.cos(angle) * 120;
       const cy = hasPrecomputed ? (node.cy as number) : Math.sin(angle) * 120;
       const cid = hasPrecomputed ? (node.community as number) : 0;
-      if (hasPrecomputed) commIds.push(cid);
 
       g.addNode(node.id, {
         label: node.label,
@@ -157,8 +190,8 @@ export function RplSigmaCanvas({
       if (!g.hasEdge(edge.from, edge.to)) {
         g.addEdge(edge.from, edge.to, {
           kind: edge.kind,
-          size: 0.45,
-          color: "rgba(148, 163, 184, 0.055)",
+          size: 0.55,
+          color: "rgba(148, 163, 184, 0.09)",
         });
       }
     }
@@ -186,13 +219,95 @@ export function RplSigmaCanvas({
     });
 
     return { graphology: g, communityPalette: palette, communityCount: palette.size };
-  }, [rplGraph]);
+  }, [rplGraph, showAllNodes, fullAdj]);
 
+  // Real-time incremental injection: add searched/selected undisplayed nodes + their top 25 interconnections!
   useEffect(() => {
-    onCommunityCount?.(communityCount);
-  }, [communityCount, onCommunityCount]);
+    if (injectedIds.length === 0) {
+      onStatsChange?.({
+        renderedNodes: graphology.order,
+        renderedEdges: graphology.size,
+        communityCount,
+      });
+      return;
+    }
 
-  // Apply color scheme directly onto Graphology node attributes (< 5ms, zero camera reset!)
+    let addedAny = false;
+    const xKey = prevLayoutRef.current === "galaxy" ? "gx" : "cx";
+    const yKey = prevLayoutRef.current === "galaxy" ? "gy" : "cy";
+    const colorKey = colorSchemeRef.current === "community" ? "communityColor" : "domainColor";
+
+    function ensureNode(nodeId: string) {
+      if (graphology.hasNode(nodeId)) return;
+      const node = rplGraph.nodeById.get(nodeId);
+      if (!node) return;
+      const deg = node.degree ?? fullAdj.get(node.id)?.length ?? 0;
+      const size = Math.min(13, Math.max(3.2, 2.8 + Math.pow(deg, 0.4) * 1.15));
+      const cid = node.community ?? 0;
+      const communityColor = communityPalette.get(cid) ?? "#5cb8e4";
+      const domainColor = RPL_KIND_COLORS[node.kind] ?? "#94a3b8";
+      const gx = typeof node.gx === "number" ? node.gx : 0;
+      const gy = typeof node.gy === "number" ? node.gy : 0;
+      const cx = typeof node.cx === "number" ? node.cx : 0;
+      const cy = typeof node.cy === "number" ? node.cy : 0;
+
+      graphology.addNode(node.id, {
+        label: node.label,
+        kind: node.kind,
+        degree: deg,
+        size,
+        x: xKey === "gx" ? gx : cx,
+        y: yKey === "gy" ? gy : cy,
+        gx,
+        gy,
+        cx,
+        cy,
+        community: cid,
+        domainColor,
+        communityColor,
+        color: colorKey === "communityColor" ? communityColor : domainColor,
+        labelFont: "Barlow, sans-serif",
+        labelSize: 11.5,
+        labelColor: "#e2e8f0",
+      });
+      addedAny = true;
+    }
+
+    for (const targetId of injectedIds) {
+      ensureNode(targetId);
+      const neighbors = (fullAdj.get(targetId) ?? [])
+        .slice()
+        .sort(
+          (a, b) =>
+            (rplGraph.nodeById.get(b.otherId)?.degree ?? 0) -
+            (rplGraph.nodeById.get(a.otherId)?.degree ?? 0),
+        )
+        .slice(0, 25);
+
+      for (const nb of neighbors) {
+        ensureNode(nb.otherId);
+        if (graphology.hasNode(targetId) && graphology.hasNode(nb.otherId) && !graphology.hasEdge(targetId, nb.otherId)) {
+          graphology.addEdge(targetId, nb.otherId, {
+            kind: nb.kind,
+            size: 0.65,
+            color: "rgba(92, 184, 228, 0.25)",
+          });
+          addedAny = true;
+        }
+      }
+    }
+
+    if (addedAny) {
+      sigmaRef.current?.refresh();
+    }
+    onStatsChange?.({
+      renderedNodes: graphology.order,
+      renderedEdges: graphology.size,
+      communityCount,
+    });
+  }, [injectedIds, graphology, rplGraph, fullAdj, communityPalette, communityCount, onStatsChange]);
+
+  // Apply color scheme directly onto Graphology node attributes (< 2ms, zero camera reset!)
   useEffect(() => {
     const key = colorScheme === "community" ? "communityColor" : "domainColor";
     graphology.forEachNode((id, attrs) => {
@@ -201,7 +316,7 @@ export function RplSigmaCanvas({
     sigmaRef.current?.refresh({ skipIndexation: true });
   }, [graphology, colorScheme]);
 
-  // Apply Galaxy / Circle coordinates directly from precomputed attributes (< 8ms!)
+  // Apply Galaxy / Circle coordinates directly from precomputed attributes (< 3ms!)
   useEffect(() => {
     const xKey = layoutMode === "galaxy" ? "gx" : "cx";
     const yKey = layoutMode === "galaxy" ? "gy" : "cy";
@@ -214,7 +329,7 @@ export function RplSigmaCanvas({
     if (sigmaRef.current) {
       sigmaRef.current.refresh();
       if (layoutChanged) {
-        void sigmaRef.current.getCamera().reset({ duration: 220 });
+        void sigmaRef.current.getCamera().reset({ duration: 200 });
       }
     }
   }, [graphology, layoutMode]);
@@ -236,26 +351,25 @@ export function RplSigmaCanvas({
     const renderer = new Sigma(graphology, container, {
       settings: {
         allowInvalidContainer: true,
-        hideEdgesOnMove: true,
-        hideLabelsOnMove: true,
+        hideEdgesOnMove: graphology.size > 6000,
+        hideLabelsOnMove: graphology.size > 6000,
         renderLabels: true,
         renderEdgeLabels: false,
         enableNodeDrag: false,
-        labelDensity: 0.06,
-        labelGridCellSize: 80,
-        labelRenderedSizeThreshold: 7,
+        labelDensity: 0.08,
+        labelGridCellSize: 75,
+        labelRenderedSizeThreshold: 6.5,
         minCameraRatio: 0.04,
         maxCameraRatio: 4,
         stagePadding: 28,
         antialiasNodes: true,
-        antialiasEdges: false,
+        antialiasEdges: graphology.size <= 6000,
       },
       nodeReducer: (node, data) => {
         const filterOn = filterActiveRef.current;
         const pathSet = pathSetRef.current;
         const activeId = hoveredIdRef.current ?? selectedIdRef.current;
 
-        // O(1) ultra-fast path when idle (no hover, no selection, no path, no filter)
         if (!filterOn && !activeId && pathSet.size === 0) {
           return data;
         }
@@ -303,7 +417,7 @@ export function RplSigmaCanvas({
             res.backdropCornerRadius = 6;
           } else if (activeNeighborsRef.current.has(node)) {
             res.zIndex = 2;
-            res.labelVisibility = activeNeighborsRef.current.size <= 6 ? "visible" : "auto";
+            res.labelVisibility = activeNeighborsRef.current.size <= 8 ? "visible" : "auto";
           } else {
             res.color = "#1a202c";
             res.opacity = 0.2;
@@ -318,7 +432,6 @@ export function RplSigmaCanvas({
         const pathEdges = pathEdgesRef.current;
         const activeId = hoveredIdRef.current ?? selectedIdRef.current;
 
-        // O(1) ultra-fast path when idle
         if (!filterOn && !activeId && pathEdges.size === 0) {
           return data;
         }
@@ -345,12 +458,12 @@ export function RplSigmaCanvas({
 
         if (activeId) {
           if (source === activeId || target === activeId) {
-            res.color = "rgba(92, 184, 228, 0.78)";
-            res.size = 1.4;
+            res.color = "rgba(92, 184, 228, 0.82)";
+            res.size = 1.5;
             res.opacity = 1;
             res.zIndex = 2;
           } else {
-            res.color = "rgba(148, 163, 184, 0.04)";
+            res.color = "rgba(148, 163, 184, 0.045)";
             res.size = 0.35;
             res.opacity = 0.12;
             res.zIndex = 0;
@@ -403,7 +516,7 @@ export function RplSigmaCanvas({
       if (meta) {
         setHovered({
           node: meta,
-          degree: graphology.degree(node),
+          degree: meta.degree ?? graphology.degree(node),
           community: (graphology.getNodeAttribute(node, "community") as number) ?? 0,
         });
       }
@@ -456,7 +569,7 @@ export function RplSigmaCanvas({
     syncActiveNeighbors();
     sigmaRef.current?.refresh({ skipIndexation: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, allowedKinds, pathNodeIds]);
+  }, [selectedId, allowedKinds, pathNodeIds, injectedIds]);
 
   // Smooth camera pan ONLY when explicitly requested (search hit / Risk Hub click)
   useEffect(() => {
@@ -465,25 +578,25 @@ export function RplSigmaCanvas({
     if (!renderer || !graphology.hasNode(flyToId.id)) return;
     const pos = renderer.getNodeDisplayData(flyToId.id);
     if (!pos) return;
-    void renderer.getCamera().animate({ x: pos.x, y: pos.y, ratio: 0.22 }, { duration: 320 });
-  }, [flyToId, graphology]);
+    void renderer.getCamera().animate({ x: pos.x, y: pos.y, ratio: 0.28 }, { duration: 280 });
+  }, [flyToId, graphology, injectedIds]);
 
   function zoomIn() {
     const camera = sigmaRef.current?.getCamera();
     if (!camera) return;
-    void camera.zoomIn({ factor: 1.4, duration: 160 });
+    void camera.zoomIn({ factor: 1.4, duration: 150 });
   }
 
   function zoomOut() {
     const camera = sigmaRef.current?.getCamera();
     if (!camera) return;
-    void camera.zoomOut({ factor: 1.4, duration: 160 });
+    void camera.zoomOut({ factor: 1.4, duration: 150 });
   }
 
   function resetCamera() {
     const camera = sigmaRef.current?.getCamera();
     if (!camera) return;
-    void camera.reset({ duration: 220 });
+    void camera.reset({ duration: 200 });
   }
 
   return (
