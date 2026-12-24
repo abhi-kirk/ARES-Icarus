@@ -368,6 +368,14 @@ export function LabPage() {
           {" "}
           walks a compact methalox booster and engine tree down to minimal cut sets, importance, and cited mishaps.
         </p>
+        <p className="lab-lead">
+          <a href="/lab/demrel" onClick={(event) => follow(event, "/lab/demrel")}>
+            Demonstrated reliability
+          </a>
+          {" "}
+          sizes a zero-failure test campaign, updates a Beta prior as successes and failures arrive, and fits Crow-AMSAA
+          growth to cited Falcon 9, Starship, and Electron flights.
+        </p>
       </header>
 
       <section className="lab-status" aria-label="Catalog status">
@@ -511,6 +519,9 @@ export function LabPage() {
                 <p className="lab-empty" role="status">
                   No flights of this booster match the current filters.
                 </p>
+              ) : null}
+              {falconFlights.length > 0 && selectedIds.length === 0 ? (
+                <p className="lab-empty">Loading selected flights</p>
               ) : null}
               {overlayLoading ? <p className="lab-empty">Loading selected flights</p> : null}
               {overlayProblem ? <SeriesNote state={overlayProblem} noun="selected flight" /> : null}

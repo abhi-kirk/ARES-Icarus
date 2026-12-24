@@ -82,6 +82,10 @@ export function SystemsFaultTreePage() {
           <a href="/simulator/faults" onClick={(event) => follow(event, "/simulator/faults")}>
             Fault matrix
           </a>
+          {" · "}
+          <a href="/lab/demrel" onClick={(event) => follow(event, "/lab/demrel")}>
+            Demonstrated reliability
+          </a>
         </p>
         <h1>Subsystem fault tree</h1>
         <p className="ft-lead">

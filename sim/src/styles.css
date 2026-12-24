@@ -4743,3 +4743,269 @@ body {
     white-space: normal;
   }
 }
+
+.dr-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 1.15rem 1.4rem 2.2rem;
+  background: var(--steel);
+}
+
+.dr-head,
+.dr-kpis,
+.dr-section,
+.dr-note,
+.dr-cite,
+.dr-toolbar,
+.dr-presets,
+.dr-charts,
+.dr-chart-wide,
+.dr-table-wrap,
+.dr-qual {
+  max-width: 72rem;
+}
+
+.dr-kicker {
+  margin: 0 0 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.dr-kicker a,
+.dr-cite a,
+.dr-card-links a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.dr-head h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  line-height: 1.1;
+}
+
+.dr-lead,
+.dr-note,
+.dr-cite {
+  margin: 0.7rem 0 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.dr-cite {
+  font-size: 0.86rem;
+}
+
+.dr-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.1rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.dr-kpis p {
+  margin: 0;
+}
+
+.dr-kpis strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.dr-section {
+  margin-top: 1.4rem;
+}
+
+.dr-section h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+.dr-toolbar,
+.dr-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem 1.1rem;
+  margin-top: 1rem;
+}
+
+.dr-slider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.dr-slider input {
+  width: min(16rem, 100%);
+}
+
+.dr-preset,
+.dr-reset {
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline-control);
+  border-radius: 0.3rem;
+  padding: 0.28rem 0.55rem;
+  cursor: pointer;
+}
+
+.dr-preset.is-current {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dr-preset:focus-visible,
+.dr-reset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.dr-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.dr-chart,
+.dr-chart-wide {
+  height: 18rem;
+  background: var(--viewport);
+  border: 1px solid var(--hairline);
+}
+
+.dr-chart-wide {
+  margin-top: 1rem;
+}
+
+.dr-chart .chart,
+.dr-chart-wide .chart {
+  width: 100%;
+  height: calc(100% - 1.6rem);
+}
+
+.dr-chart-label {
+  margin: 0;
+  padding: 0.45rem 0.55rem 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.dr-table-wrap {
+  margin-top: 1rem;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.dr-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.dr-table th,
+.dr-table td {
+  padding: 0.42rem 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.dr-table thead th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.dr-table tr.is-fail {
+  background: rgba(226, 164, 58, 0.08);
+}
+
+.dr-qual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.dr-card {
+  min-width: 0;
+  padding: 0.85rem 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.dr-card.is-ready {
+  border-color: var(--accent);
+}
+
+.dr-card h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 500;
+}
+
+.dr-card p {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.dr-card-meta {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.dr-card .dr-slider {
+  margin-top: 0.7rem;
+}
+
+.dr-card-links {
+  margin-top: 0.7rem;
+}
+
+@media (max-width: 860px) {
+  .dr-page {
+    padding: 0.95rem 1rem 1.8rem;
+  }
+
+  .dr-charts,
+  .dr-qual {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dr-chart,
+  .dr-chart-wide {
+    height: 16.5rem;
+  }
+
+  .dr-table th,
+  .dr-table td {
+    white-space: normal;
+  }
+}
