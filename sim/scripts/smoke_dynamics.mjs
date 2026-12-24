@@ -3,7 +3,7 @@
  * Rocket Dynamics smoke sweep.
  *
  * Discovers every ready scene from sim/src/catalog.ts, then visits those
- * routes plus /, /simulator, /simulator/coast, /simulator/faults, /simulator/reuse, and /lab. Does not depend on a
+ * routes plus /, /simulator, /simulator/coast, /simulator/faults, /simulator/reuse, /lab, and /lab/failures. Does not depend on a
  * Playwright install inside sim/package.json.
  */
 
@@ -37,6 +37,7 @@ const EXTRA_PAGES = [
   { id: "faults", chapter: "site", path: "/simulator/faults", kind: "faults" },
   { id: "reuse", chapter: "site", path: "/simulator/reuse", kind: "reuse" },
   { id: "lab", chapter: "site", path: "/lab", kind: "lab" },
+  { id: "atlas", chapter: "site", path: "/lab/failures", kind: "atlas" },
 ];
 
 function parseArgs(argv) {
@@ -342,6 +343,17 @@ async function inspectPage(page, target, viewport) {
         return { width: box.width, height: box.height };
       });
       const needsChart = kind === "scene" || kind === "simulator";
+      if (kind === "atlas") {
+        const charts = [...document.querySelectorAll(".atlas-chart canvas")];
+        const empty = document.querySelector(".atlas-empty");
+        if (charts.length === 0 && !empty) failures.push("failure atlas has neither charts nor an empty state");
+        for (const canvas of charts) {
+          const box = canvas.getBoundingClientRect();
+          if (!(box.width > 80 && box.height > 60)) {
+            failures.push(`atlas chart canvas too small: ${Math.round(box.width)}x${Math.round(box.height)}`);
+          }
+        }
+      }
       if (kind === "lab") {
         const tabs = [...document.querySelectorAll(".lab-tab")].map((node) => (node.textContent || "").trim());
         if (tabs.length < 4) failures.push(`lab tab bar is missing, found ${tabs.length} tabs`);
@@ -397,7 +409,7 @@ async function inspectPage(page, target, viewport) {
       );
       if (kind === "home") {
         if (stageCanvases.length === 0) failures.push("landing canvas is missing");
-      } else if (kind !== "lab" && kind !== "faults" && kind !== "reuse") {
+      } else if (kind !== "lab" && kind !== "faults" && kind !== "reuse" && kind !== "atlas") {
         if (stageCanvases.length === 0) failures.push("3D stage canvas is missing");
         for (const canvas of stageCanvases) {
           const box = canvas.getBoundingClientRect();
@@ -528,6 +540,22 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
               if (loading) return false;
               return Boolean(document.querySelector(".lab-status, .lab-panel"));
             }
+            if (kind === "atlas") {
+              const h1 = document.querySelector("h1")?.textContent?.trim() || "";
+              if (!h1 || h1 === "Loading") return false;
+              const loading = [...document.querySelectorAll(".atlas-empty")].some((node) =>
+                /^Loading/.test((node.textContent || "").trim()),
+              );
+              if (loading) return false;
+              const charts = [...document.querySelectorAll(".atlas-chart canvas")];
+              if (charts.length > 0) {
+                return charts.every((chart) => {
+                  const box = chart.getBoundingClientRect();
+                  return box.width > 80 && box.height > 60;
+                });
+              }
+              return Boolean(document.querySelector(".atlas-empty"));
+            }
             if (kind === "simulator") {
               const chart = document.querySelector(".chart canvas");
               const stage = [...document.querySelectorAll("canvas")].find((canvas) => !canvas.closest(".chart"));
@@ -577,7 +605,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
         snapshot = await inspectPage(page, target, viewport);
         failures.push(...snapshot.failures);
 
-        if (mobile || target.kind === "lab" || target.kind === "faults" || target.kind === "reuse" || target.id === "simulator-matrix") {
+        if (mobile || target.kind === "lab" || target.kind === "atlas" || target.kind === "faults" || target.kind === "reuse" || target.id === "simulator-matrix") {
           if (snapshot.scrollWidth > snapshot.innerWidth + 1) {
             failures.push(
               `horizontal overflow: scrollWidth ${snapshot.scrollWidth} > innerWidth ${snapshot.innerWidth} + 1`,
@@ -698,7 +726,8 @@ async function main() {
                   page.path === "/simulator" ||
                   page.path === "/simulator/faults" ||
                   page.path === "/simulator/reuse" ||
-                  page.path === "/lab",
+                  page.path === "/lab" ||
+                  page.path === "/lab/failures",
               )),
         ].filter((target) => {
           if (opts.limit === null) return true;

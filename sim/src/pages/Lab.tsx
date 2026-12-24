@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChartView } from "../ChartView";
+import { follow } from "../route";
 import {
   falconCloudOption,
   overlayAltitudeOption,
@@ -345,6 +346,13 @@ export function LabPage() {
           The catalog lists the flights this host is allowed to show. A Falcon series is one booster return drawn at
           one sample a second, with webcast gaps left open. Starship Flights 14 and 15 keep their recorded cutoffs,
           and the landing cloud is every Falcon booster in this export that was tracked to touchdown.
+        </p>
+        <p className="lab-lead">
+          <a href="/lab/failures" onClick={(event) => follow(event, "/lab/failures")}>
+            Failure atlas
+          </a>
+          {" "}
+          lists cited launch, pad, and recovery failures from GCAT and Launch Library 2.
         </p>
       </header>
 

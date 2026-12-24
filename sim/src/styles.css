@@ -4174,3 +4174,245 @@ body {
     height: 18rem;
   }
 }
+
+.atlas-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 1.15rem 1.4rem 2.2rem;
+  background: var(--steel);
+}
+
+.atlas-head,
+.atlas-attr,
+.atlas-filter-bar,
+.atlas-kpis,
+.atlas-charts,
+.atlas-split,
+.atlas-note,
+.atlas-empty {
+  max-width: 72rem;
+}
+
+.atlas-kicker {
+  margin: 0 0 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.atlas-kicker a,
+.lab-lead a,
+.atlas-card a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.atlas-head h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  line-height: 1.1;
+}
+
+.atlas-lead,
+.atlas-note,
+.atlas-empty,
+.atlas-attr {
+  margin: 0.7rem 0 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.atlas-attr {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.atlas-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.9rem;
+  margin-top: 1rem;
+}
+
+.atlas-select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.atlas-select select,
+.atlas-select input {
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--sans);
+  font-size: 0.86rem;
+  color: var(--ink);
+  background: var(--steel);
+  border: 1px solid var(--hairline-control);
+  border-radius: 0.3rem;
+  padding: 0.32rem 0.5rem;
+}
+
+.atlas-select select:focus-visible,
+.atlas-select input:focus-visible,
+.atlas-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.atlas-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.1rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.atlas-kpis p {
+  margin: 0;
+}
+
+.atlas-kpis strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.atlas-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.atlas-chart {
+  height: 18rem;
+  background: var(--viewport);
+  border: 1px solid var(--hairline);
+}
+
+.atlas-chart .chart {
+  width: 100%;
+  height: calc(100% - 1.6rem);
+}
+
+.atlas-chart-label {
+  margin: 0;
+  padding: 0.45rem 0.55rem 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.atlas-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.8fr);
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.atlas-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.atlas-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.atlas-table th,
+.atlas-table td {
+  padding: 0.42rem 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+
+.atlas-table thead th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.atlas-table tr.is-current {
+  background: rgba(245, 245, 245, 0.04);
+}
+
+.atlas-row {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.atlas-card {
+  padding: 0.95rem 1rem 1.05rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.atlas-card h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+.atlas-card-meta,
+.atlas-card p,
+.atlas-card li {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.atlas-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.8rem;
+  margin: 0.8rem 0;
+}
+
+.atlas-card dt {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.atlas-card dd {
+  margin: 0.15rem 0 0;
+}
+
+@media (max-width: 860px) {
+  .atlas-page {
+    padding: 0.95rem 1rem 1.8rem;
+  }
+
+  .atlas-split,
+  .atlas-card dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .atlas-chart {
+    height: 16.5rem;
+  }
+}

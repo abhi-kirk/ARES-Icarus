@@ -11,6 +11,7 @@ const DynamicsModel = lazy(() => import("./pages/DynamicsModel").then((mod) => (
 const CoastLook = lazy(() => import("./pages/CoastLook").then((mod) => ({ default: mod.CoastLook })));
 const SimulatorPage = lazy(() => import("./pages/Simulator").then((mod) => ({ default: mod.SimulatorPage })));
 const LabPage = lazy(() => import("./pages/Lab").then((mod) => ({ default: mod.LabPage })));
+const FailureAtlasPage = lazy(() => import("./pages/FailureAtlas").then((mod) => ({ default: mod.FailureAtlasPage })));
 const FaultMatrixPage = lazy(() => import("./pages/FaultMatrix").then((mod) => ({ default: mod.FaultMatrixPage })));
 const ReuseExplorerPage = lazy(() => import("./pages/ReuseExplorer").then((mod) => ({ default: mod.ReuseExplorerPage })));
 
@@ -27,7 +28,8 @@ export function App() {
   const coast = path === "/simulator/coast";
   const faults = path === "/simulator/faults";
   const reuse = path === "/simulator/reuse";
-  const lab = path === "/lab";
+  const atlas = path === "/lab/failures";
+  const lab = path === "/lab" || atlas;
   const simulator = path === "/simulator" || coast;
   const dynamics = !simulator && !faults && !reuse && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
   const [asking, setAsking] = useState(false);
@@ -43,9 +45,11 @@ export function App() {
   }, [path]);
 
   useEffect(() => {
-    document.title = lab
-      ? "Icarus · Lab"
-      : faults
+    document.title = atlas
+      ? "Icarus · Failure atlas"
+      : lab
+        ? "Icarus · Lab"
+        : faults
         ? "Icarus · Fault matrix"
         : reuse
           ? "Icarus · Reuse explorer"
@@ -54,7 +58,7 @@ export function App() {
             : dynamics
               ? "Icarus · Rocket Dynamics"
               : "Icarus";
-  }, [dynamics, faults, lab, reuse, simulator]);
+  }, [atlas, dynamics, faults, lab, reuse, simulator]);
 
   const stage = dynamics || simulator;
   const interior = stage || lab || faults || reuse;
@@ -69,7 +73,9 @@ export function App() {
       />
       <ErrorBoundary resetKey={path}>
         <Suspense fallback={faults ? <FaultMatrixFallback /> : <RouteFallback />}>
-          {lab ? (
+          {atlas ? (
+            <FailureAtlasPage />
+          ) : lab ? (
             <LabPage />
           ) : faults ? (
             <FaultMatrixPage />
