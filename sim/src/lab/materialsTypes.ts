@@ -1,0 +1,368 @@
+// Typed schema and filters for /lab/materials.
+// Zero DOM or React imports. Null gaps stay null.
+
+export type MaterialCategory =
+  | "cryogenic_tanks"
+  | "hot_section_propulsion"
+  | "pressure_vessels_structures"
+  | "thermal_protection_seals";
+
+export type MaterialCategoryFilter =
+  | "all"
+  | "cryogenic_tanks"
+  | "hot_section"
+  | "pressure_vessels"
+  | "tps_seals";
+
+export type StrengthMetric = "yield_mpa" | "uts_mpa";
+
+export type MaterialSource = {
+  title: string;
+  url: string;
+};
+
+export type TemperaturePoint = {
+  temp_k: number;
+  yield_mpa: number | null;
+  uts_mpa: number | null;
+  modulus_gpa: number | null;
+  condition: string;
+  source_url: string;
+};
+
+export type MishapLink = {
+  launch_tag: string;
+  mission: string;
+  mechanism: string;
+  source_url: string;
+};
+
+export type MaterialRecord = {
+  id: string;
+  name: string;
+  category: MaterialCategory | string;
+  rocket_usage: string[];
+  temperature_curve: TemperaturePoint[];
+  dominant_failure_modes: string[];
+  real_mishap_links: MishapLink[];
+  sources: MaterialSource[];
+  notes: string;
+};
+
+export type MaterialsFile = {
+  title: string;
+  generated: string;
+  units: {
+    temp_k: string;
+    yield_mpa: string;
+    uts_mpa: string;
+    modulus_gpa: string;
+  };
+  conventions: string[];
+  materials: MaterialRecord[];
+};
+
+export type QualFactor = {
+  name: string;
+  value: number | string;
+  context: string;
+  source_url: string;
+};
+
+export type QualStandard = {
+  id: string;
+  title: string;
+  issuing_body: string;
+  revision_year: string;
+  scope: string;
+  test_factors: QualFactor[];
+  sources: MaterialSource[];
+};
+
+export type QualStandardsFile = {
+  title: string;
+  generated: string;
+  standards: QualStandard[];
+};
+
+export type CryoRatio = {
+  metric: StrengthMetric;
+  roomTempK: number;
+  cryoTempK: number;
+  roomMpa: number;
+  cryoMpa: number;
+  ratio: number;
+};
+
+export type CryoStrengthGain = {
+  yield: CryoRatio | null;
+  uts: CryoRatio | null;
+};
+
+export type MaterialCrossLinks = {
+  faultEventIds: string[];
+  launchTags: string[];
+};
+
+export const DEFAULT_SELECTED_IDS = [
+  "304l-ss",
+  "301-ss",
+  "al-li-2195",
+  "inconel-718",
+  "grcop-84",
+  "ti-6al-4v",
+] as const;
+
+export const CATEGORY_FILTERS: Array<{ id: MaterialCategoryFilter; label: string }> = [
+  { id: "all", label: "All zones" },
+  { id: "cryogenic_tanks", label: "Cryogenic tanks" },
+  { id: "hot_section", label: "Hot-section propulsion" },
+  { id: "pressure_vessels", label: "Pressure vessels" },
+  { id: "tps_seals", label: "TPS and seals" },
+];
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  cryogenic_tanks: "Cryogenic tanks",
+  hot_section_propulsion: "Hot-section propulsion",
+  pressure_vessels_structures: "Pressure vessels and structures",
+  thermal_protection_seals: "Thermal protection and seals",
+};
+
+const FILTER_TO_CATEGORY: Record<Exclude<MaterialCategoryFilter, "all">, MaterialCategory> = {
+  cryogenic_tanks: "cryogenic_tanks",
+  hot_section: "hot_section_propulsion",
+  pressure_vessels: "pressure_vessels_structures",
+  tps_seals: "thermal_protection_seals",
+};
+
+export const SHORT_NAMES: Record<string, string> = {
+  "304l-ss": "304L",
+  "301-ss": "301",
+  "al-li-2195": "Al-Li 2195",
+  "al-2219": "Al 2219",
+  "inconel-718": "Inconel 718",
+  "grcop-84": "GRCop-84",
+  "ti-6al-4v": "Ti-6Al-4V",
+  "copv-carbon-epoxy": "Carbon-Epoxy COPV",
+  "im7-8552": "IM7/8552",
+  pica: "PICA / PICA-X",
+  "li-900-tufroc": "LI-900 / TUFROC",
+  "ptfe-pctfe-seals": "PTFE / PCTFE",
+};
+
+// Fault-tree basic-event IDs already on /lab/systems, plus GCAT launch tags
+// already on /lab/failures. Mishap tags come from the materials pack where
+// a cited investigation exists; other rows stay empty.
+const CROSS_LINKS: Record<string, MaterialCrossLinks> = {
+  "304l-ss": { faultEventIds: ["cryoTankBuckle"], launchTags: [] },
+  "301-ss": { faultEventIds: ["cryoTankBuckle"], launchTags: [] },
+  "al-li-2195": { faultEventIds: ["cryoTankBuckle"], launchTags: [] },
+  "al-2219": { faultEventIds: ["cryoTankBuckle"], launchTags: [] },
+  "inconel-718": {
+    faultEventIds: ["loxTurbopump", "ch4Turbopump", "frPreburner", "oxPreburner"],
+    launchTags: [],
+  },
+  "grcop-84": { faultEventIds: ["chamberRegen"], launchTags: [] },
+  "ti-6al-4v": { faultEventIds: ["copvStrut", "loxTurbopump"], launchTags: [] },
+  "copv-carbon-epoxy": { faultEventIds: ["copvStrut"], launchTags: ["2015-F02", "2016-E01"] },
+  "im7-8552": { faultEventIds: ["copvStrut"], launchTags: [] },
+  pica: { faultEventIds: ["tpsTiles"], launchTags: [] },
+  "li-900-tufroc": { faultEventIds: ["tpsTiles"], launchTags: [] },
+  "ptfe-pctfe-seals": { faultEventIds: ["mainOxValve", "autogenousPress"], launchTags: [] },
+};
+
+const ROOM_MIN_K = 290;
+const ROOM_MAX_K = 310;
+const CRYO_MAX_K = 90;
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isNullableNumber(value: unknown): value is number | null {
+  return value === null || isFiniteNumber(value);
+}
+
+function isHttps(url: unknown): url is string {
+  return typeof url === "string" && url.startsWith("https://");
+}
+
+export function shortName(material: MaterialRecord): string {
+  return SHORT_NAMES[material.id] ?? material.name;
+}
+
+export function categoryLabel(category: string): string {
+  return CATEGORY_LABELS[category] ?? category;
+}
+
+export function isMaterialsFile(value: unknown): value is MaterialsFile {
+  if (!value || typeof value !== "object") return false;
+  const file = value as MaterialsFile;
+  return Array.isArray(file.materials) && file.materials.length > 0;
+}
+
+export function isQualStandardsFile(value: unknown): value is QualStandardsFile {
+  if (!value || typeof value !== "object") return false;
+  const file = value as QualStandardsFile;
+  return Array.isArray(file.standards) && file.standards.length > 0;
+}
+
+export function materialLooksValid(material: MaterialRecord): boolean {
+  if (!material.id || !material.name) return false;
+  if (!Array.isArray(material.sources) || material.sources.length === 0) return false;
+  if (!material.sources.every((source) => source.title && isHttps(source.url))) return false;
+  if (!Array.isArray(material.temperature_curve)) return false;
+  for (const point of material.temperature_curve) {
+    if (!isFiniteNumber(point.temp_k)) return false;
+    if (!isNullableNumber(point.yield_mpa)) return false;
+    if (!isNullableNumber(point.uts_mpa)) return false;
+    if (!isNullableNumber(point.modulus_gpa)) return false;
+    if (!point.condition || !isHttps(point.source_url)) return false;
+  }
+  for (const link of material.real_mishap_links ?? []) {
+    if (!isHttps(link.source_url)) return false;
+  }
+  return true;
+}
+
+export function numericFieldsAreFinite(material: MaterialRecord): boolean {
+  for (const point of material.temperature_curve) {
+    const values = [point.temp_k, point.yield_mpa, point.uts_mpa, point.modulus_gpa];
+    for (const value of values) {
+      if (value === null) continue;
+      if (!Number.isFinite(value)) return false;
+    }
+  }
+  return true;
+}
+
+export function filterMaterials(
+  materials: MaterialRecord[],
+  category: MaterialCategoryFilter,
+  query: string,
+): MaterialRecord[] {
+  const needle = query.trim().toLowerCase();
+  return materials.filter((material) => {
+    if (category !== "all" && material.category !== FILTER_TO_CATEGORY[category]) return false;
+    if (!needle) return true;
+    const hay = [
+      material.id,
+      material.name,
+      shortName(material),
+      material.category,
+      categoryLabel(material.category),
+      ...material.rocket_usage,
+      ...material.dominant_failure_modes,
+      material.notes,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(needle);
+  });
+}
+
+function pickRoomPoint(material: MaterialRecord, metric: StrengthMetric): TemperaturePoint | null {
+  const candidates = material.temperature_curve.filter(
+    (point) =>
+      point.temp_k >= ROOM_MIN_K &&
+      point.temp_k <= ROOM_MAX_K &&
+      point[metric] !== null &&
+      Number.isFinite(point[metric]),
+  );
+  if (candidates.length === 0) return null;
+  return candidates.reduce((best, point) =>
+    Math.abs(point.temp_k - 295) < Math.abs(best.temp_k - 295) ? point : best,
+  );
+}
+
+function pickCryoPoint(material: MaterialRecord, metric: StrengthMetric): TemperaturePoint | null {
+  const candidates = material.temperature_curve.filter(
+    (point) => point.temp_k <= CRYO_MAX_K && point[metric] !== null && Number.isFinite(point[metric]),
+  );
+  if (candidates.length === 0) return null;
+  return candidates.reduce((best, point) => (point.temp_k < best.temp_k ? point : best));
+}
+
+function ratioFor(material: MaterialRecord, metric: StrengthMetric): CryoRatio | null {
+  const room = pickRoomPoint(material, metric);
+  const cryo = pickCryoPoint(material, metric);
+  if (!room || !cryo) return null;
+  const roomMpa = room[metric];
+  const cryoMpa = cryo[metric];
+  if (roomMpa === null || cryoMpa === null || roomMpa === 0) return null;
+  const ratio = cryoMpa / roomMpa;
+  if (!Number.isFinite(ratio)) return null;
+  return {
+    metric,
+    roomTempK: room.temp_k,
+    cryoTempK: cryo.temp_k,
+    roomMpa,
+    cryoMpa,
+    ratio,
+  };
+}
+
+export function cryoStrengthGain(material: MaterialRecord): CryoStrengthGain {
+  return {
+    yield: ratioFor(material, "yield_mpa"),
+    uts: ratioFor(material, "uts_mpa"),
+  };
+}
+
+export function materialsWithCryoComparison(
+  materials: MaterialRecord[],
+  metric: StrengthMetric,
+): MaterialRecord[] {
+  return materials.filter((material) => {
+    const gain = cryoStrengthGain(material);
+    return metric === "yield_mpa" ? gain.yield !== null : gain.uts !== null;
+  });
+}
+
+export function tabulatedPoints(material: MaterialRecord, metric: StrengthMetric): Array<[number, number]> {
+  return material.temperature_curve
+    .filter((point) => point[metric] !== null && Number.isFinite(point[metric]))
+    .map((point) => [point.temp_k, point[metric] as number] as [number, number])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+export function crossLinksFor(material: MaterialRecord): MaterialCrossLinks {
+  const mapped = CROSS_LINKS[material.id] ?? { faultEventIds: [], launchTags: [] };
+  const fromPack = material.real_mishap_links.map((link) => link.launch_tag);
+  const launchTags = [...new Set([...mapped.launchTags, ...fromPack])];
+  return { faultEventIds: [...mapped.faultEventIds], launchTags };
+}
+
+export function filterQualFactors(
+  standards: QualStandard[],
+  standardId: string,
+  query: string,
+): Array<QualFactor & { standardId: string; standardTitle: string }> {
+  const needle = query.trim().toLowerCase();
+  const rows: Array<QualFactor & { standardId: string; standardTitle: string }> = [];
+  for (const standard of standards) {
+    if (standardId !== "all" && standard.id !== standardId) continue;
+    for (const factor of standard.test_factors) {
+      const hay = [standard.id, standard.title, factor.name, String(factor.value), factor.context]
+        .join(" ")
+        .toLowerCase();
+      if (needle && !hay.includes(needle)) continue;
+      rows.push({ ...factor, standardId: standard.id, standardTitle: standard.title });
+    }
+  }
+  return rows;
+}
+
+export function qualFactorCount(standards: QualStandard[]): number {
+  return standards.reduce((sum, standard) => sum + standard.test_factors.length, 0);
+}
+
+export function formatMaybeNumber(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "null";
+  if (Math.abs(value) < 10) return value.toFixed(3);
+  return value.toFixed(1);
+}
+
+export function formatFactorValue(value: number | string): string {
+  return typeof value === "number" ? String(value) : value;
+}

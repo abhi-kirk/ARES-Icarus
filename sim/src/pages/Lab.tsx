@@ -376,6 +376,14 @@ export function LabPage() {
           sizes a zero-failure test campaign, updates a Beta prior as successes and failures arrive, and fits Crow-AMSAA
           growth to cited Falcon 9, Starship, and Electron flights.
         </p>
+        <p className="lab-lead">
+          <a href="/lab/materials" onClick={(event) => follow(event, "/lab/materials")}>
+            Rocket materials
+          </a>
+          {" "}
+          compares cited alloy and composite strength from cryogenic tanks through the hot section, and lists the
+          qualification factors those parts are tested against.
+        </p>
       </header>
 
       <section className="lab-status" aria-label="Catalog status">

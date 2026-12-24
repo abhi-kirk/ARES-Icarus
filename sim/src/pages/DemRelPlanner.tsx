@@ -117,6 +117,10 @@ export function DemRelPlannerPage() {
             Subsystem fault tree
           </a>
           {" · "}
+          <a href="/lab/materials" onClick={(event) => follow(event, "/lab/materials")}>
+            Rocket materials
+          </a>
+          {" · "}
           <a href="/simulator/reuse" onClick={(event) => follow(event, "/simulator/reuse")}>
             Reuse explorer
           </a>

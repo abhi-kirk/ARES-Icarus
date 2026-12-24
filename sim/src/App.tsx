@@ -18,6 +18,9 @@ const SystemsFaultTreePage = lazy(() =>
 const DemRelPlannerPage = lazy(() =>
   import("./pages/DemRelPlanner").then((mod) => ({ default: mod.DemRelPlannerPage })),
 );
+const MaterialsCatalogPage = lazy(() =>
+  import("./pages/MaterialsCatalog").then((mod) => ({ default: mod.MaterialsCatalogPage })),
+);
 const FaultMatrixPage = lazy(() => import("./pages/FaultMatrix").then((mod) => ({ default: mod.FaultMatrixPage })));
 const ReuseExplorerPage = lazy(() => import("./pages/ReuseExplorer").then((mod) => ({ default: mod.ReuseExplorerPage })));
 
@@ -37,7 +40,8 @@ export function App() {
   const atlas = path === "/lab/failures";
   const systems = path === "/lab/systems";
   const demrel = path === "/lab/demrel";
-  const lab = path === "/lab" || atlas || systems || demrel;
+  const materials = path === "/lab/materials";
+  const lab = path === "/lab" || atlas || systems || demrel || materials;
   const simulator = path === "/simulator" || coast;
   const dynamics = !simulator && !faults && !reuse && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
   const [asking, setAsking] = useState(false);
@@ -59,6 +63,8 @@ export function App() {
         ? "Icarus · Subsystem fault tree"
         : demrel
           ? "Icarus · Demonstrated reliability"
+        : materials
+          ? "Icarus · Rocket materials"
         : lab
           ? "Icarus · Lab"
         : faults
@@ -70,7 +76,7 @@ export function App() {
             : dynamics
               ? "Icarus · Rocket Dynamics"
               : "Icarus";
-  }, [atlas, demrel, dynamics, faults, lab, reuse, simulator, systems]);
+  }, [atlas, demrel, dynamics, faults, lab, materials, reuse, simulator, systems]);
 
   const stage = dynamics || simulator;
   const interior = stage || lab || faults || reuse;
@@ -91,6 +97,8 @@ export function App() {
             <SystemsFaultTreePage />
           ) : demrel ? (
             <DemRelPlannerPage />
+          ) : materials ? (
+            <MaterialsCatalogPage />
           ) : lab ? (
             <LabPage />
           ) : faults ? (

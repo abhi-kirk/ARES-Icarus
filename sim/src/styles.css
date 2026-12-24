@@ -5009,3 +5009,318 @@ body {
     white-space: normal;
   }
 }
+
+.mat-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 1.15rem 1.4rem 2.2rem;
+  background: var(--steel);
+}
+
+.mat-head,
+.mat-kpis,
+.mat-section,
+.mat-note,
+.mat-toolbar,
+.mat-presets,
+.mat-charts,
+.mat-search,
+.mat-checks,
+.mat-split,
+.mat-table-wrap {
+  max-width: 72rem;
+}
+
+.mat-kicker {
+  margin: 0 0 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.mat-kicker a,
+.mat-note a,
+.mat-inspect a,
+.mat-table a,
+.mat-sources a,
+.mat-links a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.mat-head h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  line-height: 1.1;
+}
+
+.mat-lead,
+.mat-note {
+  margin: 0.7rem 0 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.mat-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.1rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.mat-kpis p {
+  margin: 0;
+}
+
+.mat-kpis strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.mat-section {
+  margin-top: 1.4rem;
+}
+
+.mat-section h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+.mat-toolbar,
+.mat-presets,
+.mat-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem 1.1rem;
+  margin-top: 1rem;
+}
+
+.mat-preset {
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline-control);
+  border-radius: 0.3rem;
+  padding: 0.28rem 0.55rem;
+  cursor: pointer;
+}
+
+.mat-preset.is-current {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mat-preset:focus-visible,
+.mat-item:focus-visible,
+.mat-search input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.mat-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.mat-search input {
+  width: min(22rem, 100%);
+  min-width: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline-control);
+  border-radius: 0.3rem;
+  padding: 0.32rem 0.5rem;
+}
+
+.mat-check {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.mat-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.mat-chart {
+  height: 18rem;
+  min-width: 0;
+  background: var(--viewport);
+  border: 1px solid var(--hairline);
+}
+
+.mat-chart .chart {
+  width: 100%;
+  height: calc(100% - 1.6rem);
+}
+
+.mat-chart-label {
+  margin: 0;
+  padding: 0.45rem 0.55rem 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.mat-split {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.mat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.mat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  text-align: left;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  cursor: pointer;
+}
+
+.mat-item span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.mat-item.is-current {
+  border-color: var(--accent);
+}
+
+.mat-inspect {
+  min-width: 0;
+  padding: 0.85rem 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.mat-inspect h3,
+.mat-inspect h4 {
+  margin: 0.85rem 0 0;
+  font-weight: 500;
+}
+
+.mat-inspect h3 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.mat-inspect h4 {
+  font-size: 0.92rem;
+}
+
+.mat-inspect p,
+.mat-inspect li,
+.mat-links p {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.mat-inspect ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.mat-card-meta {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.mat-table-wrap {
+  margin-top: 0.7rem;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.mat-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.mat-table th,
+.mat-table td {
+  padding: 0.42rem 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+
+.mat-table thead th {
+  color: var(--muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.mat-qual td:nth-child(4),
+.mat-table td:nth-child(5) {
+  white-space: normal;
+  max-width: 28rem;
+}
+
+.mat-empty {
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+
+@media (max-width: 860px) {
+  .mat-page {
+    padding: 0.95rem 1rem 1.8rem;
+  }
+
+  .mat-charts,
+  .mat-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mat-chart {
+    height: 16.5rem;
+  }
+
+  .mat-table th,
+  .mat-table td {
+    white-space: normal;
+  }
+}
