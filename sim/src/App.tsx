@@ -21,6 +21,9 @@ const DemRelPlannerPage = lazy(() =>
 const MaterialsCatalogPage = lazy(() =>
   import("./pages/MaterialsCatalog").then((mod) => ({ default: mod.MaterialsCatalogPage })),
 );
+const RplGraphExplorerPage = lazy(() =>
+  import("./pages/RplGraphExplorer").then((mod) => ({ default: mod.RplGraphExplorerPage })),
+);
 const FaultMatrixPage = lazy(() => import("./pages/FaultMatrix").then((mod) => ({ default: mod.FaultMatrixPage })));
 const ReuseExplorerPage = lazy(() => import("./pages/ReuseExplorer").then((mod) => ({ default: mod.ReuseExplorerPage })));
 
@@ -41,7 +44,8 @@ export function App() {
   const systems = path === "/lab/systems";
   const demrel = path === "/lab/demrel";
   const materials = path === "/lab/materials";
-  const lab = path === "/lab" || atlas || systems || demrel || materials;
+  const graph = path === "/lab/graph";
+  const lab = path === "/lab" || atlas || systems || demrel || materials || graph;
   const simulator = path === "/simulator" || coast;
   const dynamics = !simulator && !faults && !reuse && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
   const [asking, setAsking] = useState(false);
@@ -65,6 +69,8 @@ export function App() {
           ? "Icarus · Demonstrated reliability"
         : materials
           ? "Icarus · Rocket materials"
+        : graph
+          ? "Icarus · Reliability physics library"
         : lab
           ? "Icarus · Lab"
         : faults
@@ -76,7 +82,7 @@ export function App() {
             : dynamics
               ? "Icarus · Rocket Dynamics"
               : "Icarus";
-  }, [atlas, demrel, dynamics, faults, lab, materials, reuse, simulator, systems]);
+  }, [atlas, demrel, dynamics, faults, graph, lab, materials, reuse, simulator, systems]);
 
   const stage = dynamics || simulator;
   const interior = stage || lab || faults || reuse;
@@ -99,6 +105,8 @@ export function App() {
             <DemRelPlannerPage />
           ) : materials ? (
             <MaterialsCatalogPage />
+          ) : graph ? (
+            <RplGraphExplorerPage />
           ) : lab ? (
             <LabPage />
           ) : faults ? (

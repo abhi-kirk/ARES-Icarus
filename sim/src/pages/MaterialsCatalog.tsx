@@ -133,6 +133,10 @@ export function MaterialsCatalogPage() {
           <a href="/lab/demrel" onClick={(event) => follow(event, "/lab/demrel")}>
             Demonstrated reliability
           </a>
+          {" · "}
+          <a href="/lab/graph" onClick={(event) => follow(event, "/lab/graph")}>
+            Reliability physics library
+          </a>
         </p>
         <h1>Rocket materials</h1>
         <p className="mat-lead">

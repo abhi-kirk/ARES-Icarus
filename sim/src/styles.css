@@ -5324,3 +5324,300 @@ body {
     white-space: normal;
   }
 }
+
+.rpl-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 1.15rem 1.4rem 2.2rem;
+  background: var(--steel);
+}
+
+.rpl-head,
+.rpl-kpis,
+.rpl-controls,
+.rpl-chips,
+.rpl-hits,
+.rpl-path,
+.rpl-split,
+.rpl-section,
+.rpl-note {
+  max-width: 72rem;
+}
+
+.rpl-kicker {
+  margin: 0 0 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.rpl-kicker a,
+.rpl-inspect a,
+.rpl-note a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.rpl-head h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  line-height: 1.1;
+}
+
+.rpl-lead,
+.rpl-note {
+  margin: 0.7rem 0 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.rpl-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.1rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.rpl-kpis p {
+  margin: 0;
+}
+
+.rpl-kpis strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.rpl-badge,
+.rpl-domain,
+.rpl-cap {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.rpl-domain {
+  padding: 0.18rem 0.45rem;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+}
+
+.rpl-cap {
+  margin: 0.35rem 0.55rem 0;
+}
+
+.rpl-controls,
+.rpl-chips,
+.rpl-path,
+.rpl-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem 1.1rem;
+  margin-top: 1rem;
+}
+
+.rpl-preset,
+.rpl-hit,
+.rpl-path-node {
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline-control);
+  border-radius: 0.3rem;
+  padding: 0.28rem 0.55rem;
+  cursor: pointer;
+}
+
+.rpl-path-node {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+}
+
+.rpl-preset.is-current {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rpl-preset:focus-visible,
+.rpl-hit:focus-visible,
+.rpl-path-node:focus-visible,
+.rpl-search input:focus-visible,
+.rpl-path input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.rpl-search,
+.rpl-path label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.rpl-search input,
+.rpl-path input {
+  width: min(22rem, 100%);
+  min-width: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline-control);
+  border-radius: 0.3rem;
+  padding: 0.32rem 0.5rem;
+}
+
+.rpl-hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rpl-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+}
+
+.rpl-hit span {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.rpl-path-chain {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.rpl-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.8fr);
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.rpl-chart {
+  height: 28rem;
+  min-width: 0;
+  background: var(--viewport);
+  border: 1px solid var(--hairline);
+}
+
+.rpl-chart .chart {
+  width: 100%;
+  height: calc(100% - 1.6rem);
+}
+
+.rpl-chart-label {
+  margin: 0;
+  padding: 0.45rem 0.55rem 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.rpl-inspect {
+  min-width: 0;
+  padding: 0.85rem 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+
+.rpl-inspect h2,
+.rpl-inspect h3 {
+  margin: 0.55rem 0 0;
+  font-weight: 500;
+}
+
+.rpl-inspect p,
+.rpl-inspect li {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.rpl-kind,
+.rpl-meta {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.rpl-inspect ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.rpl-section {
+  margin-top: 1.4rem;
+}
+
+.rpl-section h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+.rpl-table-wrap {
+  margin-top: 0.8rem;
+  overflow-x: auto;
+}
+
+.rpl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.rpl-table th,
+.rpl-table td {
+  padding: 0.42rem 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+
+.rpl-table thead th {
+  color: var(--muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .rpl-page {
+    padding: 0.95rem 1rem 1.8rem;
+  }
+
+  .rpl-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rpl-chart {
+    height: 20rem;
+  }
+
+  .rpl-table th,
+  .rpl-table td {
+    white-space: normal;
+  }
+}

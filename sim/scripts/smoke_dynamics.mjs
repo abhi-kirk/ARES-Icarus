@@ -3,7 +3,7 @@
  * Rocket Dynamics smoke sweep.
  *
  * Discovers every ready scene from sim/src/catalog.ts, then visits those
- * routes plus /, /simulator, /simulator/coast, /simulator/faults, /simulator/reuse, /lab, /lab/failures, /lab/systems, /lab/demrel, and /lab/materials. Does not depend on a
+ * routes plus /, /simulator, /simulator/coast, /simulator/faults, /simulator/reuse, /lab, /lab/failures, /lab/systems, /lab/demrel, /lab/materials, and /lab/graph. Does not depend on a
  * Playwright install inside sim/package.json.
  */
 
@@ -41,6 +41,7 @@ const EXTRA_PAGES = [
   { id: "systems", chapter: "site", path: "/lab/systems", kind: "systems" },
   { id: "demrel", chapter: "site", path: "/lab/demrel", kind: "demrel" },
   { id: "materials", chapter: "site", path: "/lab/materials", kind: "materials" },
+  { id: "graph", chapter: "site", path: "/lab/graph", kind: "graph" },
 ];
 
 function parseArgs(argv) {
@@ -393,6 +394,18 @@ async function inspectPage(page, target, viewport) {
           }
         }
       }
+      if (kind === "graph") {
+        const charts = [...document.querySelectorAll(".rpl-chart canvas")];
+        if (!document.querySelector(".rpl-inspect")) failures.push("RPL inspector is missing");
+        if (!document.querySelector(".rpl-table")) failures.push("RPL risk hub table is missing");
+        if (charts.length < 1) failures.push(`RPL graph expected 1 chart, found ${charts.length}`);
+        for (const canvas of charts) {
+          const box = canvas.getBoundingClientRect();
+          if (!(box.width > 80 && box.height > 60)) {
+            failures.push(`RPL graph canvas too small: ${Math.round(box.width)}x${Math.round(box.height)}`);
+          }
+        }
+      }
       if (kind === "lab") {
         const tabs = [...document.querySelectorAll(".lab-tab")].map((node) => (node.textContent || "").trim());
         if (tabs.length < 4) failures.push(`lab tab bar is missing, found ${tabs.length} tabs`);
@@ -448,7 +461,7 @@ async function inspectPage(page, target, viewport) {
       );
       if (kind === "home") {
         if (stageCanvases.length === 0) failures.push("landing canvas is missing");
-      } else if (kind !== "lab" && kind !== "faults" && kind !== "reuse" && kind !== "atlas" && kind !== "systems" && kind !== "demrel" && kind !== "materials") {
+      } else if (kind !== "lab" && kind !== "faults" && kind !== "reuse" && kind !== "atlas" && kind !== "systems" && kind !== "demrel" && kind !== "materials" && kind !== "graph") {
         if (stageCanvases.length === 0) failures.push("3D stage canvas is missing");
         for (const canvas of stageCanvases) {
           const box = canvas.getBoundingClientRect();
@@ -632,6 +645,16 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
                 return box.width > 80 && box.height > 60;
               });
             }
+            if (kind === "graph") {
+              const h1 = document.querySelector("h1")?.textContent?.trim() || "";
+              if (!h1 || h1 === "Loading") return false;
+              const charts = [...document.querySelectorAll(".rpl-chart canvas")];
+              if (charts.length < 1) return false;
+              return charts.every((chart) => {
+                const box = chart.getBoundingClientRect();
+                return box.width > 80 && box.height > 60;
+              });
+            }
             if (kind === "simulator") {
               const chart = document.querySelector(".chart canvas");
               const stage = [...document.querySelectorAll("canvas")].find((canvas) => !canvas.closest(".chart"));
@@ -681,7 +704,7 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
         snapshot = await inspectPage(page, target, viewport);
         failures.push(...snapshot.failures);
 
-        if (mobile || target.kind === "lab" || target.kind === "atlas" || target.kind === "systems" || target.kind === "demrel" || target.kind === "materials" || target.kind === "faults" || target.kind === "reuse" || target.id === "simulator-matrix") {
+        if (mobile || target.kind === "lab" || target.kind === "atlas" || target.kind === "systems" || target.kind === "demrel" || target.kind === "materials" || target.kind === "graph" || target.kind === "faults" || target.kind === "reuse" || target.id === "simulator-matrix") {
           if (snapshot.scrollWidth > snapshot.innerWidth + 1) {
             failures.push(
               `horizontal overflow: scrollWidth ${snapshot.scrollWidth} > innerWidth ${snapshot.innerWidth} + 1`,
@@ -806,7 +829,8 @@ async function main() {
                   page.path === "/lab/failures" ||
                   page.path === "/lab/systems" ||
                   page.path === "/lab/demrel" ||
-                  page.path === "/lab/materials",
+                  page.path === "/lab/materials" ||
+                  page.path === "/lab/graph",
               )),
         ].filter((target) => {
           if (opts.limit === null) return true;

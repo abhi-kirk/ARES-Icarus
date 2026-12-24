@@ -90,6 +90,10 @@ export function SystemsFaultTreePage() {
           <a href="/lab/materials" onClick={(event) => follow(event, "/lab/materials")}>
             Rocket materials
           </a>
+          {" · "}
+          <a href="/lab/graph" onClick={(event) => follow(event, "/lab/graph")}>
+            Reliability physics library
+          </a>
         </p>
         <h1>Subsystem fault tree</h1>
         <p className="ft-lead">

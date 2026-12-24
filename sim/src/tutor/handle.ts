@@ -2,6 +2,7 @@ import { chatDisplayFromPartial, parseChatReply } from "./chatParse";
 import { grokStreamDeltas, grokText, missingKey, readJson } from "./grok";
 import { levelById } from "./levels";
 import { renderLessonContext } from "../lessonContext";
+import { formatRplContext, RPL_GRAPH } from "../lab/rplGraph";
 import { gradeByNumber } from "./numberGrade";
 import { buildChatInstructions, buildChatUserMessage, GRADE_INSTRUCTIONS, QUESTION_INSTRUCTIONS } from "./prompts";
 import type { ChatRequest, GradeResponse, QuestionResponse, TutorRequest } from "./types";
@@ -72,12 +73,17 @@ export async function handleChat(request: Request, key: string | undefined): Pro
   const body = (await request.json()) as ChatRequest;
   const card = body.question?.trim() ? clip(body.question, 500) : "None yet.";
   const instructions = buildChatInstructions();
-  const user = buildChatUserMessage({
+  const readerMessage = clip(body.text ?? "", 800);
+  const userBase = buildChatUserMessage({
     context: clip(renderLessonContext(body.context), CONTEXT_CHARS),
     time: body.t ?? 0,
     cardQuestion: card,
-    readerMessage: clip(body.text ?? "", 800),
+    readerMessage,
   });
+  const rplContext = formatRplContext(RPL_GRAPH, readerMessage, 1400);
+  const user = rplContext
+    ? `${userBase}\n\nReliability Physics Library (RPL) context:\n${rplContext}`
+    : userBase;
 
   const stream = new ReadableStream({
     async start(controller) {

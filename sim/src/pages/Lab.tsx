@@ -384,6 +384,14 @@ export function LabPage() {
           compares cited alloy and composite strength from cryogenic tanks through the hot section, and lists the
           qualification factors those parts are tested against.
         </p>
+        <p className="lab-lead">
+          <a href="/lab/graph" onClick={(event) => follow(event, "/lab/graph")}>
+            Reliability physics library
+          </a>
+          {" "}
+          joins fault-tree events, materials, standards, cited mishaps, program histories, and dynamics scenes in one
+          cross-domain graph.
+        </p>
       </header>
 
       <section className="lab-status" aria-label="Catalog status">

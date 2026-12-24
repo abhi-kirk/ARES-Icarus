@@ -588,3 +588,54 @@ describe("Gate Durable Object", () => {
     }
   });
 });
+
+describe("/api/chat RPL grounding", () => {
+  test("injects Reliability Physics Library context for COPV and CRS-7 questions", async () => {
+    const { env } = baseEnv();
+    const cookie = await sessionCookie();
+    let grounded = "";
+    mockFetch(async (url, init) => {
+      assert.match(url, /api\.x\.ai\/v1\/responses/);
+      const payload = JSON.parse(String(init?.body ?? "{}"));
+      grounded = String(payload.input?.[0]?.content ?? "");
+      const sse = 'data: {"delta":"{\\"text\\":\\"The COPV strut failed on CRS-7.\\"}"}\n\n';
+      return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+    });
+    const chat = await app.request(
+      "/api/chat",
+      jsonRequest(
+        "/api/chat",
+        {
+          text: "What links COPV failures to Falcon 9 CRS-7 and NASA qualification standards?",
+          t: 0.4,
+          context: lessonContext(),
+        },
+        { Cookie: cookie },
+      ),
+      env,
+    );
+    assert.equal(chat.status, 200);
+    assert.match(await chat.text(), /COPV strut failed/);
+    assert.match(grounded, /Reliability Physics Library \(RPL\) context/);
+    assert.match(grounded, /COPV|copv|CRS-7|Falcon/i);
+  });
+
+  test("leaves unrelated spring questions without an RPL block", async () => {
+    const { env } = baseEnv();
+    const cookie = await sessionCookie();
+    let grounded = "";
+    mockFetch(async (_url, init) => {
+      const payload = JSON.parse(String(init?.body ?? "{}"));
+      grounded = String(payload.input?.[0]?.content ?? "");
+      const sse = 'data: {"delta":"{\\"text\\":\\"The spring pulls back.\\"}"}\n\n';
+      return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+    });
+    const chat = await app.request(
+      "/api/chat",
+      jsonRequest("/api/chat", { text: "what pulls?", t: 0.4, context: lessonContext() }, { Cookie: cookie }),
+      env,
+    );
+    assert.equal(chat.status, 200);
+    assert.equal(grounded.includes("Reliability Physics Library (RPL) context"), false);
+  });
+});

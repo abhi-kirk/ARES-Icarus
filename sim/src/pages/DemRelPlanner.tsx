@@ -121,6 +121,10 @@ export function DemRelPlannerPage() {
             Rocket materials
           </a>
           {" · "}
+          <a href="/lab/graph" onClick={(event) => follow(event, "/lab/graph")}>
+            Reliability physics library
+          </a>
+          {" · "}
           <a href="/simulator/reuse" onClick={(event) => follow(event, "/simulator/reuse")}>
             Reuse explorer
           </a>
