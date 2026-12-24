@@ -11,6 +11,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomLcg } from "d3";
+import Graph from "graphology";
+import louvain from "graphology-communities-louvain";
+import forceAtlas2 from "graphology-layout-forceatlas2";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SIM_DIR = path.resolve(SCRIPT_DIR, "..");
@@ -846,6 +850,58 @@ async function buildFullGraph(materialsFile, standardsFile) {
     node.degree = degree;
     node.degreeCentrality = n > 1 ? degree / (n - 1) : 0;
     node.betweenness = scores.get(node.id) ?? 0;
+  }
+
+  // Precompute Louvain communities + ForceAtlas2 Galaxy + Circle coordinates so browser loads in ~0ms
+  const g = new Graph({ multi: false, allowSelfLoops: false, type: "undirected" });
+  const rng = randomLcg(0.1337);
+  nodes.forEach((node, idx) => {
+    const angle = (idx / Math.max(1, n)) * Math.PI * 2;
+    const radius = 10 + Math.sqrt(idx + 1) * 2.2 + (rng() - 0.5) * 4;
+    g.addNode(node.id, {
+      x: Math.cos(angle) * radius,
+      y: Math.sin(angle) * radius,
+      degree: node.degree ?? 0,
+    });
+  });
+  for (const edge of liveEdges) {
+    if (edge.from !== edge.to && g.hasNode(edge.from) && g.hasNode(edge.to) && !g.hasEdge(edge.from, edge.to)) {
+      g.addEdge(edge.from, edge.to);
+    }
+  }
+  const communities = louvain(g, { rng });
+  for (const node of nodes) {
+    node.community = communities[node.id] ?? 0;
+  }
+
+  // Circle coordinates grouped by Louvain community
+  const ordered = [...nodes].sort(
+    (a, b) => (a.community ?? 0) - (b.community ?? 0) || (b.degree ?? 0) - (a.degree ?? 0) || a.id.localeCompare(b.id),
+  );
+  const circleRadius = Math.max(80, Math.sqrt(ordered.length) * 14);
+  ordered.forEach((node, idx) => {
+    const theta = (idx / Math.max(1, ordered.length)) * Math.PI * 2 - Math.PI / 2;
+    node.cx = Number((Math.cos(theta) * circleRadius).toFixed(2));
+    node.cy = Number((Math.sin(theta) * circleRadius).toFixed(2));
+  });
+
+  // ForceAtlas2 Galaxy coordinates
+  const fa2Settings = forceAtlas2.inferSettings(g);
+  forceAtlas2.assign(g, {
+    iterations: 90,
+    settings: {
+      ...fa2Settings,
+      barnesHutOptimize: true,
+      barnesHutTheta: 0.65,
+      gravity: 0.9,
+      scalingRatio: 12,
+      strongGravityMode: false,
+    },
+  });
+  for (const node of nodes) {
+    const attrs = g.getNodeAttributes(node.id);
+    node.gx = Number((attrs.x ?? 0).toFixed(2));
+    node.gy = Number((attrs.y ?? 0).toFixed(2));
   }
 
   const hubs = nodes

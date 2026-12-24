@@ -75,6 +75,11 @@ export type RplNode = {
   degree?: number;
   degreeCentrality?: number;
   betweenness?: number;
+  community?: number;
+  gx?: number;
+  gy?: number;
+  cx?: number;
+  cy?: number;
 };
 
 export type RplEdge = {

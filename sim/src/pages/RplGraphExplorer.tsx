@@ -70,7 +70,7 @@ async function fetchFullRpl(): Promise<RplGraph | null> {
 }
 
 export function RplGraphExplorerPage() {
-  const { data: fullGraph } = useQuery({
+  const { data: fullGraph, isLoading: fullLoading } = useQuery({
     queryKey: ["rpl-full-graph"],
     queryFn: fetchFullRpl,
   });
@@ -117,10 +117,6 @@ export function RplGraphExplorerPage() {
     () => Math.max(0.0001, ...hubs.map((h) => (Number.isFinite(h.betweenness) ? h.betweenness : 0))),
     [hubs],
   );
-  const hubById = useMemo(() => {
-    const rows = rankRiskHubs(graph, graph.nodes.length, "all");
-    return new Map(rows.map((hub) => [hub.id, hub]));
-  }, [graph]);
 
   const selectedNode = selectedId ? (graph.nodeById.get(selectedId) ?? null) : null;
   const hits = useMemo(() => (query.trim() ? searchRplNodes(graph, query, 8) : []), [graph, query]);
@@ -151,7 +147,6 @@ export function RplGraphExplorerPage() {
     return [...out, ...inc];
   }, [selectedNode, graph]);
 
-  const selectedHub = selectedNode ? hubById.get(selectedNode.id) : undefined;
   const selectedHref = selectedNode ? nodeHref(selectedNode) : null;
 
   function toggleKind(kind: RplNodeKind) {
@@ -364,18 +359,25 @@ export function RplGraphExplorerPage() {
         </div>
 
         <div className="rpl-chart rpl-chart-full">
-          <RplSigmaCanvas
-            rplGraph={graph}
-            selectedId={selectedId}
-            flyToId={flyTo}
-            colorScheme={colorScheme}
-            layoutMode={layoutMode}
-            allowedKinds={allowedKinds}
-            pathNodeIds={path?.nodeIds ?? []}
-            onSelect={selectOnCanvas}
-            onClearSelection={clearSelection}
-            onCommunityCount={setCommunityCount}
-          />
+          {fullLoading ? (
+            <div className="flex h-full w-full items-center justify-center font-mono text-xs text-slate-400">
+              Loading Reliability Physics Library…
+            </div>
+          ) : (
+            <RplSigmaCanvas
+              rplGraph={graph}
+              selectedId={selectedId}
+              flyToId={flyTo}
+              colorScheme={colorScheme}
+              layoutMode={layoutMode}
+              allowedKinds={allowedKinds}
+              totalKindCount={RPL_FULL_KINDS.length}
+              pathNodeIds={path?.nodeIds ?? []}
+              onSelect={selectOnCanvas}
+              onClearSelection={clearSelection}
+              onCommunityCount={setCommunityCount}
+            />
+          )}
 
           {/* Floating Right-Hand Overlay Inspector Drawer (zero layout shift!) */}
           <aside
@@ -415,11 +417,11 @@ export function RplGraphExplorerPage() {
                 <div className="rpl-inspect-metrics">
                   <div>
                     <span>Degree</span>
-                    <strong>{selectedHub ? formatCount(selectedHub.degree) : incident.length}</strong>
+                    <strong>{formatCount(selectedNode.degree ?? incident.length)}</strong>
                   </div>
                   <div>
                     <span>Betweenness</span>
-                    <strong>{selectedHub ? formatCentrality(selectedHub.betweenness) : "0"}</strong>
+                    <strong>{formatCentrality(selectedNode.betweenness ?? 0)}</strong>
                   </div>
                   <div>
                     <span>Links</span>
