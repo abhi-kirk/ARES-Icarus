@@ -126,8 +126,15 @@ describe("full rpl graph", () => {
   const graph = hydrateRplGraph(payload as Parameters<typeof hydrateRplGraph>[0]);
 
   test("loads the full library without source hubs or dangling edges", () => {
-    assert.ok(graph.nodes.length >= 6800);
-    assert.ok(graph.edges.length >= 33000);
+    assert.ok(graph.nodes.length >= 5000);
+    assert.ok(graph.edges.length >= 18000);
+    assert.equal(graph.nodes.some((node) => node.kind === "site"), true);
+    assert.equal(
+      graph.nodes.some((node) =>
+        ["citation", "gap_fill", "state", "failure_class", "regime"].includes(node.kind),
+      ),
+      false,
+    );
     assert.equal(graph.nodes.some((node) => node.id === "source:gcat" || node.id === "source:ll2"), false);
     const ids = new Set(graph.nodes.map((node) => node.id));
     assert.equal(ids.size, graph.nodes.length);

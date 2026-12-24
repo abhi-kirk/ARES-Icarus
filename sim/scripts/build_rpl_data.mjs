@@ -525,10 +525,12 @@ async function buildFullGraph(materialsFile, standardsFile) {
   const edgeIds = new Set();
   const idMap = new Map();
 
+  const SKIP_META_KINDS = new Set(["citation", "gap_fill", "state", "failure_class", "regime"]);
+
   for (const raw of graph.nodes) {
     if (raw.type === "Source") continue;
     const kind = TYPE_TO_KIND[raw.type];
-    if (!kind) continue;
+    if (!kind || SKIP_META_KINDS.has(kind)) continue;
     const id = canonicalId(raw.id, raw.type, raw.name);
     idMap.set(raw.id, id);
     const label =
