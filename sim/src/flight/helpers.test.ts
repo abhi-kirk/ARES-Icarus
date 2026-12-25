@@ -71,14 +71,30 @@ describe("allowance", () => {
 
 describe("splitPane", () => {
   test("clamps, defaults, and round-trips through sessionStorage", () => {
-    sessionStorage.removeItem("icarus-reading-split");
-    assert.equal(clampSplit(100, 1200), 300);
-    assert.equal(clampSplit(900, 1000), 620);
-    assert.equal(defaultSplit(1000), 400);
-    assert.equal(loadSplit(), null);
-    saveSplit(512.4);
-    assert.equal(loadSplit(), 512);
-    sessionStorage.removeItem("icarus-reading-split");
+    const store = new Map<string, string>();
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      writable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, val: string) => store.set(key, String(val)),
+        removeItem: (key: string) => store.delete(key),
+      },
+    });
+    try {
+      sessionStorage.removeItem("icarus-reading-split");
+      assert.equal(clampSplit(100, 1200), 300);
+      assert.equal(clampSplit(900, 1000), 620);
+      assert.equal(defaultSplit(1000), 400);
+      assert.equal(loadSplit(), null);
+      saveSplit(512.4);
+      assert.equal(loadSplit(), 512);
+      sessionStorage.removeItem("icarus-reading-split");
+    } finally {
+      if (prevStorage) Object.defineProperty(globalThis, "sessionStorage", prevStorage);
+      else delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+    }
   });
 });
 
