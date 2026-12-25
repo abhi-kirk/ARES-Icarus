@@ -738,7 +738,7 @@ function MitigationDrawer({
             <strong className="font-mono text-[1.15rem] tabular-nums text-[#cbd5e1]">{baselineRpn}</strong>
             <Badge tone={rpnTone(baselineBand)}>{baselineBand}</Badge>
           </div>
-          <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-[#64748b]">
+          <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-[#94a3b8]">
             S {row.severity} × O {row.occurrence} × D {row.detection}
           </span>
         </div>

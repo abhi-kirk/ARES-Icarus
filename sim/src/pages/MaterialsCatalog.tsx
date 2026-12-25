@@ -257,7 +257,7 @@ export function MaterialsCatalogPage() {
                 onChange={setCategory}
               />
               <input
-                className="h-9 min-w-[180px] flex-1 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
+                className="h-9 min-w-[180px] flex-1 rounded-md border border-[#5e6b7e] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
                 type="search"
                 value={queryText}
                 onChange={(event) => setQueryText(event.target.value)}
@@ -416,7 +416,7 @@ export function MaterialsCatalogPage() {
                 onChange={setStandardId}
               />
               <input
-                className="h-9 min-w-[180px] flex-1 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
+                className="h-9 min-w-[180px] flex-1 rounded-md border border-[#5e6b7e] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
                 type="search"
                 value={standardQuery}
                 onChange={(event) => setStandardQuery(event.target.value)}

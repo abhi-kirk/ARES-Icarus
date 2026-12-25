@@ -126,7 +126,7 @@ export function FailureSunburst({
         const ancestor = node.ancestors().find((item) => item.depth === 1) ?? node;
         const base = palette.get(ancestor.data.key) ?? "#5cb8e4";
         const hsl = d3.hsl(base);
-        hsl.l = Math.max(0.36, Math.min(0.66, 0.58 - (node.depth - 1) * 0.07));
+        hsl.l = Math.max(0.52, Math.min(0.68, 0.62 - (node.depth - 1) * 0.05));
         return hsl.formatHex();
       })
       .attr("fill-opacity", (node) => (arcVisible(node.data.current!) ? 0.92 : 0))
@@ -143,9 +143,10 @@ export function FailureSunburst({
       .selectAll<SVGTextElement, ArcNode>("text")
       .data(descendants)
       .join("text")
-      .attr("fill", "#f8fafc")
+      .attr("fill", "#080a0e")
       .attr("font-family", "Barlow, sans-serif")
-      .attr("font-size", 10)
+      .attr("font-size", 10.5)
+      .attr("font-weight", 600)
       .attr("dy", "0.35em")
       .attr("fill-opacity", (node) => (labelVisible(node.data.current!) ? 1 : 0))
       .attr("transform", (node) => labelTransform(node.data.current!, depthScale))

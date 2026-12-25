@@ -494,7 +494,7 @@ export function LabChatDock({
                   </div>
                   <ArrowUpRight
                     size={15}
-                    className="shrink-0 text-[#64748b] transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#7dd3fc]"
+                    className="shrink-0 text-[#94a3b8] transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#7dd3fc]"
                     aria-hidden="true"
                   />
                 </button>
@@ -558,7 +558,7 @@ export function LabChatDock({
       </p>
 
       <form className="shrink-0 border-t border-[rgba(245,245,245,0.08)] p-3" onSubmit={onSubmit}>
-        <div className="flex items-end gap-2 rounded-xl border border-[rgba(245,245,245,0.13)] bg-[#10141b] px-3 py-2 transition-all focus-within:border-[rgba(92,184,228,0.52)] focus-within:ring-2 focus-within:ring-[rgba(92,184,228,0.16)]">
+        <div className="flex items-end gap-2 rounded-xl border border-[#5e6b7e] bg-[#10141b] px-3 py-2 transition-colors focus-within:border-[rgba(92,184,228,0.65)] focus-within:ring-2 focus-within:ring-[rgba(92,184,228,0.18)]">
           <textarea
             ref={composer}
             rows={1}
@@ -568,7 +568,7 @@ export function LabChatDock({
             aria-label="Ask a reliability question"
             disabled={sending}
             placeholder="Ask about flights, failures, materials…"
-            className="max-h-[120px] min-h-[24px] flex-1 resize-none border-0 bg-transparent p-0 text-[13.5px] leading-[1.45] text-[#f5f5f5] placeholder-[#64748b] outline-none focus:outline-none max-sm:text-[16px]"
+            className="max-h-[120px] min-h-[24px] flex-1 resize-none border-0 bg-transparent p-0 text-[13.5px] leading-[1.45] text-[#f5f5f5] placeholder-[#94a3b8] outline-none focus:outline-none max-sm:text-[16px]"
           />
           {sending ? (
             <button

@@ -70,7 +70,7 @@ const VEHICLE_LABELS: Record<string, string> = {
 const OTHER_VEHICLES = new Set(["electron", "newglenn", "newshepard", "alpha"]);
 
 const SELECT =
-  "h-9 w-full rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]";
+  "h-9 w-full rounded-md border border-[#5e6b7e] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]";
 
 async function loadCatalog(): Promise<CatalogState> {
   try {

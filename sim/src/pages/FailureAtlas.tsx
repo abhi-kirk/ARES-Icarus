@@ -135,7 +135,7 @@ export function FailureAtlasPage() {
         minWidth: 110,
         valueGetter: (params) => (params.data?.investigation_url ? "Report" : "—"),
         cellRenderer: (params: CustomCellRendererProps<FailureAtlasEvent>) =>
-          params.data?.investigation_url ? <Badge tone="nominal">Report</Badge> : <span className="text-[#64748b]">—</span>,
+          params.data?.investigation_url ? <Badge tone="nominal">Report</Badge> : <span className="text-[#94a3b8]">—</span>,
       },
     ],
     [],
@@ -336,7 +336,7 @@ export function FailureAtlasPage() {
                           </span>
                         );
                       })
-                  : <span className="ml-auto text-[10px] text-[#64748b]">Click any slice to drill down</span>}
+                  : <span className="ml-auto text-[10px] text-[#94a3b8]">Click any slice to drill down</span>}
               </div>
               <div className="h-[420px]">
                 <FailureSunburst
@@ -374,7 +374,7 @@ export function FailureAtlasPage() {
             <label className="flex min-w-[180px] flex-1 flex-col gap-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Search</span>
               <input
-                className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
+                className="h-9 rounded-md border border-[#5e6b7e] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
                 value={filters.query}
                 onChange={(event) => patch({ query: event.target.value })}
                 aria-label="Search mishaps"
@@ -479,7 +479,7 @@ function FilterSelect({
     <label className="flex min-w-[132px] flex-col gap-1">
       <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">{label}</span>
       <select
-        className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
+        className="h-9 rounded-md border border-[#5e6b7e] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-label={label}

@@ -89,7 +89,7 @@ const TOOLBAR_INPUT: CSSProperties = {
   minWidth: 180,
   flex: 1,
   borderRadius: 6,
-  border: "1px solid rgba(245,245,245,0.11)",
+  border: "1px solid #5e6b7e",
   background: "#161b24",
   color: "#e2e8f0",
   padding: "0 10px",
@@ -99,7 +99,7 @@ const TOOLBAR_INPUT: CSSProperties = {
 const TOOLBAR_BUTTON: CSSProperties = {
   height: 36,
   borderRadius: 6,
-  border: "1px solid rgba(245,245,245,0.11)",
+  border: "1px solid #5e6b7e",
   background: "#161b24",
   color: "#e2e8f0",
   padding: "0 10px",
