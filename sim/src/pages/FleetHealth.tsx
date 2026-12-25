@@ -26,15 +26,14 @@ import {
   type FleetHealthFile,
 } from "../lab/fleetHealth";
 import { boosterLoadOption, entrySeverityOption, fleetWearOption, regimeColor } from "../lab/fleetHealthCharts";
+import { fetchLabDataset } from "../lab/fetchDataset";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider } from "../lab/ui";
 
 const SELECT =
   "h-9 w-full rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]";
 
 async function fetchFleetHealth(): Promise<FleetHealthFile | null> {
-  const response = await fetch("/lab-data/fleet_health.json");
-  if (!response.ok) return null;
-  const data = (await response.json()) as unknown;
+  const data = await fetchLabDataset("fleet_health.json");
   if (!isFleetHealthFile(data)) return null;
   return data;
 }

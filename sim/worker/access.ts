@@ -211,8 +211,20 @@ async function fetchJwks(
   nowMs: number,
 ): Promise<JwkRsa[] | "unavailable"> {
   try {
-    const response = await fetcher(`${issuer}/cdn-cgi/access/certs`);
-    if (!response.ok) return "unavailable";
+    const response = await fetcher(`${issuer}/cdn-cgi/access/certs`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) {
+      console.error(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          level: "error",
+          event: "access.jwks.http_error",
+          status: response.status,
+        }),
+      );
+      return "unavailable";
+    }
     const body = (await response.json()) as { keys?: unknown };
     if (!body || !Array.isArray(body.keys)) return "unavailable";
     const keys = body.keys.filter((key): key is JwkRsa => {
@@ -222,7 +234,15 @@ async function fetchJwks(
     });
     jwksCache.set(issuer, { keys, fetchedAt: nowMs });
     return keys;
-  } catch {
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: "error",
+        event: "access.jwks.fetch_error",
+        detail: error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : String(error).slice(0, 200),
+      }),
+    );
     return "unavailable";
   }
 }

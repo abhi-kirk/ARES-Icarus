@@ -27,6 +27,7 @@ import {
   TOP_RENDER_LIMIT,
   type RplColorScheme,
 } from "../lab/RplSigmaCanvas";
+import { fetchLabDataset } from "../lab/fetchDataset";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
@@ -72,9 +73,7 @@ type HubTableRow = RplHub & {
 };
 
 async function fetchFullRpl(): Promise<RplGraph | null> {
-  const response = await fetch("/lab-data/rpl_full.json");
-  if (!response.ok) return null;
-  const payload = (await response.json()) as unknown;
+  const payload = await fetchLabDataset("rpl_full.json");
   if (!isRplFullFile(payload)) return null;
   return hydrateRplGraph(payload);
 }

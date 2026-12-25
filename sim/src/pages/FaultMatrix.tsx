@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { fetchLabDataset } from "../lab/fetchDataset";
 import { ChartView } from "../ChartView";
 import { visit } from "../route";
 import { faultLoadOption, survivalHeatmapOption, survivalMatrixOption } from "../lab/labCharts";
@@ -59,10 +60,9 @@ export function FaultMatrixPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void fetch("/lab-data/survival_runs.json")
-      .then(async (response) => {
-        if (!response.ok) return { status: "missing" } as const;
-        const data = (await response.json()) as SurvivalFile;
+    void fetchLabDataset("survival_runs.json")
+      .then((raw) => {
+        const data = raw as SurvivalFile | null;
         if (!data || !Array.isArray(data.runs)) return { status: "missing" } as const;
         return { status: "ready", data } as const;
       })

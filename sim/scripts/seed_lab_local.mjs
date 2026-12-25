@@ -329,6 +329,22 @@ seedRows.push(insertFlight(cloudRow));
 seededFlights.push(cloudRow);
 uploads.push({ key: CLOUD_R2_KEY, path: cloudSeriesPath });
 
+const DATASET_FILES = [
+  "failure_atlas.json",
+  "materials.json",
+  "qual_standards.json",
+  "survival_runs.json",
+  "weibull_summary.json",
+  "fleet_health.json",
+  "rpl_full.json",
+];
+for (const name of DATASET_FILES) {
+  const datasetPath = join(SIM_DIR, "public", "lab-data", name);
+  if (await readJsonIfPresent(datasetPath)) {
+    uploads.push({ key: `datasets/${name}`, path: datasetPath });
+  }
+}
+
 await writeFile(SEED_SQL, `DELETE FROM flights;\n${seedRows.join("\n")}\n`);
 
 runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", "migrations/0001_lab_flights.sql"]);

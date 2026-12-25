@@ -7,6 +7,7 @@ import {
   type AccessEnv,
   type AccessVerifyOptions,
 } from "./access.ts";
+import { errorDetail, logError } from "./logger.ts";
 
 export type LabStatement = {
   bind(...values: unknown[]): LabStatement;
@@ -20,11 +21,39 @@ export type LabDatabase = {
 
 export type LabObject = {
   body: ReadableStream<Uint8Array> | null;
+  httpEtag?: string;
+  etag?: string;
 };
 
 export type LabBucket = {
   get(key: string): Promise<LabObject | null>;
 };
+
+const DATASET_VISIBILITY: Record<string, "public" | "private"> = {
+  "failure_atlas.json": "public",
+  "materials.json": "public",
+  "qual_standards.json": "public",
+  "survival_runs.json": "public",
+  "weibull_summary.json": "public",
+  "fleet_health.json": "private",
+  "rpl_full.json": "private",
+};
+
+function objectEtag(object: LabObject): string | null {
+  if (typeof object.httpEtag === "string" && object.httpEtag.length > 0) return object.httpEtag;
+  if (typeof object.etag === "string" && object.etag.length > 0) return `"${object.etag}"`;
+  return null;
+}
+
+function etagMatches(header: string | null, etag: string | null): boolean {
+  if (!header || !etag) return false;
+  const clean = (v: string) => v.trim().replace(/^W\//, "");
+  const target = clean(etag);
+  return header
+    .split(",")
+    .map(clean)
+    .some((candidate) => candidate === "*" || candidate === target);
+}
 
 export type LabBindings = AccessEnv & {
   LAB_DB?: LabDatabase;
@@ -98,9 +127,57 @@ export function mountLabRoutes<E extends LabBindings>(
         { authenticated: session.authenticated, email: session.email, flights },
         { headers: NO_STORE },
       );
-    } catch {
+    } catch (error) {
+      logError("lab.catalog.query_error", { detail: errorDetail(error) });
       return Response.json({ error: "The flight catalog could not be read." }, { status: 503, headers: NO_STORE });
     }
+  });
+
+  app.get("/api/lab/datasets/:name", async (c) => {
+    const bucket = c.env.LAB_R2;
+    if (!bucket) return Response.json({ error: "LAB_R2 is not bound" }, { status: 503, headers: NO_STORE });
+
+    const name = c.req.param("name") ?? "";
+    const visibility = DATASET_VISIBILITY[name];
+    if (!visibility) {
+      return Response.json({ error: "Unknown dataset." }, { status: 404, headers: NO_STORE });
+    }
+
+    if (visibility === "private") {
+      const gate = await verifyAccessRequest(c.req.raw, c.env, options);
+      if (!gate.ok) {
+        return Response.json({ error: gate.error }, { status: gate.status, headers: NO_STORE });
+      }
+    }
+
+    let object: LabObject | null;
+    try {
+      object = await bucket.get(`datasets/${name}`);
+    } catch (error) {
+      logError("lab.dataset.r2_error", { dataset: name, detail: errorDetail(error) });
+      return Response.json({ error: "The dataset could not be read." }, { status: 503, headers: NO_STORE });
+    }
+    if (!object || !object.body) {
+      return Response.json({ error: "The dataset is missing." }, { status: 404, headers: NO_STORE });
+    }
+
+    const etag = objectEtag(object);
+    const cacheControl =
+      visibility === "private" ? "private, no-cache" : "public, max-age=300, stale-while-revalidate=86400";
+    if (etagMatches(c.req.header("if-none-match") ?? null, etag)) {
+      await object.body.cancel?.().catch(() => {});
+      const headers = new Headers({ "Cache-Control": cacheControl, ETag: etag! });
+      if (visibility === "private") headers.set("Vary", "Cookie, Cf-Access-Jwt-Assertion");
+      return new Response(null, { status: 304, headers });
+    }
+
+    const headers = new Headers({
+      "content-type": "application/json",
+      "Cache-Control": cacheControl,
+    });
+    if (etag) headers.set("ETag", etag);
+    if (visibility === "private") headers.set("Vary", "Cookie, Cf-Access-Jwt-Assertion");
+    return new Response(object.body, { status: 200, headers });
   });
 
   app.get("/api/lab/flights/:flightId/series", async (c) => {
@@ -122,7 +199,8 @@ export function mountLabRoutes<E extends LabBindings>(
         )
         .bind(flightId)
         .first<FlightRow>();
-    } catch {
+    } catch (error) {
+      logError("lab.series.db_error", { flightId, detail: errorDetail(error) });
       return Response.json({ error: "The flight catalog could not be read." }, { status: 503, headers: NO_STORE });
     }
     if (!row) return Response.json({ error: "Unknown flight." }, { status: 404, headers: NO_STORE });
@@ -137,7 +215,8 @@ export function mountLabRoutes<E extends LabBindings>(
     let object: LabObject | null;
     try {
       object = await bucket.get(row.r2_key);
-    } catch {
+    } catch (error) {
+      logError("lab.series.r2_error", { flightId, detail: errorDetail(error) });
       return Response.json({ error: "The series object could not be read." }, { status: 503, headers: NO_STORE });
     }
     if (!object || !object.body) {

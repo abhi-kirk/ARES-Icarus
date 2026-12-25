@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { fetchLabDataset } from "../lab/fetchDataset";
 import { ChartView } from "../ChartView";
 import { POLICY_LABEL, reuseFailureModeOption, reuseParetoOption, reuseSurvivalOption } from "../flight/reuseCharts";
 import {
@@ -39,16 +40,6 @@ function formatPct(value: number): string {
 
 function formatNum(value: number, digits = 2): string {
   return value.toFixed(digits);
-}
-
-async function readJson(path: string): Promise<unknown | null> {
-  try {
-    const response = await fetch(path);
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
-    return null;
-  }
 }
 
 function Slider({
@@ -97,7 +88,7 @@ export function ReuseExplorerPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([readJson("/lab-data/survival_runs.json"), readJson("/lab-data/weibull_summary.json")]).then(
+    void Promise.all([fetchLabDataset("survival_runs.json"), fetchLabDataset("weibull_summary.json")]).then(
       ([survivalRaw, weibullRaw]) => {
         if (cancelled) return;
         const survival = parseSurvivalFile(survivalRaw);

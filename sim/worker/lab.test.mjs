@@ -609,4 +609,53 @@ describe("/api/lab", () => {
       });
     }
   });
+
+  test("datasets endpoint gates private datasets, serves public datasets with ETag/304, and rejects unknown names", async () => {
+    const { pair, jwk } = await makeRsa();
+    const datasetObjects = new Map([
+      ["datasets/materials.json", JSON.stringify({ ok: "materials" })],
+      ["datasets/fleet_health.json", JSON.stringify({ ok: "fleet" })],
+    ]);
+    const bucket = {
+      async get(key) {
+        const body = datasetObjects.get(key);
+        if (body === undefined) return null;
+        return { body: new Response(body).body, httpEtag: `"etag-${key}"` };
+      },
+    };
+    const app = labApp(
+      {
+        LAB_DB: memoryDb([]),
+        LAB_R2: bucket,
+        ACCESS_TEAM_DOMAIN: TEAM,
+        ACCESS_AUD: AUD,
+      },
+      { now: () => NOW_MS, fetch: jwksFetch([[rsaJwk(jwk, "k-ds")]]) },
+    );
+
+    const unknown = await app.request("/api/lab/datasets/secret.json");
+    assert.equal(unknown.status, 404);
+
+    const pub = await app.request("/api/lab/datasets/materials.json");
+    assert.equal(pub.status, 200);
+    assert.equal(pub.headers.get("etag"), '"etag-datasets/materials.json"');
+    assert.match(pub.headers.get("cache-control") ?? "", /public/);
+    assert.deepEqual(await pub.json(), { ok: "materials" });
+
+    const notModified = await app.request("/api/lab/datasets/materials.json", {
+      headers: { "If-None-Match": '"etag-datasets/materials.json"' },
+    });
+    assert.equal(notModified.status, 304);
+
+    const blockedPrivate = await app.request("/api/lab/datasets/fleet_health.json");
+    assert.equal(blockedPrivate.status, 401);
+
+    const token = await signJwt(pair.privateKey, { kid: "k-ds", claims: claims() });
+    const authedPrivate = await app.request("/api/lab/datasets/fleet_health.json", {
+      headers: { "Cf-Access-Jwt-Assertion": token },
+    });
+    assert.equal(authedPrivate.status, 200);
+    assert.equal(authedPrivate.headers.get("cache-control"), "private, no-cache");
+    assert.deepEqual(await authedPrivate.json(), { ok: "fleet" });
+  });
 });

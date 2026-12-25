@@ -1,10 +1,13 @@
-# A push to main builds the site and deploys it. The build has to run first.
-# Wrangler then publishes dist/worker, which is the Vite output, not wrangler.jsonc.
+# A push to main tests, builds, and deploys the site. PRs run tests and build
+# without deploying. Wrangler publishes dist/worker (Vite output).
 
 name: Deploy
 
 on:
   push:
+    branches:
+      - main
+  pull_request:
     branches:
       - main
 
@@ -29,10 +32,17 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Test
+        run: npm run test
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
       - name: Build
         run: npm run build
 
       - name: Deploy
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

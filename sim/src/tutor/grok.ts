@@ -2,6 +2,8 @@
 // grok-4.7 is the current public model. "low" is the fastest effort it allows.
 
 const MODEL = "grok-4.7";
+const GROK_TEXT_TIMEOUT_MS = 30_000;
+const GROK_STREAM_TIMEOUT_MS = 45_000;
 
 type GrokPayload = {
   output?: Array<{ content?: Array<{ text?: string }> }>;
@@ -23,8 +25,20 @@ export async function grokText(key: string, instructions: string, user: string, 
       instructions,
       input: [{ role: "user", content: user }],
     }),
+    signal: AbortSignal.timeout(GROK_TEXT_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error("Grok request failed");
+  if (!response.ok) {
+    console.error(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: "error",
+        event: "grok.text.http_error",
+        status: response.status,
+        xaiRequestId: response.headers.get("x-request-id") ?? undefined,
+      }),
+    );
+    throw new Error("Grok request failed");
+  }
   const payload = (await response.json()) as GrokPayload;
   let text = "";
   for (const item of payload.output ?? []) {
@@ -70,8 +84,20 @@ export async function* grokStreamDeltas(
       instructions,
       input: [{ role: "user", content: user }],
     }),
+    signal: AbortSignal.timeout(GROK_STREAM_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error("Grok request failed");
+  if (!response.ok) {
+    console.error(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: "error",
+        event: "grok.stream.http_error",
+        status: response.status,
+        xaiRequestId: response.headers.get("x-request-id") ?? undefined,
+      }),
+    );
+    throw new Error("Grok request failed");
+  }
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Grok request failed");
 

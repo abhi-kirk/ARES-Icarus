@@ -22,6 +22,19 @@ const queueWaitMs = Math.max(1_000, Number(process.env.ICARUS_QUEUE_MS || 60_000
 
 let running = 0;
 const waiting = [];
+const activeChildren = new Set();
+
+function logEvent(level, event, fields = {}) {
+  const payload = { ts: new Date().toISOString(), level, event, ...fields };
+  const line = JSON.stringify(payload);
+  if (level === "error") console.error(line);
+  else console.log(line);
+}
+
+function requestIdOf(req) {
+  const raw = req.headers["x-request-id"];
+  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim().slice(0, 128) : "";
+}
 
 function sendJson(res, status, error) {
   const body = JSON.stringify({ error });
@@ -107,8 +120,21 @@ async function reportRun(flightId, run) {
       body: JSON.stringify({ flight_id: flightId, ...run }),
       signal: AbortSignal.timeout(4000),
     });
+    if (!response.ok) {
+      let snippet = "";
+      try {
+        snippet = (await response.text()).slice(0, 180);
+      } catch {
+        snippet = "";
+      }
+      logEvent("error", "flight.supabase.http_error", { flightId, status: response.status, snippet });
+    }
     return response.ok;
-  } catch {
+  } catch (error) {
+    logEvent("error", "flight.supabase.fetch_error", {
+      flightId,
+      detail: error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 180) : String(error).slice(0, 180),
+    });
     return false;
   }
 }
@@ -116,9 +142,11 @@ async function reportRun(flightId, run) {
 function stopChild(child) {
   if (!child || child.exitCode !== null) return;
   child.kill("SIGTERM");
-  setTimeout(() => {
+  const timer = setTimeout(() => {
     if (child.exitCode === null) child.kill("SIGKILL");
   }, killAfterMs);
+  timer.unref();
+  child.once("exit", () => clearTimeout(timer));
 }
 
 function pump() {
@@ -126,7 +154,12 @@ function pump() {
     const next = waiting.shift();
     clearTimeout(next.timer);
     if (next.gone || next.res.writableEnded || next.res.destroyed) {
-      console.log(`flight queue skip gone=${Boolean(next.gone)} ended=${next.res.writableEnded} destroyed=${next.res.destroyed}`);
+      logEvent("info", "flight.queue.skip", {
+        requestId: requestIdOf(next.req),
+        gone: Boolean(next.gone),
+        ended: next.res.writableEnded,
+        destroyed: next.res.destroyed,
+      });
       continue;
     }
     startFlight(next.req, next.res, next.flight, next.queuedAt);
@@ -139,7 +172,12 @@ function leaveQueue(item, reason) {
   waiting.splice(index, 1);
   item.gone = true;
   clearTimeout(item.timer);
-  console.log(`flight queue left reason=${reason} queued=${waiting.length} running=${running}`);
+  logEvent("info", "flight.queue.left", {
+    requestId: requestIdOf(item.req),
+    reason,
+    queued: waiting.length,
+    running,
+  });
   if (reason === "timeout" && !item.res.writableEnded) {
     sendStatus(item.res, "busy");
     item.res.end();
@@ -148,40 +186,58 @@ function leaveQueue(item, reason) {
 
 function accept(req, res, flight) {
   const sim = flight?.simulation ?? {};
+  const requestId = requestIdOf(req);
   if (running < poolSize) {
     startFlight(req, res, flight, Date.now());
     return;
   }
   if (waiting.length >= queueLimit) {
-    console.log(`flight refused queued=${waiting.length} running=${running}`);
+    logEvent("info", "flight.refused", { requestId, queued: waiting.length, running });
     sendJson(res, 429, "The burn is busy. Try again in a little while.");
     return;
   }
   const item = { req, res, flight, queuedAt: Date.now(), timer: null, gone: false };
   item.timer = setTimeout(() => leaveQueue(item, "timeout"), queueWaitMs);
   waiting.push(item);
-  console.log(
-    `flight wait controller=${note(sim.controller)} gravity=${note(sim.gravity)} queued=${waiting.length} running=${running}`,
-  );
+  logEvent("info", "flight.wait", {
+    requestId,
+    controller: note(sim.controller),
+    gravity: note(sim.gravity),
+    queued: waiting.length,
+    running,
+  });
   sendStatus(res, "waiting");
-  req.on("close", () => leaveQueue(item, "hangup"));
+  res.on("close", () => {
+    if (!res.writableEnded) leaveQueue(item, "hangup");
+  });
 }
 
 function startFlight(req, res, flight, queuedAt) {
   running += 1;
   const child = spawn(binary, [], { stdio: ["pipe", "pipe", "pipe"] });
+  activeChildren.add(child);
   const sim = flight?.simulation ?? {};
   const began = Date.now();
   const flightId = flightIdOf(req);
+  const requestId = requestIdOf(req);
   let lastSample = null;
   let groundSample = null;
   let sampleCarry = "";
-  console.log(
-    `flight start controller=${note(sim.controller)} gravity=${note(sim.gravity)} height=${note(sim.initial_z_pos)} fuel=${note(sim.initial_fuel)} running=${running} queued=${waiting.length} wait_ms=${began - queuedAt}`,
-  );
+  logEvent("info", "flight.start", {
+    requestId,
+    flightId: flightId || undefined,
+    controller: note(sim.controller),
+    gravity: note(sim.gravity),
+    height: note(sim.initial_z_pos),
+    fuel: note(sim.initial_fuel),
+    running,
+    queued: waiting.length,
+    waitMs: began - queuedAt,
+  });
   if (!child.stdin || !child.stdout || !child.stderr) {
     child.kill("SIGTERM");
-    console.error("flight end code=none samples=false reason=spawn");
+    activeChildren.delete(child);
+    logEvent("error", "flight.end", { requestId, flightId: flightId || undefined, code: null, samples: false, reason: "spawn" });
     running -= 1;
     if (!res.headersSent) sendJson(res, 503, "The flight program did not start.");
     else {
@@ -209,7 +265,7 @@ function startFlight(req, res, flight, queuedAt) {
     while ((nl = errCarry.indexOf("\n")) >= 0) {
       const line = errCarry.slice(0, nl).trim();
       errCarry = errCarry.slice(nl + 1);
-      if (line) console.error(`engine ${line}`);
+      if (line) logEvent("error", "flight.engine.stderr", { requestId, line: line.slice(0, 300) });
     }
   }
 
@@ -220,7 +276,7 @@ function startFlight(req, res, flight, queuedAt) {
     if (!res.writableEnded) res.end();
   };
 
-  req.on("close", () => {
+  res.on("close", () => {
     if (!res.writableEnded && child.exitCode === null) stopChild(child);
   });
 
@@ -244,11 +300,20 @@ function startFlight(req, res, flight, queuedAt) {
       started = true;
       sendStatus(res, "running");
     }
-    if (!res.writableEnded) res.write(chunk);
+    if (!res.writableEnded) {
+      const ok = res.write(chunk);
+      if (!ok) {
+        child.stdout.pause();
+        res.once("drain", () => {
+          if (!res.destroyed && child.exitCode === null) child.stdout.resume();
+        });
+      }
+    }
   });
 
   child.on("error", () => {
     clearTimeout(cap);
+    activeChildren.delete(child);
     if (!started) {
       if (!res.headersSent) sendJson(res, 503, "The flight program did not start.");
       else {
@@ -263,14 +328,12 @@ function startFlight(req, res, flight, queuedAt) {
     if (closed) return;
     closed = true;
     clearTimeout(cap);
+    activeChildren.delete(child);
     if (sampleCarry.trim()) takeSample(sampleCarry);
-    if (errCarry.trim()) console.error(`engine ${errCarry.trim()}`);
+    if (errCarry.trim()) logEvent("error", "flight.engine.stderr", { requestId, line: errCarry.trim().slice(0, 300) });
     const wall = Date.now() - began;
     const end = summarize(lastSample, groundSample);
     running = Math.max(0, running - 1);
-    console.log(
-      `flight end code=${code ?? "none"} signal=${signal ?? ""} samples=${started} ms=${wall} running=${running} queued=${waiting.length}`,
-    );
     const run = {
       exit_code: typeof code === "number" ? code : null,
       signal: signal ? String(signal).slice(0, 16) : null,
@@ -279,7 +342,17 @@ function startFlight(req, res, flight, queuedAt) {
       ...end,
     };
     void reportRun(flightId, run).then((stored) => {
-      console.log(`flight record ${stored ? "stored" : "missed"}`);
+      logEvent("info", "flight.end", {
+        requestId,
+        flightId: flightId || undefined,
+        exitCode: run.exit_code,
+        signal: run.signal,
+        samples: started,
+        wallMs: wall,
+        running,
+        queued: waiting.length,
+        supabaseStored: stored,
+      });
     });
     pump();
     if (!started) {
@@ -333,5 +406,22 @@ const server = createServer((req, res) => {
 });
 
 server.listen(port, "0.0.0.0", () => {
-  console.log(`flight machine listening on ${port} pool=${poolSize} queue=${queueLimit}`);
+  logEvent("info", "flight.server.listen", { port, pool: poolSize, queue: queueLimit });
 });
+
+function shutdown(signal) {
+  logEvent("info", "flight.server.shutdown", { signal, running, queued: waiting.length });
+  for (const item of waiting.splice(0)) {
+    clearTimeout(item.timer);
+    if (!item.res.writableEnded) {
+      sendStatus(item.res, "busy");
+      item.res.end();
+    }
+  }
+  for (const child of activeChildren) stopChild(child);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2_000).unref();
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

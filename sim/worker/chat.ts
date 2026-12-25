@@ -7,6 +7,7 @@ import { readFeedback } from "../src/tutor/feedback";
 import { turnstilePasses } from "../src/tutor/siteverify";
 import { Gate } from "./gate";
 import { mountLabRoutes, type LabBucket, type LabDatabase } from "./lab.ts";
+import { errorDetail, logError, logInfo, requestIdFrom } from "./logger.ts";
 
 type GateNamespace = {
   idFromName(name: string): unknown;
@@ -52,8 +53,24 @@ const SECURITY_HEADERS: Record<string, string> = {
 const app = new Hono<{ Bindings: Env }>();
 
 app.use("*", async (c, next) => {
-  await next();
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(name, value);
+  const started = Date.now();
+  const requestId = requestIdFrom(c.req.raw);
+  try {
+    await next();
+  } finally {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(name, value);
+    c.res.headers.set("x-request-id", requestId);
+    const pathname = new URL(c.req.url).pathname;
+    if (pathname.startsWith("/api/")) {
+      logInfo("api.request", {
+        requestId,
+        method: c.req.method,
+        route: pathname,
+        status: c.res.status,
+        durationMs: Date.now() - started,
+      });
+    }
+  }
 });
 
 app.get("/api/turnstile", (c) => {
@@ -157,13 +174,25 @@ app.post("/api/flight", async (c) => {
 
   const secure = requestIsSecure(c.req.raw);
   const remembered = browserId(c.req.header("Cookie"));
+  const requestId = requestIdFrom(c.req.raw);
   const flightId = crypto.randomUUID();
-  const asked = await storeFlight(c.env, flightId, remembered, session.sid, clientIp(c.req.raw), countryOf(c.req.raw), text);
+  const canTrack = Boolean(
+    c.env.SUPABASE_URL && c.env.SUPABASE_PUBLISHABLE_KEY && c.env.SUPABASE_FEEDBACK_KEY && readFlightAsk(text),
+  );
+  if (canTrack) {
+    const storePromise = storeFlight(c.env, flightId, remembered, session.sid, clientIp(c.req.raw), countryOf(c.req.raw), text);
+    try {
+      c.executionCtx.waitUntil(storePromise);
+    } catch {
+      void storePromise;
+    }
+  }
   const flightHeaders: Record<string, string> = {
     "content-type": "application/json",
     authorization: `Bearer ${token}`,
+    "x-request-id": requestId,
   };
-  if (asked) flightHeaders["x-icarus-flight"] = flightId;
+  if (canTrack) flightHeaders["x-icarus-flight"] = flightId;
 
   let releaseOwned = true;
   try {
@@ -177,6 +206,7 @@ app.post("/api/flight", async (c) => {
 
     const type = upstream.headers.get("content-type") ?? "application/json";
     if (!upstream.ok || !upstream.body) {
+      logError("flight.upstream.http_error", { requestId, flightId, status: upstream.status });
       await release(c.env, ticket);
       releaseOwned = false;
       return withBrowser(
@@ -198,7 +228,8 @@ app.post("/api/flight", async (c) => {
       remembered,
       secure,
     );
-  } catch {
+  } catch (error) {
+    logError("flight.upstream.fetch_error", { requestId, flightId, detail: errorDetail(error) });
     if (releaseOwned) await release(c.env, ticket);
     return withBrowser(Response.json({ error: allowanceCopy.burnBusy }, { status: 503 }), remembered, secure);
   }
@@ -408,9 +439,14 @@ async function insertRow(base: string, publishable: string, key: string, table: 
         prefer: "return=minimal",
       },
       body: JSON.stringify(row),
+      signal: AbortSignal.timeout(5_000),
     });
+    if (!response.ok) {
+      logError("supabase.insert.http_error", { table, status: response.status });
+    }
     return response.ok;
-  } catch {
+  } catch (error) {
+    logError("supabase.insert.fetch_error", { table, detail: errorDetail(error) });
     return false;
   }
 }

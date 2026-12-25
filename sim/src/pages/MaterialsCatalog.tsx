@@ -24,6 +24,7 @@ import {
   type QualStandardsFile,
   type StrengthMetric,
 } from "../lab/materialsTypes";
+import { fetchLabDataset } from "../lab/fetchDataset";
 import { BASIC_EVENTS } from "../lab/rocketTreeData";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
@@ -62,13 +63,10 @@ function gainSentence(material: MaterialRecord): string {
 
 async function fetchMaterialsPack(): Promise<LoadState> {
   try {
-    const [materialsResponse, standardsResponse] = await Promise.all([
-      fetch("/lab-data/materials.json"),
-      fetch("/lab-data/qual_standards.json"),
+    const [materials, standards] = await Promise.all([
+      fetchLabDataset("materials.json"),
+      fetchLabDataset("qual_standards.json"),
     ]);
-    if (!materialsResponse.ok || !standardsResponse.ok) return { status: "missing" };
-    const materials = (await materialsResponse.json()) as unknown;
-    const standards = (await standardsResponse.json()) as unknown;
     if (!isMaterialsFile(materials) || !isQualStandardsFile(standards)) return { status: "missing" };
     return { status: "ready", materials, standards };
   } catch {

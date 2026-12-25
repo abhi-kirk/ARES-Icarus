@@ -16,14 +16,13 @@ import {
   type FailureAtlasEvent,
   type FailureAtlasFile,
 } from "../lab/failureTypes";
+import { fetchLabDataset } from "../lab/fetchDataset";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
 
 async function fetchFailureAtlas(): Promise<FailureAtlasFile | null> {
-  const response = await fetch("/lab-data/failure_atlas.json");
-  if (!response.ok) return null;
-  const data = (await response.json()) as unknown;
+  const data = await fetchLabDataset("failure_atlas.json");
   if (!isFailureAtlasFile(data)) return null;
   return data;
 }
