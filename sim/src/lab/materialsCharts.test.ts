@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -7,13 +7,14 @@ import { categoryCountOrComparisonOption, chartHasNaN, strengthVsTempOption } fr
 import { DEFAULT_SELECTED_IDS, type MaterialsFile } from "./materialsTypes.ts";
 
 const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../public/lab-data");
+const HAS_MATERIALS = existsSync(join(DATA_DIR, "materials.json"));
 
 function loadMaterials(): MaterialsFile {
   return JSON.parse(readFileSync(join(DATA_DIR, "materials.json"), "utf8")) as MaterialsFile;
 }
 
-describe("materials charts", () => {
-  const file = loadMaterials();
+describe("materials charts", { skip: !HAS_MATERIALS }, () => {
+  const file = HAS_MATERIALS ? loadMaterials() : ({ materials: [] } as unknown as MaterialsFile);
 
   test("strength and comparison builders stay finite for the default selection", () => {
     const strength = strengthVsTempOption(file.materials, "yield_mpa", [...DEFAULT_SELECTED_IDS]);

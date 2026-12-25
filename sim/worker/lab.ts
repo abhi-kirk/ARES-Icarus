@@ -31,9 +31,12 @@ export type LabBucket = {
 
 const DATASET_VISIBILITY: Record<string, "public" | "private"> = {
   "failure_atlas.json": "public",
+  "forensic_lessons.json": "public",
   "materials.json": "public",
+  "materials_reliability_props.json": "public",
   "qual_standards.json": "public",
   "survival_runs.json": "public",
+  "survival_study.json": "public",
   "weibull_summary.json": "public",
   "fleet_health.json": "private",
   "rpl_full.json": "private",

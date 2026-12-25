@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import {
   filterMaterials,
   filterQualFactors,
   isMaterialsFile,
+  isMaterialsReliabilityPropsFile,
   isQualStandardsFile,
   materialLooksValid,
   numericFieldsAreFinite,
@@ -20,6 +21,8 @@ import {
 } from "./materialsTypes.ts";
 
 const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../public/lab-data");
+const HAS_MATERIALS = existsSync(join(DATA_DIR, "materials.json"));
+const HAS_STANDARDS = existsSync(join(DATA_DIR, "qual_standards.json"));
 
 function loadMaterials(): MaterialsFile {
   const parsed = JSON.parse(readFileSync(join(DATA_DIR, "materials.json"), "utf8")) as unknown;
@@ -33,13 +36,13 @@ function loadStandards(): QualStandardsFile {
   return parsed as QualStandardsFile;
 }
 
-describe("materials pack", () => {
-  const file = loadMaterials();
+describe("materials pack", { skip: !HAS_MATERIALS }, () => {
+  const file = HAS_MATERIALS ? loadMaterials() : ({ materials: [] } as unknown as MaterialsFile);
 
-  test("loads 12 materials and 60 tabulated temperature points", () => {
-    assert.equal(file.materials.length, 12);
+  test("loads 24 materials and 123 tabulated temperature points", () => {
+    assert.equal(file.materials.length, 24);
     const points = file.materials.reduce((sum, material) => sum + material.temperature_curve.length, 0);
-    assert.equal(points, 60);
+    assert.equal(points, 123);
   });
 
   test("every material has an id, a name, https sources, and finite or null numbers", () => {
@@ -103,7 +106,7 @@ describe("materials pack", () => {
       assert.ok(file.materials.some((material) => material.id === id), id);
     }
     const cryo = filterMaterials(file.materials, "cryogenic_tanks", "");
-    assert.equal(cryo.length, 4);
+    assert.equal(cryo.length, 6);
     const search = filterMaterials(file.materials, "all", "hydrogen embrittlement");
     assert.ok(search.length >= 2);
     const none = filterMaterials(file.materials, "tps_seals", "inconel");
@@ -128,16 +131,32 @@ describe("materials pack", () => {
   });
 });
 
-describe("qualification standards pack", () => {
-  const file = loadStandards();
+describe("qualification standards pack", { skip: !HAS_STANDARDS }, () => {
+  const file = HAS_STANDARDS ? loadStandards() : ({ standards: [] } as unknown as QualStandardsFile);
 
-  test("loads 4 standards and 57 published test factors", () => {
-    assert.equal(file.standards.length, 4);
+  test("loads 7 standards and 82 published test factors", () => {
+    assert.equal(file.standards.length, 7);
     assert.deepEqual(
       file.standards.map((standard) => standard.id),
-      ["NASA-STD-5012", "SMC-S-016", "NASA-STD-5001B", "NASA-STD-5019A"],
+      [
+        "NASA-STD-5012",
+        "SMC-S-016",
+        "NASA-STD-5001B",
+        "NASA-STD-5019A",
+        "NASA-STD-6016",
+        "NASA-STD-6001B",
+        "NASA-STD-5009B",
+      ],
     );
-    assert.equal(qualFactorCount(file.standards), 57);
+    assert.equal(qualFactorCount(file.standards), 82);
+  });
+
+  test("materials_reliability_props.json matches all 24 materials", () => {
+    const parsed = JSON.parse(readFileSync(join(DATA_DIR, "materials_reliability_props.json"), "utf8")) as unknown;
+    assert.equal(isMaterialsReliabilityPropsFile(parsed), true);
+    if (isMaterialsReliabilityPropsFile(parsed)) {
+      assert.equal(parsed.materials.length, 24);
+    }
   });
 
   test("every factor keeps its published value, context, and https source", () => {

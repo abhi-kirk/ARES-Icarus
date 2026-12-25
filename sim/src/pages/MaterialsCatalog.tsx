@@ -13,12 +13,16 @@ import {
   filterQualFactors,
   formatFactorValue,
   formatMaybeNumber,
+  heeTone,
   isMaterialsFile,
+  isMaterialsReliabilityPropsFile,
   isQualStandardsFile,
+  loxTone,
   qualFactorCount,
   shortName,
   type MaterialCategoryFilter,
   type MaterialRecord,
+  type MaterialReliabilityProps,
   type MaterialsFile,
   type QualFactor,
   type QualStandardsFile,
@@ -34,7 +38,12 @@ import { follow } from "../route";
 type LoadState =
   | { status: "loading" }
   | { status: "missing" }
-  | { status: "ready"; materials: MaterialsFile; standards: QualStandardsFile };
+  | {
+      status: "ready";
+      materials: MaterialsFile;
+      standards: QualStandardsFile;
+      reliabilityById: Record<string, MaterialReliabilityProps>;
+    };
 
 type QualFactorRow = QualFactor & { standardId: string; standardTitle: string };
 
@@ -63,12 +72,17 @@ function gainSentence(material: MaterialRecord): string {
 
 async function fetchMaterialsPack(): Promise<LoadState> {
   try {
-    const [materials, standards] = await Promise.all([
+    const [materials, standards, relProps] = await Promise.all([
       fetchLabDataset("materials.json"),
       fetchLabDataset("qual_standards.json"),
+      fetchLabDataset("materials_reliability_props.json"),
     ]);
     if (!isMaterialsFile(materials) || !isQualStandardsFile(standards)) return { status: "missing" };
-    return { status: "ready", materials, standards };
+    const reliabilityById: Record<string, MaterialReliabilityProps> = {};
+    if (isMaterialsReliabilityPropsFile(relProps)) {
+      for (const item of relProps.materials) reliabilityById[item.material_id] = item;
+    }
+    return { status: "ready", materials, standards, reliabilityById };
   } catch {
     return { status: "missing" };
   }
@@ -105,6 +119,8 @@ export function MaterialsCatalogPage() {
   );
   const inspected =
     materials.find((material) => material.id === inspectId) ?? visible[0] ?? materials[0] ?? null;
+  const inspectedRel =
+    load.status === "ready" && inspected ? (load.reliabilityById[inspected.id] ?? null) : null;
   const factorRows = useMemo(
     () => filterQualFactors(standards, standardId, standardQuery),
     [standards, standardId, standardQuery],
@@ -353,8 +369,9 @@ export function MaterialsCatalogPage() {
                       <li key={mode}>{mode}</li>
                     ))}
                   </ul>
+                  {inspectedRel ? <ReliabilityProfileBlock props={inspectedRel} /> : null}
                   <h4 className="mb-1 mt-3 text-[12px] uppercase tracking-[0.06em] text-[#94a3b8]">Fault tree and mishaps</h4>
-                  <CrossLinkBlock material={inspected} />
+                  <CrossLinkBlock material={inspected} extraEvents={inspectedRel?.linked_fault_tree_events} />
                   {inspected.notes ? <p className="mt-2 text-[12px] text-[#94a3b8]">{inspected.notes}</p> : null}
                   <h4 className="mb-1 mt-3 text-[12px] uppercase tracking-[0.06em] text-[#94a3b8]">Cited sources</h4>
                   <ul className="m-0 pl-4 text-[13px]">
@@ -378,8 +395,9 @@ export function MaterialsCatalogPage() {
               <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Qualification standards</h2>
               <InfoTip label="About qualification standards" title="Qualification standards">
                 <p>
-                  These four public standards set the strength, life, test, and fracture-control factors used when a
-                  launch-vehicle part is qualified. The numbers below are the published factors, copied as printed.
+                  These {standards.length} public standards set the strength, life, materials, NDE, LOX compatibility,
+                  and fracture-control factors used when launch-vehicle hardware is qualified. The numbers below are
+                  copied directly from the published standards.
                 </p>
               </InfoTip>
             </div>
@@ -426,13 +444,106 @@ export function MaterialsCatalogPage() {
   );
 }
 
-function CrossLinkBlock({ material }: { material: MaterialRecord }) {
+function ReliabilityProfileBlock({ props }: { props: MaterialReliabilityProps }) {
+  const lox = props.lox_compatibility;
+  const hee = props.hydrogen_embrittlement;
+  const kic = props.fracture_toughness_kic ?? [];
+  const thermal = props.thermal_properties ?? [];
+  const fatigue = props.fatigue_and_creep_notes;
+  return (
+    <div className="mt-3 rounded-[10px] border border-[rgba(245,245,245,0.1)] bg-[#0b0e14] p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h4 className="m-0 text-[12px] uppercase tracking-[0.06em] text-[#94a3b8]">
+          Propellant compatibility &amp; fracture profile
+        </h4>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {lox ? (
+            <Badge tone={loxTone(lox.rating)}>LOX: {humanizeToken(lox.rating)}</Badge>
+          ) : null}
+          {hee ? (
+            <Badge tone={heeTone(hee.susceptibility)}>H₂: {humanizeToken(hee.susceptibility)}</Badge>
+          ) : null}
+        </div>
+      </div>
+      <dl className="m-0 grid grid-cols-1 gap-2 text-[12.5px] text-[#cbd5e1] md:grid-cols-2">
+        {lox?.ignition_risk_summary || lox?.nasa_std_6001_or_astm_g86_notes ? (
+          <div>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">LOX impact / ignition</dt>
+            <dd className="m-0 mt-0.5 leading-snug">
+              {lox.ignition_risk_summary ?? lox.nasa_std_6001_or_astm_g86_notes}{" "}
+              {lox.source_url ? (
+                <a className="text-[#5cb8e4] no-underline" href={lox.source_url} target="_blank" rel="noreferrer">
+                  Source
+                </a>
+              ) : null}
+            </dd>
+          </div>
+        ) : null}
+        {hee?.nasa_tm_notes || hee?.mitigation_notes ? (
+          <div>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Hydrogen embrittlement</dt>
+            <dd className="m-0 mt-0.5 leading-snug">
+              {hee.nasa_tm_notes ?? hee.mitigation_notes}{" "}
+              {hee.source_url ? (
+                <a className="text-[#5cb8e4] no-underline" href={hee.source_url} target="_blank" rel="noreferrer">
+                  Source
+                </a>
+              ) : null}
+            </dd>
+          </div>
+        ) : null}
+        {kic.length > 0 ? (
+          <div>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">
+              Fracture toughness K_Ic
+            </dt>
+            <dd className="m-0 mt-0.5 font-mono text-[12px] tabular-nums text-[#e2e8f0]">
+              {kic
+                .map((pt) => `${pt.temp_k} K: ${formatMaybeNumber(pt.kic_mpa_sqrt_m)} MPa√m`)
+                .join(" · ")}
+            </dd>
+          </div>
+        ) : null}
+        {thermal.length > 0 ? (
+          <div>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Thermal properties</dt>
+            <dd className="m-0 mt-0.5 font-mono text-[12px] tabular-nums text-[#e2e8f0]">
+              {thermal
+                .slice(0, 3)
+                .map((pt) => {
+                  const parts = [`${pt.temp_k} K`];
+                  if (pt.thermal_conductivity_w_mk !== null) parts.push(`k=${pt.thermal_conductivity_w_mk} W/m·K`);
+                  if (pt.cte_um_mk !== null) parts.push(`CTE=${pt.cte_um_mk} µm/m·K`);
+                  return parts.join(" ");
+                })
+                .join(" · ")}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+      {fatigue?.dominant_degradation ? (
+        <p className="mb-0 mt-2 text-[12px] leading-snug text-[#94a3b8]">
+          <strong className="text-[#cbd5e1]">Fatigue / creep:</strong> {fatigue.dominant_degradation}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function CrossLinkBlock({
+  material,
+  extraEvents,
+}: {
+  material: MaterialRecord;
+  extraEvents?: string[];
+}) {
   const links = crossLinksFor(material);
+  const faultEventIds = [...new Set([...links.faultEventIds, ...(extraEvents ?? [])])];
   return (
     <div className="mat-links text-[13px] text-[#cbd5e1]">
-      {links.faultEventIds.length > 0 ? (
+      {faultEventIds.length > 0 ? (
         <p>
-          Fault-tree events: {links.faultEventIds.map((id) => eventName(id)).join(", ")}.{" "}
+          Fault-tree events: {faultEventIds.map((id) => eventName(id)).join(", ")}.{" "}
           <a className="text-[#5cb8e4] no-underline" href="/lab/systems" onClick={(event) => follow(event, "/lab/systems")}>
             Open fault tree
           </a>

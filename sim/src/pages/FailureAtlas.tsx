@@ -8,6 +8,7 @@ import { sunburstPathFilters, type SunburstNode, type SunburstRing } from "../la
 import {
   atlasKpis,
   DEFAULT_ATLAS_FILTERS,
+  extractForensicRecords,
   filterAtlasEvents,
   isFailureAtlasFile,
   uniqueSorted,
@@ -15,16 +16,36 @@ import {
   type AtlasRegimeFilter,
   type FailureAtlasEvent,
   type FailureAtlasFile,
+  type ForensicLessonRecord,
 } from "../lab/failureTypes";
 import { fetchLabDataset } from "../lab/fetchDataset";
+import { BASIC_EVENTS } from "../lab/rocketTreeData";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
+import { follow } from "../route";
 
 async function fetchFailureAtlas(): Promise<FailureAtlasFile | null> {
   const data = await fetchLabDataset("failure_atlas.json");
   if (!isFailureAtlasFile(data)) return null;
   return data;
+}
+
+async function fetchForensicLessons(): Promise<Record<string, ForensicLessonRecord>> {
+  const data = await fetchLabDataset("forensic_lessons.json");
+  const byTag: Record<string, ForensicLessonRecord> = {};
+  for (const rec of extractForensicRecords(data)) {
+    if (!rec.launch_tag) continue;
+    const prev = byTag[rec.launch_tag];
+    if (!prev || (rec.corrective_actions?.length ?? 0) > (prev.corrective_actions?.length ?? 0)) {
+      byTag[rec.launch_tag] = rec;
+    }
+  }
+  return byTag;
+}
+
+function faultEventLabel(id: string): string {
+  return BASIC_EVENTS.find((ev) => ev.id === id)?.name ?? humanizeToken(id);
 }
 
 function missing(value: string | null | undefined): string {
@@ -37,6 +58,11 @@ export function FailureAtlasPage() {
     queryKey: ["failure-atlas"],
     queryFn: fetchFailureAtlas,
   });
+  const forensicQuery = useQuery({
+    queryKey: ["forensic-lessons"],
+    queryFn: fetchForensicLessons,
+  });
+  const forensicByTag = forensicQuery.data ?? {};
   const [filters, setFilters] = useState<AtlasFilters>(DEFAULT_ATLAS_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ring, setRing] = useState<SunburstRing>("regime");
@@ -423,7 +449,13 @@ export function FailureAtlasPage() {
                 selectedRowId={selected?.event_id ?? null}
                 onRowClick={(event) => setSelectedId((prev) => (prev === event.event_id ? null : event.event_id))}
               />
-              {selected ? <MishapCard event={selected} onClose={() => setSelectedId(null)} /> : null}
+              {selected ? (
+                <MishapCard
+                  event={selected}
+                  forensic={forensicByTag[selected.launch_tag] ?? null}
+                  onClose={() => setSelectedId(null)}
+                />
+              ) : null}
             </div>
           )}
         </>
@@ -487,11 +519,19 @@ function Toggle({
   );
 }
 
-function MishapCard({ event, onClose }: { event: FailureAtlasEvent; onClose: () => void }) {
-  const report = event.investigation_url || event.source_url;
+function MishapCard({
+  event,
+  forensic,
+  onClose,
+}: {
+  event: FailureAtlasEvent;
+  forensic: ForensicLessonRecord | null;
+  onClose: () => void;
+}) {
+  const report = forensic?.source_url || event.investigation_url || event.source_url;
   return (
     <aside
-      className="atlas-detail fixed right-4 top-16 z-40 w-[min(420px,calc(100vw-2rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.18)] bg-[rgba(16,20,27,0.96)] p-4 shadow-[0_24px_56px_rgba(0,0,0,0.65)] backdrop-blur-[16px]"
+      className="atlas-detail fixed right-4 top-16 z-40 w-[min(450px,calc(100vw-2rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.18)] bg-[rgba(16,20,27,0.96)] p-4 shadow-[0_24px_56px_rgba(0,0,0,0.65)] backdrop-blur-[16px]"
       aria-label="Mishap detail"
     >
       <div className="flex items-start justify-between gap-2">
@@ -500,6 +540,9 @@ function MishapCard({ event, onClose }: { event: FailureAtlasEvent; onClose: () 
             {event.launch_tag} · {event.vehicle ?? "Unknown vehicle"}
           </h2>
           <Badge tone={event.investigation_url ? "nominal" : "neutral"}>{event.investigation_url ? "Report" : "No report"}</Badge>
+          {forensic && forensic.failure_mechanism && forensic.failure_mechanism !== "unknown" ? (
+            <Badge tone="warn">{humanizeToken(forensic.failure_mechanism)}</Badge>
+          ) : null}
         </div>
         <button
           type="button"
@@ -531,12 +574,73 @@ function MishapCard({ event, onClose }: { event: FailureAtlasEvent; onClose: () 
           <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Confidence</dt>
           <dd className="m-0 text-[13px] text-[#e2e8f0]">{humanizeToken(String(event.confidence))}</dd>
         </div>
+        {forensic?.failed_component ? (
+          <div className="col-span-2">
+            <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Failed component</dt>
+            <dd className="m-0 text-[13px] text-[#f5f5f5]">{forensic.failed_component}</dd>
+          </div>
+        ) : null}
       </dl>
-      <p className="mt-3 mb-0 text-[13px] leading-relaxed text-[#cbd5e1]">
-        {event.root_cause_summary || "No cited cause summary is attached to this row."}
-      </p>
+
+      {forensic && forensic.root_cause_chain.length > 0 ? (
+        <div className="mt-3 rounded-[10px] border border-[rgba(245,245,245,0.09)] bg-[#0b0e14] p-3">
+          <h3 className="m-0 font-mono text-[10px] uppercase tracking-[0.06em] text-[#7dd3fc]">Root-cause chain</h3>
+          <ol className="mb-0 mt-1.5 pl-4 text-[12.5px] leading-snug text-[#cbd5e1]">
+            {forensic.root_cause_chain.map((step) => (
+              <li key={step} className="mb-1 last:mb-0">
+                {step}
+              </li>
+            ))}
+          </ol>
+          {forensic.telemetry_or_observable_signature ? (
+            <p className="mb-0 mt-2 text-[12px] leading-snug text-[#94a3b8]">
+              <strong className="text-[#cbd5e1]">Observable signature:</strong> {forensic.telemetry_or_observable_signature}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-3 mb-0 text-[13px] leading-relaxed text-[#cbd5e1]">
+          {event.root_cause_summary || "No cited cause summary is attached to this row."}
+        </p>
+      )}
+
+      {forensic && forensic.corrective_actions.length > 0 ? (
+        <div className="mt-2.5">
+          <h3 className="m-0 font-mono text-[10px] uppercase tracking-[0.06em] text-[#34d399]">Corrective actions</h3>
+          <ul className="mb-0 mt-1 pl-4 text-[12.5px] leading-snug text-[#cbd5e1]">
+            {forensic.corrective_actions.map((action) => (
+              <li key={action} className="mb-0.5 last:mb-0">
+                {action}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {forensic?.reliability_lesson ? (
+        <p className="mb-0 mt-2.5 rounded-lg border border-[rgba(92,184,228,0.22)] bg-[rgba(92,184,228,0.07)] px-2.5 py-2 text-[12px] leading-snug text-[#e2e8f0]">
+          <strong className="text-[#7dd3fc]">Lesson:</strong> {forensic.reliability_lesson}
+        </p>
+      ) : null}
+
+      {forensic && forensic.fault_tree_event_ids.length > 0 ? (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Fault tree:</span>
+          {forensic.fault_tree_event_ids.map((id) => (
+            <a
+              key={id}
+              href="/lab/systems"
+              onClick={(e) => follow(e, "/lab/systems")}
+              className="rounded-full border border-[rgba(92,184,228,0.32)] bg-[rgba(92,184,228,0.1)] px-2 py-0.5 font-mono text-[10.5px] text-[#bfe3f7] no-underline hover:bg-[rgba(92,184,228,0.2)]"
+            >
+              {faultEventLabel(id)}
+            </a>
+          ))}
+        </div>
+      ) : null}
+
       {event.caveats.length ? (
-        <ul className="mt-2 mb-0 pl-4 text-[12px] leading-relaxed text-[#94a3b8]">
+        <ul className="mt-2.5 mb-0 pl-4 text-[11.5px] leading-relaxed text-[#94a3b8]">
           {event.caveats.map((caveat) => (
             <li key={caveat}>{caveat}</li>
           ))}
@@ -545,7 +649,7 @@ function MishapCard({ event, onClose }: { event: FailureAtlasEvent; onClose: () 
       {report ? (
         <p className="mt-3 mb-0">
           <a className="text-[13px] text-[#5cb8e4] no-underline" href={report} target="_blank" rel="noreferrer">
-            Open source
+            Open primary source ({forensic?.agency ?? "Report"})
           </a>
         </p>
       ) : (

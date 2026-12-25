@@ -428,8 +428,9 @@ export function LabChatDock({
           </span>
           <InfoTip label="About Ask Icarus" title="Connected Lab sources" align="start">
             <p className="m-0 text-[12px] leading-relaxed text-[#cbd5e1]">
-              Searches the 5,493-entity Launch Reliability Graph, 32-row DFMEA &amp; fault tree, rocket materials,
-              Falcon &amp; Starship flight telemetry, DemRel growth curves, and 82 verified mishap reports.
+              Searches the 5,548-entity Launch Reliability Graph, 32-row DFMEA &amp; fault tree, 24 rocket materials
+              with LOX/H₂ compatibility, Block 5 survival &amp; turnaround cadence, DemRel growth curves, and 97
+              verified mishap dossiers.
             </p>
           </InfoTip>
         </div>

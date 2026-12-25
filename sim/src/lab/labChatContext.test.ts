@@ -8,8 +8,9 @@ import { buildLabChatContext, extractBoosterSerials } from "./labChatContext.ts"
 import { hydrateRplGraph, isRplFullFile, RPL_GRAPH, type RplGraph } from "./rplGraph.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FULL_GRAPH_PATH = join(HERE, "../../public/lab-data/rpl_full.json");
-const FLEET_HEALTH_PATH = join(HERE, "../../public/lab-data/fleet_health.json");
+const DATA_DIR = join(HERE, "../../public/lab-data");
+const FULL_GRAPH_PATH = join(DATA_DIR, "rpl_full.json");
+const FLEET_HEALTH_PATH = join(DATA_DIR, "fleet_health.json");
 
 function loadOptionalFullGraph(): RplGraph | null {
   if (!existsSync(FULL_GRAPH_PATH)) return null;
@@ -173,5 +174,48 @@ describe("Lab cross-domain chat context (full 5,493-node graph + Fleet Health co
     assert.ok(res.summary.graphNodes >= 5000);
     assert.match(res.contextText, /Cape Canaveral/i);
     assert.ok(res.summary.matchedEntities.some((label) => /Cape Canaveral/i.test(label)));
+  });
+
+  test("12. Empirical Block 5 survival, forensic dossiers, and materials LOX/H2 compatibility ground cross-domain queries", (t) => {
+    const survivalPath = join(DATA_DIR, "survival_study.json");
+    const forensicPath = join(DATA_DIR, "forensic_lessons.json");
+    const matRelPath = join(DATA_DIR, "materials_reliability_props.json");
+    if (!existsSync(survivalPath) || !existsSync(forensicPath) || !existsSync(matRelPath)) {
+      t.skip("Staged lab-data JSONs not present in CI");
+      return;
+    }
+    const survival = JSON.parse(readFileSync(survivalPath, "utf8"));
+    const forensic = JSON.parse(readFileSync(forensicPath, "utf8"));
+    const matRel = JSON.parse(readFileSync(matRelPath, "utf8")).materials;
+
+    const survRes = buildLabChatContext({
+      query: "What is the Block 5 Kaplan-Meier survival at flight 20 and does turnaround affect hazard?",
+      page: "fleet",
+      graph: FULL_GRAPH!,
+      survivalStudy: survival,
+    });
+    assert.ok(survRes.summary.dimensions.includes("Block 5 Survival"));
+    assert.match(survRes.contextText, /81\.9%/);
+    assert.match(survRes.contextText, /0\.0092/);
+
+    const forRes = buildLabChatContext({
+      query: "What was the forensic root-cause chain for Starlink 9-3 (2024-129)?",
+      page: "failures",
+      graph: FULL_GRAPH!,
+      forensicLessons: forensic,
+    });
+    assert.ok(forRes.summary.dimensions.includes("Forensic Mishaps"));
+    assert.match(forRes.contextText, /2024-129/);
+
+    const matRes = buildLabChatContext({
+      query: "Compare LOX compatibility and hydrogen embrittlement of Monel K-500 vs Inconel 718 under NASA-STD-6001B.",
+      page: "materials",
+      graph: FULL_GRAPH!,
+      materialsRelProps: matRel,
+    });
+    assert.ok(matRes.summary.dimensions.includes("Materials Compatibility"));
+    assert.match(matRes.contextText, /inconel-718/);
+    assert.match(matRes.contextText, /monel-k500/);
+    assert.match(matRes.contextText, /LOX=/);
   });
 });

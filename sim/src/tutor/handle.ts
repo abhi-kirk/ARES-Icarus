@@ -8,6 +8,9 @@ import {
   type LabPageId,
 } from "../lab/labChatContext";
 import type { FleetHealthFile } from "../lab/fleetHealth";
+import type { ForensicLessonRecord } from "../lab/failureTypes";
+import type { MaterialReliabilityProps } from "../lab/materialsTypes";
+import type { SurvivalStudyFile } from "../lab/survivalStudy";
 import { formatRplContext, RPL_GRAPH, type RplGraph } from "../lab/rplGraph";
 import { gradeByNumber } from "./numberGrade";
 import {
@@ -28,6 +31,9 @@ const LAB_HISTORY_TURN_CHARS = 360;
 export type LabChatDeps = {
   graph?: RplGraph | null;
   fleetHealth?: FleetHealthFile | null;
+  survivalStudy?: SurvivalStudyFile | null;
+  forensicLessons?: ForensicLessonRecord[] | null;
+  materialsRelProps?: MaterialReliabilityProps[] | null;
   d1Summaries?: D1VehicleSummary[];
 };
 
@@ -139,6 +145,9 @@ export async function handleChat(
       page,
       graph,
       fleetHealth: labDeps?.fleetHealth ?? null,
+      survivalStudy: labDeps?.survivalStudy ?? null,
+      forensicLessons: labDeps?.forensicLessons ?? null,
+      materialsRelProps: labDeps?.materialsRelProps ?? null,
       d1Summaries: labDeps?.d1Summaries,
     });
     groundedSummary = built.summary;

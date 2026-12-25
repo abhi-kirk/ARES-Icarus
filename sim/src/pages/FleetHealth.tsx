@@ -26,6 +26,13 @@ import {
   type FleetHealthFile,
 } from "../lab/fleetHealth";
 import { boosterLoadOption, entrySeverityOption, fleetWearOption, regimeColor } from "../lab/fleetHealthCharts";
+import {
+  empiricalSurvivalOption,
+  isSurvivalStudyFile,
+  kmAtFlight,
+  turnaroundCadenceOption,
+  type SurvivalStudyFile,
+} from "../lab/survivalStudy";
 import { fetchLabDataset } from "../lab/fetchDataset";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider } from "../lab/ui";
 
@@ -35,6 +42,12 @@ const SELECT =
 async function fetchFleetHealth(): Promise<FleetHealthFile | null> {
   const data = await fetchLabDataset("fleet_health.json");
   if (!isFleetHealthFile(data)) return null;
+  return data;
+}
+
+async function fetchSurvivalStudy(): Promise<SurvivalStudyFile | null> {
+  const data = await fetchLabDataset("survival_study.json");
+  if (!isSurvivalStudyFile(data)) return null;
   return data;
 }
 
@@ -254,7 +267,12 @@ export function FleetHealthPage() {
     queryKey: ["fleet-health"],
     queryFn: fetchFleetHealth,
   });
+  const survivalQuery = useQuery({
+    queryKey: ["booster-survival-study"],
+    queryFn: fetchSurvivalStudy,
+  });
   const file = query.data ?? null;
+  const survival = survivalQuery.data ?? null;
   const [exponent, setExponent] = useState(DEFAULT_FATIGUE_M);
   const [beta, setBeta] = useState(DEFAULT_WEIBULL_BETA);
   const [selectedSerial, setSelectedSerial] = useState("B1067");
@@ -271,6 +289,12 @@ export function FleetHealthPage() {
   const loadOption = useMemo(() => boosterLoadOption(selectedFlights, exponent), [selectedFlights, exponent]);
   const wearOption = useMemo(() => fleetWearOption(falconBoosterRows, beta), [falconBoosterRows, beta]);
   const severityOption = useMemo(() => entrySeverityOption(falconFlightRows), [falconFlightRows]);
+  const survivalOption = useMemo(() => (survival ? empiricalSurvivalOption(survival) : null), [survival]);
+  const cadenceOption = useMemo(() => (survival ? turnaroundCadenceOption(survival) : null), [survival]);
+  const km20 = useMemo(
+    () => (survival ? kmAtFlight(survival.kaplan_meier.overall.curve, 20) : null),
+    [survival],
+  );
   const projection = useMemo(
     () => projectLife(falconBoosterRows, beta, file?.kpis.leader_serial ?? "B1067", selectedBooster?.serial ?? null),
     [falconBoosterRows, beta, file?.kpis.leader_serial, selectedBooster?.serial],
@@ -511,6 +535,85 @@ export function FleetHealthPage() {
               <ChartView option={severityOption} />
             </div>
           </section>
+
+          {survival && survivalOption && cadenceOption ? (
+            <section
+              className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2"
+              aria-label="Empirical Block 5 survival and turnaround cadence"
+            >
+              <div
+                className="lab-chart mt-0 flex min-h-[360px] flex-col overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)]"
+                style={{ minHeight: 360 }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2">
+                  <div className="flex items-center gap-1.5">
+                    <p className="lab-chart-label m-0 p-0">Empirical Block 5 survival (right-censored)</p>
+                    <InfoTip label="About empirical Block 5 survival" title="Block 5 Kaplan-Meier & Weibull MLE">
+                      <p>
+                        Tracks {survival.coverage.block5_boosters_primary} Falcon 9 Block 5 cores across{" "}
+                        {survival.coverage.block5_flight_rows} flights ({survival.coverage.unintended_failure_events_primary}{" "}
+                        unintended recovery/post-landing losses, {survival.coverage.right_censored_primary} right-censored
+                        active or intentionally expended cores).
+                      </p>
+                      <p>
+                        Right-censored Weibull MLE: β = {survival.weibull.shape_beta.toFixed(2)} (95% CI{" "}
+                        {survival.weibull.shape_beta_ci95[0].toFixed(2)}–{survival.weibull.shape_beta_ci95[1].toFixed(2)}),
+                        η = {survival.weibull.scale_eta_flights.toFixed(1)} flights. Because the β interval straddles 1,
+                        the fleet is consistent with a constant per-flight hazard rather than established wear-out.
+                      </p>
+                      {survival.kaplan_meier.by_cohort?.logrank_early_vs_mature ? (
+                        <p>
+                          Early (2018–21) vs Mature (2022–26) cohorts differ significantly (log-rank p ={" "}
+                          {survival.kaplan_meier.by_cohort.logrank_early_vs_mature.p_value.toFixed(4)}).
+                        </p>
+                      ) : null}
+                    </InfoTip>
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-[#94a3b8]">
+                    S(20) {km20 ? `${(km20.survival * 100).toFixed(1)}%` : "—"} · β {survival.weibull.shape_beta.toFixed(2)}
+                  </span>
+                </div>
+                <ChartView option={survivalOption} />
+              </div>
+
+              <div
+                className="lab-chart mt-0 flex min-h-[360px] flex-col overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)]"
+                style={{ minHeight: 360 }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2">
+                  <div className="flex items-center gap-1.5">
+                    <p className="lab-chart-label m-0 p-0">Booster turnaround cadence (2018–2026)</p>
+                    <InfoTip label="About booster turnaround cadence" title="Turnaround compression & hazard check">
+                      <p>
+                        Elapsed UTC days between consecutive launches of the same Block 5 core (
+                        {survival.turnaround.n_turnarounds_primary} turnarounds). Median refurbishment fell from{" "}
+                        {survival.turnaround.compression_curve[0]?.median_days.toFixed(0) ?? "—"} days in 2018 to{" "}
+                        {survival.turnaround.compression_curve.at(-1)?.median_days.toFixed(1) ?? "—"} days in 2026.
+                      </p>
+                      {survival.fleet_health_cross_validation?.asds_load_s_vs_next_turnaround_year_adjusted ? (
+                        <p>
+                          After adjusting for launch year, higher ASDS entry loads do not lengthen the next turnaround
+                          (Spearman ρ ={" "}
+                          {survival.fleet_health_cross_validation.asds_load_s_vs_next_turnaround_year_adjusted.spearman_rho?.toFixed(
+                            3,
+                          )}
+                          , p ={" "}
+                          {survival.fleet_health_cross_validation.asds_load_s_vs_next_turnaround_year_adjusted.spearman_p?.toFixed(
+                            2,
+                          )}
+                          ), and turnaround before unintended losses does not differ significantly from nominal flights.
+                        </p>
+                      ) : null}
+                    </InfoTip>
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-[#94a3b8]">
+                    {survival.turnaround.n_turnarounds_primary} turnarounds
+                  </span>
+                </div>
+                <ChartView option={cadenceOption} />
+              </div>
+            </section>
+          ) : null}
         </>
       ) : null}
 

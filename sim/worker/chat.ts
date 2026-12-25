@@ -6,8 +6,11 @@ import type { Kind } from "../src/tutor/admit";
 import { readFeedback } from "../src/tutor/feedback";
 import { turnstilePasses } from "../src/tutor/siteverify";
 import { isFleetHealthFile, type FleetHealthFile } from "../src/lab/fleetHealth";
+import { extractForensicRecords, type ForensicLessonRecord } from "../src/lab/failureTypes";
 import { extractBoosterSerials, type D1VehicleSummary } from "../src/lab/labChatContext";
+import { isMaterialsReliabilityPropsFile, type MaterialReliabilityProps } from "../src/lab/materialsTypes";
 import { hydrateRplGraph, isRplFullFile, type RplGraph } from "../src/lab/rplGraph";
+import { isSurvivalStudyFile, type SurvivalStudyFile } from "../src/lab/survivalStudy";
 import { Gate } from "./gate";
 import { mountLabRoutes, type LabBucket, type LabDatabase } from "./lab.ts";
 import { errorDetail, logError, logInfo, requestIdFrom } from "./logger.ts";
@@ -494,9 +497,12 @@ function releaseOnClose(body: ReadableStream<Uint8Array>, done: () => Promise<vo
   });
 }
 
-// Isolate-level cache for full Launch Reliability Graph and Fleet Health loaded from R2
+// Isolate-level caches for Lab datasets loaded from R2
 let cachedFullGraph: { bucket: LabBucket; graph: RplGraph | null } | null = null;
 let cachedFleetHealth: { bucket: LabBucket; data: FleetHealthFile | null } | null = null;
+let cachedSurvivalStudy: { bucket: LabBucket; data: SurvivalStudyFile | null } | null = null;
+let cachedForensicLessons: { bucket: LabBucket; data: ForensicLessonRecord[] | null } | null = null;
+let cachedMaterialsRelProps: { bucket: LabBucket; data: MaterialReliabilityProps[] | null } | null = null;
 
 async function readR2Json(bucket: LabBucket, key: string): Promise<unknown | null> {
   try {
@@ -512,6 +518,9 @@ async function readR2Json(bucket: LabBucket, key: string): Promise<unknown | nul
 async function loadLabChatDeps(env: Env, queryText: string): Promise<LabChatDeps> {
   let graph: RplGraph | null = null;
   let fleetHealth: FleetHealthFile | null = null;
+  let survivalStudy: SurvivalStudyFile | null = null;
+  let forensicLessons: ForensicLessonRecord[] | null = null;
+  let materialsRelProps: MaterialReliabilityProps[] | null = null;
 
   if (env.LAB_R2) {
     if (cachedFullGraph && cachedFullGraph.bucket === env.LAB_R2) {
@@ -528,6 +537,31 @@ async function loadLabChatDeps(env: Env, queryText: string): Promise<LabChatDeps
       const payload = await readR2Json(env.LAB_R2, "datasets/fleet_health.json");
       fleetHealth = payload && isFleetHealthFile(payload) ? payload : null;
       cachedFleetHealth = { bucket: env.LAB_R2, data: fleetHealth };
+    }
+
+    if (cachedSurvivalStudy && cachedSurvivalStudy.bucket === env.LAB_R2) {
+      survivalStudy = cachedSurvivalStudy.data;
+    } else {
+      const payload = await readR2Json(env.LAB_R2, "datasets/survival_study.json");
+      survivalStudy = isSurvivalStudyFile(payload) ? payload : null;
+      cachedSurvivalStudy = { bucket: env.LAB_R2, data: survivalStudy };
+    }
+
+    if (cachedForensicLessons && cachedForensicLessons.bucket === env.LAB_R2) {
+      forensicLessons = cachedForensicLessons.data;
+    } else {
+      const payload = await readR2Json(env.LAB_R2, "datasets/forensic_lessons.json");
+      const recs = extractForensicRecords(payload);
+      forensicLessons = recs.length > 0 ? recs : null;
+      cachedForensicLessons = { bucket: env.LAB_R2, data: forensicLessons };
+    }
+
+    if (cachedMaterialsRelProps && cachedMaterialsRelProps.bucket === env.LAB_R2) {
+      materialsRelProps = cachedMaterialsRelProps.data;
+    } else {
+      const payload = await readR2Json(env.LAB_R2, "datasets/materials_reliability_props.json");
+      materialsRelProps = isMaterialsReliabilityPropsFile(payload) ? payload.materials : null;
+      cachedMaterialsRelProps = { bucket: env.LAB_R2, data: materialsRelProps };
     }
   }
 
@@ -589,7 +623,7 @@ async function loadLabChatDeps(env: Env, queryText: string): Promise<LabChatDeps
     }
   }
 
-  return { graph, fleetHealth, d1Summaries };
+  return { graph, fleetHealth, survivalStudy, forensicLessons, materialsRelProps, d1Summaries };
 }
 
 export { Gate };

@@ -37,6 +37,30 @@ export type FailureAtlasFile = {
   events: FailureAtlasEvent[];
 };
 
+export type ForensicLessonRecord = {
+  investigation_id: string;
+  launch_tag: string;
+  vehicle: string;
+  date: string | null;
+  agency: string;
+  source_url: string;
+  retrieved: string;
+  subsystem: string;
+  propulsion_cycle: string;
+  flight_phase: string;
+  failed_component: string | null;
+  material_involved: string | null;
+  failure_mechanism: string;
+  root_cause_chain: string[];
+  contributing_factors: string[];
+  telemetry_or_observable_signature: string | null;
+  corrective_actions: string[];
+  fault_tree_event_ids: string[];
+  reliability_lesson: string | null;
+  confidence: string;
+  caveats: string[];
+};
+
 export type AtlasFilters = {
   regime: AtlasRegimeFilter;
   decadeFrom: number | null;
@@ -103,6 +127,14 @@ export function isFailureAtlasFile(value: unknown): value is FailureAtlasFile {
   if (!value || typeof value !== "object") return false;
   const file = value as FailureAtlasFile;
   return Array.isArray(file.events) && typeof file.n_events === "number";
+}
+
+export function extractForensicRecords(value: unknown): ForensicLessonRecord[] {
+  if (Array.isArray(value)) return value as ForensicLessonRecord[];
+  if (value && typeof value === "object" && Array.isArray((value as { records?: unknown }).records)) {
+    return (value as { records: ForensicLessonRecord[] }).records;
+  }
+  return [];
 }
 
 export function confidenceAllowed(confidence: string, filter: AtlasConfidenceFilter): boolean {

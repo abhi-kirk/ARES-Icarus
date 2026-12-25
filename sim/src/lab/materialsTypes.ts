@@ -85,6 +85,51 @@ export type QualStandardsFile = {
   standards: QualStandard[];
 };
 
+export type FractureToughnessPoint = {
+  temp_k: number;
+  kic_mpa_sqrt_m: number | null;
+  condition: string;
+  source_url: string;
+};
+
+export type ThermalPropertyPoint = {
+  temp_k: number;
+  thermal_conductivity_w_mk: number | null;
+  cte_um_mk: number | null;
+  source_url: string;
+};
+
+export type MaterialReliabilityProps = {
+  material_id: string;
+  fracture_toughness_kic: FractureToughnessPoint[];
+  thermal_properties: ThermalPropertyPoint[];
+  lox_compatibility?: {
+    rating: string;
+    nasa_std_6001_or_astm_g86_notes?: string | null;
+    ignition_risk_summary?: string | null;
+    source_url?: string | null;
+  };
+  hydrogen_embrittlement?: {
+    susceptibility: string;
+    nasa_tm_notes?: string | null;
+    mitigation_notes?: string | null;
+    source_url?: string | null;
+  };
+  fatigue_and_creep_notes?: {
+    dominant_degradation?: string | null;
+    key_reference_data?: string | null;
+    source_url?: string | null;
+  };
+  linked_fault_tree_events?: string[];
+  caveats?: string[];
+};
+
+export type MaterialsReliabilityPropsFile = {
+  title: string;
+  generated: string;
+  materials: MaterialReliabilityProps[];
+};
+
 export type CryoRatio = {
   metric: StrengthMetric;
   roomTempK: number;
@@ -148,6 +193,18 @@ export const SHORT_NAMES: Record<string, string> = {
   pica: "PICA / PICA-X",
   "li-900-tufroc": "LI-900 / TUFROC",
   "ptfe-pctfe-seals": "PTFE / PCTFE",
+  "grcop-42": "GRCop-42",
+  "narloy-z": "NARloy-Z",
+  "c103-niobium": "C-103 Niobium",
+  "inconel-625": "Inconel 625",
+  "haynes-282": "Haynes 282",
+  "a286-superalloy": "A-286",
+  "monel-k500": "Monel K-500",
+  "al-6061-t6": "Al 6061-T6",
+  "al-7075-t6": "Al 7075-T6",
+  "ti-6al-4v-eli": "Ti-6Al-4V ELI",
+  "invar-36": "Invar 36",
+  "c-sic-cmc": "C/SiC CMC",
 };
 
 // Fault-tree basic-event IDs already on /lab/systems, plus GCAT launch tags
@@ -163,11 +220,23 @@ const CROSS_LINKS: Record<string, MaterialCrossLinks> = {
     launchTags: [],
   },
   "grcop-84": { faultEventIds: ["chamberRegen"], launchTags: [] },
+  "grcop-42": { faultEventIds: ["chamberRegen"], launchTags: [] },
+  "narloy-z": { faultEventIds: ["chamberRegen"], launchTags: [] },
+  "c103-niobium": { faultEventIds: ["chamberRegen"], launchTags: [] },
+  "inconel-625": { faultEventIds: ["frPreburner", "oxPreburner", "mainOxValve"], launchTags: [] },
+  "haynes-282": { faultEventIds: ["frPreburner", "oxPreburner", "loxTurbopump"], launchTags: [] },
+  "a286-superalloy": { faultEventIds: ["loxTurbopump", "ch4Turbopump"], launchTags: [] },
+  "monel-k500": { faultEventIds: ["loxTurbopump", "mainOxValve"], launchTags: [] },
   "ti-6al-4v": { faultEventIds: ["copvStrut", "loxTurbopump"], launchTags: [] },
+  "ti-6al-4v-eli": { faultEventIds: ["cryoTankBuckle", "copvStrut"], launchTags: [] },
+  "al-6061-t6": { faultEventIds: ["copvStrut"], launchTags: [] },
+  "al-7075-t6": { faultEventIds: ["cryoTankBuckle"], launchTags: [] },
+  "invar-36": { faultEventIds: ["mainOxValve", "autogenousPress"], launchTags: [] },
   "copv-carbon-epoxy": { faultEventIds: ["copvStrut"], launchTags: ["2015-F02", "2016-E01"] },
   "im7-8552": { faultEventIds: ["copvStrut"], launchTags: [] },
   pica: { faultEventIds: ["tpsTiles"], launchTags: [] },
   "li-900-tufroc": { faultEventIds: ["tpsTiles"], launchTags: [] },
+  "c-sic-cmc": { faultEventIds: ["tpsTiles"], launchTags: [] },
   "ptfe-pctfe-seals": { faultEventIds: ["mainOxValve", "autogenousPress"], launchTags: [] },
 };
 
@@ -205,6 +274,42 @@ export function isQualStandardsFile(value: unknown): value is QualStandardsFile 
   if (!value || typeof value !== "object") return false;
   const file = value as QualStandardsFile;
   return Array.isArray(file.standards) && file.standards.length > 0;
+}
+
+export function isMaterialsReliabilityPropsFile(value: unknown): value is MaterialsReliabilityPropsFile {
+  if (!value || typeof value !== "object") return false;
+  const file = value as MaterialsReliabilityPropsFile;
+  return Array.isArray(file.materials) && file.materials.length > 0;
+}
+
+export function loxTone(rating: string | undefined): "nominal" | "accent" | "warn" | "critical" | "neutral" {
+  switch (rating) {
+    case "recommended":
+      return "nominal";
+    case "acceptable_with_controls":
+      return "accent";
+    case "caution_ignition_sensitive":
+      return "warn";
+    case "not_recommended_in_lox":
+      return "critical";
+    default:
+      return "neutral";
+  }
+}
+
+export function heeTone(susceptibility: string | undefined): "nominal" | "accent" | "warn" | "critical" | "neutral" {
+  switch (susceptibility) {
+    case "negligible":
+    case "low":
+      return "nominal";
+    case "moderate":
+      return "warn";
+    case "severe":
+    case "extreme":
+      return "critical";
+    default:
+      return "neutral";
+  }
 }
 
 export function materialLooksValid(material: MaterialRecord): boolean {

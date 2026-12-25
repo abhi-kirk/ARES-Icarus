@@ -16,6 +16,9 @@ import {
   type RplNodeKind,
 } from "./rplGraph";
 import type { FleetBooster, FleetHealthFile } from "./fleetHealth";
+import type { ForensicLessonRecord } from "./failureTypes";
+import type { MaterialReliabilityProps } from "./materialsTypes";
+import { kmAtFlight, type SurvivalStudyFile } from "./survivalStudy";
 
 export type LabPageId = "lab" | "fleet" | "failures" | "systems" | "demrel" | "materials" | "graph";
 
@@ -53,11 +56,14 @@ export type BuildLabContextInput = {
   page?: LabPageId;
   graph: RplGraph;
   fleetHealth?: FleetHealthFile | null;
+  survivalStudy?: SurvivalStudyFile | null;
+  forensicLessons?: ForensicLessonRecord[] | null;
+  materialsRelProps?: MaterialReliabilityProps[] | null;
   d1Summaries?: D1VehicleSummary[];
   maxChars?: number;
 };
 
-const DEFAULT_MAX_CHARS = 7600;
+const DEFAULT_MAX_CHARS = 8400;
 
 function clipBlock(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -66,12 +72,12 @@ function clipBlock(text: string, max: number): string {
 
 const PAGE_DESCRIPTIONS: Record<LabPageId, string> = {
   lab: "Flight Records (/lab): 1 Hz webcast telemetry for 620 Falcon 9 booster returns, 16 Starship flights (IFT-1–Flight 16), 7 Electron, 3 New Glenn, 20 New Shepard, 1 Firefly Alpha, and a 549-booster Falcon landing cloud.",
-  fleet: "Fleet Health (/lab/fleet): Booster reuse fatigue across 38 Falcon 9 serials (620 flights, led by B1067 at 37 flights) + 16 Starship flights, with ascent/entry dynamic pressure proxies, Sutton-Graves thermal load index, Miner cumulative damage, Weibull wear-out, and ASDS vs RTLS entry severity.",
-  failures: "Failure Atlas (/lab/failures): 2,853 historical launch, pad, and recovery losses from GCAT & Launch Library 2, including 82 verified primary-source agency/operator investigation reports (NASA NTRS, FAA, ESA, JAXA, SpaceX, ULA, Rocket Lab, Blue Origin, KARI) and 336 classified hardware subsystems.",
+  fleet: "Fleet Health (/lab/fleet): Booster reuse fatigue across 38 Falcon 9 serials (620 flights, led by B1067 at 37 flights) + 16 Starship flights, plus the empirical Block 5 survival & turnaround cadence study (41 Block 5 cores, 658 flights, Kaplan-Meier survival, right-censored Weibull MLE, and 2018–2026 turnaround compression).",
+  failures: "Failure Atlas (/lab/failures): 2,853 historical launch, pad, and recovery losses from GCAT & Launch Library 2, including 97 verified primary-source investigation reports with structured forensic dossiers (failed component, mechanism, root-cause chain, corrective actions, and fault-tree links).",
   systems: "Fault Tree & DFMEA (/lab/systems): 32-event reusable methalox booster & engine fault tree (OR/AND/2-of-3 gates, exact minimal cut sets, Birnbaum/Fussell-Vesely/RAW importance, common-cause β) linked 1:1 to a 32-row Aerospace DFMEA (S/O/D, RPN, controls, mitigations, cited mishaps).",
   demrel: "Demonstrated Reliability (/lab/demrel): Zero-failure test sizing (Clopper-Pearson), Beta-Binomial Bayesian updating, Crow-AMSAA reliability growth on Falcon 9 (712 flights), Starship (16), and Electron (93), and a subsystem qualification readiness matrix.",
-  materials: "Rocket Materials (/lab/materials): 12 aerospace alloys & composites (304L, 301, Al-Li 2195, Al 2219, Inconel 718, GRCop-84, Ti-6Al-4V, Carbon-Epoxy COPV, IM7/8552, PICA-X, LI-900/TUFROC, PTFE/PCTFE) with 60 tabulated cryo-to-hot temperature points and 4 qualification standards (NASA-STD-5012C, SMC-S-016, NASA-STD-5001B, NASA-STD-5019A).",
-  graph: "Launch Reliability Graph (/lab/graph): Connected engineering network linking launches, vehicles, launch sites, boosters, telemetry flights, subsystems, fault events, materials, 82 mishap reports, and qualification standards.",
+  materials: "Rocket Materials (/lab/materials): 24 aerospace alloys & composites (including 304L, 301, Al-Li 2195, Al 2219, Inconel 718/625, GRCop-84/42, NARloy-Z, C-103, Haynes 282, A-286, Monel K-500, Ti-6Al-4V ELI, COPV, C/SiC) with 123 cryo-to-hot temperature points, LOX/H₂ compatibility & fracture toughness profiles, and 7 NASA/SMC qualification standards.",
+  graph: "Launch Reliability Graph (/lab/graph): Connected engineering network (5,548 entities, 17,843 links) spanning launches, vehicles, launch sites, boosters, telemetry flights, subsystems, fault events, 24 materials, 97 mishap reports, and 7 qualification standards.",
 };
 
 // Cached baseline fault tree solve (deterministic, computed once per isolate)
@@ -86,12 +92,24 @@ const ENTITY_PHRASE_PATTERNS: Array<{ pattern: RegExp; queries: string[] }> = [
   { pattern: /\bcrs[- ]?7\b/i, queries: ["Falcon 9 CRS-7", "2015-F02"] },
   { pattern: /\bamos[- ]?6\b/i, queries: ["AMOS-6", "2016-E01"] },
   { pattern: /\bstarlink\s*9[- ]?3\b/i, queries: ["Starlink 9-3", "2024-129"] },
+  { pattern: /\binconel\s*625\b/i, queries: ["Inconel 625"] },
   { pattern: /\binconel(?:\s*718)?\b/i, queries: ["Inconel 718"] },
-  { pattern: /\bgrcop(?:[- ]?(?:84|42))?\b/i, queries: ["GRCop-84"] },
+  { pattern: /\bgrcop[- ]?42\b/i, queries: ["GRCop-42"] },
+  { pattern: /\bgrcop(?:[- ]?84)?\b/i, queries: ["GRCop-84"] },
+  { pattern: /\bnarloy[- ]?z\b/i, queries: ["NARloy-Z"] },
+  { pattern: /\bc[- ]?103\b|niobium/i, queries: ["C-103"] },
+  { pattern: /\bhaynes\s*282\b/i, queries: ["Haynes 282"] },
+  { pattern: /\ba[- ]?286\b/i, queries: ["A-286"] },
+  { pattern: /\bmonel\b|k[- ]?500/i, queries: ["Monel K-500"] },
+  { pattern: /\binvar\b/i, queries: ["Invar 36"] },
+  { pattern: /\bc\/?sic\b|\bcmc\b/i, queries: ["C/SiC"] },
+  { pattern: /\b6061\b/i, queries: ["6061"] },
+  { pattern: /\b7075\b/i, queries: ["7075"] },
   { pattern: /\b304l\b|stainless\s*304/i, queries: ["304L"] },
   { pattern: /\b301\b|stainless\s*301/i, queries: ["301 Stainless"] },
   { pattern: /\bal[- ]?li\s*2195\b|\b2195\b/i, queries: ["Al-Li 2195"] },
   { pattern: /\bal(?:uminum)?\s*2219\b|\b2219\b/i, queries: ["Al 2219"] },
+  { pattern: /\bti[- ]?6al[- ]?4v\s*eli\b/i, queries: ["Ti-6Al-4V ELI"] },
   { pattern: /\bti[- ]?6al[- ]?4v\b|titanium/i, queries: ["Ti-6Al-4V"] },
   { pattern: /\bim7\b|8552/i, queries: ["IM7/8552"] },
   { pattern: /\bpica(?:-x)?\b/i, queries: ["PICA"] },
@@ -101,6 +119,9 @@ const ENTITY_PHRASE_PATTERNS: Array<{ pattern: RegExp; queries: string[] }> = [
   { pattern: /\bsmc[- ]?s[- ]?016\b|\b016\b/i, queries: ["SMC-S-016"] },
   { pattern: /\bnasa[- ]?std[- ]?5001\b|\b5001b?\b/i, queries: ["NASA-STD-5001B"] },
   { pattern: /\bnasa[- ]?std[- ]?5019\b|\b5019a?\b/i, queries: ["NASA-STD-5019A"] },
+  { pattern: /\bnasa[- ]?std[- ]?6016\b|\b6016\b/i, queries: ["NASA-STD-6016"] },
+  { pattern: /\bnasa[- ]?std[- ]?6001\b|\b6001b?\b/i, queries: ["NASA-STD-6001B"] },
+  { pattern: /\bnasa[- ]?std[- ]?5009\b|\b5009b?\b/i, queries: ["NASA-STD-5009B"] },
   { pattern: /\bfalcon\s*9\b|\bf9\b/i, queries: ["Falcon 9"] },
   { pattern: /\bstarship\b|\bsuper\s*heavy\b|\braptor\b/i, queries: ["Starship"] },
   { pattern: /\belectron\b|\brutherford\b|rocket\s*lab/i, queries: ["Electron"] },
@@ -451,6 +472,114 @@ function formatDemRelSection(query: string, page?: LabPageId): string | null {
   ].join("\n");
 }
 
+function formatSurvivalStudySection(
+  query: string,
+  study: SurvivalStudyFile | null | undefined,
+  page?: LabPageId,
+): string | null {
+  if (!study) return null;
+  const relevant =
+    page === "fleet" ||
+    /\bkaplan[- ]?meier\b|\bturnaround\b|\bblock\s*5\b|\bsurvival\b|\bcensor|\bweibull\b|\bhazard\b|\bcox\b|\bfirth\b|\breuse\b|\bb10\d{2}\b|\brefurb/i.test(
+      query,
+    );
+  if (!relevant) return null;
+  const cov = study.coverage;
+  const km10 = kmAtFlight(study.kaplan_meier.overall.curve, 10);
+  const km20 = kmAtFlight(study.kaplan_meier.overall.curve, 20);
+  const km30 = kmAtFlight(study.kaplan_meier.overall.curve, 30);
+  const firstYr = study.turnaround.compression_curve[0];
+  const lastYr = study.turnaround.compression_curve.at(-1);
+  const lr = study.kaplan_meier.by_cohort?.logrank_early_vs_mature;
+  const yAdj = study.fleet_health_cross_validation?.asds_load_s_vs_next_turnaround_year_adjusted;
+  return [
+    "Empirical Falcon 9 Block 5 Reuse & Turnaround Survival Study (/lab/fleet):",
+    `- Population: ${cov.block5_boosters_primary} Block 5 cores, ${cov.block5_flight_rows} flights (${cov.unintended_failure_events_primary} unintended losses: ${cov.unintended_failure_serials_primary.join(", ")}; ${cov.right_censored_primary} right-censored active/expended).`,
+    `- Kaplan-Meier survival: S(10)=${km10 ? `${(km10.survival * 100).toFixed(1)}%` : "—"}, S(20)=${km20 ? `${(km20.survival * 100).toFixed(1)}%` : "—"}, S(30)=${km30 ? `${(km30.survival * 100).toFixed(1)}%` : "—"}${lr ? `; Early (2018–21) vs Mature (2022–26) log-rank p=${lr.p_value.toFixed(4)}` : ""}.`,
+    `- Right-censored Weibull MLE: β=${study.weibull.shape_beta.toFixed(2)} (95% CI ${study.weibull.shape_beta_ci95[0].toFixed(2)}–${study.weibull.shape_beta_ci95[1].toFixed(2)}), η=${study.weibull.scale_eta_flights.toFixed(1)} flights (CI straddles 1 → consistent with constant per-flight hazard; wear-out not established).`,
+    `- Turnaround cadence (${study.turnaround.n_turnarounds_primary} turnarounds): median fell from ${firstYr?.median_days.toFixed(1) ?? "—"} d (${firstYr?.year ?? ""}) to ${lastYr?.median_days.toFixed(1) ?? "—"} d (${lastYr?.year ?? ""})${yAdj?.spearman_rho !== undefined ? `; year-adjusted ASDS entry load vs next turnaround ρ=${yAdj.spearman_rho.toFixed(3)} (p=${yAdj.spearman_p?.toFixed(2) ?? "—"}, not significant)` : ""}.`,
+  ].join("\n");
+}
+
+function formatForensicSection(
+  query: string,
+  matchedNodes: RplNode[],
+  lessons: ForensicLessonRecord[] | null | undefined,
+): string | null {
+  if (!lessons || lessons.length === 0) return null;
+  const tagSet = new Set<string>(extractLaunchTags(query));
+  for (const node of matchedNodes) {
+    if (node.kind === "mishap" || node.kind === "launch") {
+      const m = `${node.id} ${node.label} ${node.summary ?? ""}`.match(/\b(?:19|20)\d{2}-[A-Z0-9]{2,5}\b/i);
+      if (m) tagSet.add(m[0].toUpperCase());
+    }
+  }
+  const qLower = query.toLowerCase();
+  const scored: Array<{ rec: ForensicLessonRecord; score: number }> = [];
+  for (const rec of lessons) {
+    let score = 0;
+    if (tagSet.has(rec.launch_tag.toUpperCase())) score += 20;
+    const hay = `${rec.launch_tag} ${rec.vehicle} ${rec.failed_component ?? ""} ${rec.failure_mechanism} ${rec.reliability_lesson ?? ""}`.toLowerCase();
+    if (rec.vehicle && qLower.includes(rec.vehicle.toLowerCase())) score += 5;
+    if (rec.failure_mechanism && rec.failure_mechanism !== "unknown" && qLower.includes(rec.failure_mechanism.replace(/_/g, " "))) score += 6;
+    for (const tok of qLower.split(/[^a-z0-9-]+/).filter((t) => t.length >= 4 && !STOPWORDS.has(t))) {
+      if (hay.includes(tok)) score += 2;
+    }
+    if (score >= 6) scored.push({ rec, score });
+  }
+  if (scored.length === 0) return null;
+  scored.sort((a, b) => b.score - a.score || (b.rec.corrective_actions.length - a.rec.corrective_actions.length));
+  const lines = ["Forensic mishap dossiers (primary-source extractions from /lab/failures):"];
+  for (const { rec } of scored.slice(0, 3)) {
+    const chain = rec.root_cause_chain.slice(0, 2).join(" → ");
+    const ca = rec.corrective_actions.length > 0 ? `; corrective="${rec.corrective_actions[0]}"` : "";
+    const lesson = rec.reliability_lesson ? `; lesson="${rec.reliability_lesson}"` : "";
+    lines.push(
+      `- ${rec.launch_tag} ${rec.vehicle} (${rec.agency}, ${rec.source_url}): mechanism=${rec.failure_mechanism}; component="${rec.failed_component ?? "unspecified"}"; chain="${chain}"${ca}${lesson}`,
+    );
+  }
+  return lines.join("\n");
+}
+
+function formatMaterialsReliabilitySection(
+  query: string,
+  matchedNodes: RplNode[],
+  relProps: MaterialReliabilityProps[] | null | undefined,
+): string | null {
+  if (!relProps || relProps.length === 0) return null;
+  const byId = new Map(relProps.map((item) => [item.material_id, item]));
+  const ids = new Set<string>();
+  for (const node of matchedNodes) {
+    if (node.kind === "material" && byId.has(node.id)) ids.add(node.id);
+  }
+  const qLower = query.toLowerCase();
+  const wantsCompat = /\blox\b|oxygen|hydrogen|\bhee\b|embrittlement|fracture|toughness|\bk_?ic\b|6001|5009|6016|monel|grcop|haynes|inconel|invar|narloy|c-?103/i.test(
+    query,
+  );
+  if (wantsCompat) {
+    for (const item of relProps) {
+      if (qLower.includes(item.material_id.replace(/-/g, " ")) || qLower.includes(item.material_id)) {
+        ids.add(item.material_id);
+      }
+    }
+  }
+  if (ids.size === 0) return null;
+  const lines = ["Rocket materials propellant compatibility & fracture profile (/lab/materials):"];
+  for (const id of [...ids].slice(0, 4)) {
+    const p = byId.get(id);
+    if (!p) continue;
+    const lox = p.lox_compatibility ? `LOX=${p.lox_compatibility.rating} (${p.lox_compatibility.ignition_risk_summary ?? ""})` : "";
+    const hee = p.hydrogen_embrittlement
+      ? `H₂=${p.hydrogen_embrittlement.susceptibility} (${p.hydrogen_embrittlement.mitigation_notes ?? p.hydrogen_embrittlement.nasa_tm_notes ?? ""})`
+      : "";
+    const kic = p.fracture_toughness_kic.length
+      ? `K_Ic=${p.fracture_toughness_kic.map((pt) => `${pt.temp_k}K:${pt.kic_mpa_sqrt_m} MPa√m`).join(", ")}`
+      : "";
+    lines.push(`- ${id}: ${[lox, hee, kic].filter(Boolean).join("; ")}`);
+  }
+  return lines.join("\n");
+}
+
 function dedupeLinks(links: GroundedLink[]): GroundedLink[] {
   const out: GroundedLink[] = [];
   const seen = new Set<string>();
@@ -558,7 +687,7 @@ export function buildLabChatContext(input: BuildLabContextInput): LabContextResu
     links.push({ label: "Inspect Fault Tree & DFMEA", href: "/lab/systems" });
   }
 
-  // 4. Fleet Health & live D1 telemetry
+  // 4. Fleet Health, empirical Block 5 survival & live D1 telemetry
   const fleetSection = formatFleetSection(
     carryText ? `${input.query} ${carryText}` : input.query,
     input.fleetHealth,
@@ -569,6 +698,40 @@ export function buildLabChatContext(input: BuildLabContextInput): LabContextResu
     dimensions.add("Fleet Health");
     sections.push(clipBlock(fleetSection, 1100));
     links.push({ label: "Open Fleet Health", href: "/lab/fleet" });
+  }
+
+  const survivalSection = formatSurvivalStudySection(
+    carryText ? `${input.query} ${carryText}` : input.query,
+    input.survivalStudy,
+    page,
+  );
+  if (survivalSection) {
+    dimensions.add("Block 5 Survival");
+    sections.push(clipBlock(survivalSection, 1100));
+    links.push({ label: "Open Fleet Health", href: "/lab/fleet" });
+  }
+
+  // 4b. Deep Forensic Mishap Dossiers & Material Compatibility Profiles
+  const forensicSection = formatForensicSection(
+    carryText ? `${input.query} ${carryText}` : input.query,
+    matchedNodes,
+    input.forensicLessons,
+  );
+  if (forensicSection) {
+    dimensions.add("Forensic Mishaps");
+    sections.push(clipBlock(forensicSection, 1300));
+    links.push({ label: "Open Failure Atlas", href: "/lab/failures" });
+  }
+
+  const matRelSection = formatMaterialsReliabilitySection(
+    carryText ? `${input.query} ${carryText}` : input.query,
+    matchedNodes,
+    input.materialsRelProps,
+  );
+  if (matRelSection) {
+    dimensions.add("Materials Compatibility");
+    sections.push(clipBlock(matRelSection, 1000));
+    links.push({ label: "Open Materials", href: "/lab/materials" });
   }
 
   // 5. DemRel growth & test sizing

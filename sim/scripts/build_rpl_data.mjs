@@ -20,7 +20,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SIM_DIR = path.resolve(SCRIPT_DIR, "..");
 const REPO_DIR = path.resolve(SIM_DIR, "..");
 const OUT_PATH = path.join(SIM_DIR, "src", "lab", "rplData.ts");
-const MAX_BYTES = 65 * 1024;
+const MAX_BYTES = 95 * 1024;
 
 const INVESTIGATIONS_PATH = path.join(REPO_DIR, ".cache", "launch-failures", "investigations.json");
 const PRIMARY_PATH = path.join(REPO_DIR, ".cache", "launch-failures", "primary_investigations_2000_2026.json");
@@ -985,11 +985,11 @@ async function main() {
   if (primary.length < 31) {
     throw new Error(`Expected at least 31 primary investigations, found ${primary.length}`);
   }
-  if (!Array.isArray(materialsFile.materials) || materialsFile.materials.length !== 12) {
-    throw new Error(`Expected 12 materials, found ${materialsFile.materials?.length}`);
+  if (!Array.isArray(materialsFile.materials) || materialsFile.materials.length < 12) {
+    throw new Error(`Expected at least 12 materials, found ${materialsFile.materials?.length}`);
   }
-  if (!Array.isArray(standardsFile.standards) || standardsFile.standards.length !== 4) {
-    throw new Error(`Expected 4 standards, found ${standardsFile.standards?.length}`);
+  if (!Array.isArray(standardsFile.standards) || standardsFile.standards.length < 4) {
+    throw new Error(`Expected at least 4 standards, found ${standardsFile.standards?.length}`);
   }
 
   const historyText = fs.readFileSync(HISTORY_PATH, "utf8");
