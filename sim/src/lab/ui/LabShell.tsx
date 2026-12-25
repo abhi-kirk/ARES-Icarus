@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Activity, AlertTriangle, GitBranch, Layers, Network, ShieldCheck } from "lucide-react";
+import { Activity, AlertTriangle, GitBranch, HeartPulse, Layers, Network, ShieldCheck } from "lucide-react";
 import { follow } from "../../route";
 import { InfoTip } from "./LabPrimitives";
 
-export type LabRouteId = "lab" | "failures" | "systems" | "demrel" | "materials" | "graph";
+export type LabRouteId = "lab" | "fleet" | "failures" | "systems" | "demrel" | "materials" | "graph";
 
 type LabNavItem = {
   id: LabRouteId;
@@ -15,6 +15,7 @@ type LabNavItem = {
 
 export const LAB_NAV_ITEMS: LabNavItem[] = [
   { id: "lab", href: "/lab", label: "Flight Records", shortLabel: "Flights", icon: Activity },
+  { id: "fleet", href: "/lab/fleet", label: "Fleet Health", shortLabel: "Fleet", icon: HeartPulse },
   { id: "failures", href: "/lab/failures", label: "Failure Atlas", shortLabel: "Failures", icon: AlertTriangle },
   { id: "systems", href: "/lab/systems", label: "Fault Tree", shortLabel: "Fault Tree", icon: GitBranch },
   { id: "demrel", href: "/lab/demrel", label: "DemRel", shortLabel: "DemRel", icon: ShieldCheck },

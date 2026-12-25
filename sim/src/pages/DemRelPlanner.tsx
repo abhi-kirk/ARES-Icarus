@@ -20,16 +20,37 @@ import {
   seriesReliability,
   SMC_S_016_URL,
   type PriorPresetId,
+  type ProgramFlight,
   type ProgramHistory,
+  type QualSubsystem,
 } from "../lab/demrel";
 import { bayesianPosteriorOption, growthCurveOption, testSizingOption } from "../lab/demrelCharts";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider, SegmentedControl } from "../lab/ui";
+import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import { follow } from "../route";
+import type { CustomCellRendererProps } from "ag-grid-react";
 
 const DEFAULT_R = 0.99;
 const DEFAULT_C = 0.9;
 const DEFAULT_SUCCESSES = 22;
 const DEFAULT_FAILURES = 0;
+
+type QualGridRow = QualSubsystem & {
+  done: number;
+  lcb: number;
+  ready: boolean;
+  pct: number;
+};
+
+function missingNote(value: string | null | undefined): string {
+  if (value === null || value === undefined || String(value).trim() === "") return "—";
+  return value;
+}
+
+function lcbText(value: number): string {
+  const formatted = formatReliability(value);
+  return formatted === "n/a" ? "—" : formatted;
+}
 
 function growthTone(badge: string): "nominal" | "warn" | "critical" | "neutral" {
   if (badge === "Improving") return "nominal";
@@ -91,13 +112,191 @@ export function DemRelPlannerPage() {
   );
   const growthOption = useMemo(() => growthCurveOption(program.flights, fit), [program.flights, fit]);
 
-  const qualRows = DEFAULT_QUAL_SUBSYSTEMS.map((row) => {
-    const done = Math.max(0, Math.floor(completed[row.id] ?? row.defaultCompleted));
-    const lcb = clopperPearsonLower(done, done, confidence);
-    return { ...row, done, lcb, ready: done >= row.target };
-  });
+  const qualRows = useMemo<QualGridRow[]>(
+    () =>
+      DEFAULT_QUAL_SUBSYSTEMS.map((row) => {
+        const done = Math.max(0, Math.floor(completed[row.id] ?? row.defaultCompleted));
+        const lcb = clopperPearsonLower(done, done, confidence);
+        return {
+          ...row,
+          done,
+          lcb,
+          ready: done >= row.target,
+          pct: Math.max(0, Math.min(100, (done / Math.max(1, row.target)) * 100)),
+        };
+      }),
+    [completed, confidence],
+  );
   const systemLcb = seriesReliability(qualRows.map((row) => row.lcb));
   const readyCount = qualRows.filter((row) => row.ready).length;
+  const flightColumns = useMemo<LabGridColumn<ProgramFlight>[]>(
+    () => [
+      { headerName: "n", field: "n", minWidth: 80, cellClass: "ls-num", filter: "agNumberColumnFilter" },
+      {
+        headerName: "Date",
+        field: "date",
+        minWidth: 120,
+        cellClass: "ls-num",
+        valueGetter: (params) => missingNote(params.data?.date),
+      },
+      {
+        headerName: "Flight",
+        field: "flight",
+        minWidth: 200,
+        valueGetter: (params) => missingNote(params.data?.flight),
+      },
+      {
+        headerName: "GCAT",
+        field: "launchTag",
+        minWidth: 120,
+        cellClass: "ls-num",
+        valueGetter: (params) => missingNote(params.data?.launchTag),
+      },
+      {
+        headerName: "Launch code",
+        field: "launchCode",
+        minWidth: 120,
+        cellClass: "ls-num",
+        valueGetter: (params) => missingNote(params.data?.launchCode),
+      },
+      {
+        headerName: "Outcome",
+        minWidth: 140,
+        valueGetter: (params) => (params.data ? (params.data.success ? "Success" : "Non-success") : "—"),
+        cellRenderer: (params: CustomCellRendererProps<ProgramFlight>) =>
+          params.data ? (
+            <Badge tone={params.data.success ? "nominal" : "critical"}>
+              {params.data.success ? "Success" : "Non-success"}
+            </Badge>
+          ) : (
+            "—"
+          ),
+      },
+      {
+        headerName: "Note",
+        field: "note",
+        minWidth: 280,
+        flex: 2,
+        valueGetter: (params) => missingNote(params.data?.note),
+      },
+    ],
+    [],
+  );
+  const qualColumns = useMemo<LabGridColumn<QualGridRow>[]>(
+    () => [
+      {
+        headerName: "Subsystem",
+        field: "name",
+        minWidth: 220,
+        wrapText: true,
+        autoHeight: true,
+        cellRenderer: (params: CustomCellRendererProps<QualGridRow>) => {
+          const row = params.data;
+          if (!row) return "—";
+          return (
+            <div className="flex items-center gap-1.5">
+              <span>{row.name}</span>
+              <InfoTip label={`About ${row.name}`} title={row.name}>
+                <p>{row.explanation}</p>
+                <p>{row.standardNote}</p>
+              </InfoTip>
+            </div>
+          );
+        },
+      },
+      {
+        headerName: "Test",
+        minWidth: 200,
+        wrapText: true,
+        autoHeight: true,
+        valueGetter: (params) => humanizeToken(params.data?.testType),
+      },
+      {
+        headerName: "Completed",
+        minWidth: 240,
+        autoHeight: true,
+        sortable: false,
+        filter: false,
+        cellRenderer: (params: CustomCellRendererProps<QualGridRow>) => {
+          const row = params.data;
+          if (!row) return "—";
+          return (
+            <div
+              className="w-full py-1"
+              onClick={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <LabSlider
+                label={row.unit}
+                valueText={`${row.done}/${row.target}`}
+                value={row.done}
+                min={0}
+                max={Math.max(row.target * 2, 12)}
+                step={1}
+                ariaLabel={`${row.name} completed tests`}
+                onChange={(value) => setCompleted((current) => ({ ...current, [row.id]: value }))}
+              />
+            </div>
+          );
+        },
+      },
+      {
+        headerName: "Progress",
+        minWidth: 140,
+        cellClass: "ls-num",
+        valueGetter: (params) => (params.data ? `${Math.round(params.data.pct)}%` : "—"),
+        cellRenderer: (params: CustomCellRendererProps<QualGridRow>) => {
+          const row = params.data;
+          if (!row) return "—";
+          return (
+            <div className="h-2 w-full min-w-[96px] overflow-hidden rounded-full bg-[rgba(245,245,245,0.08)]">
+              <div
+                className={row.ready ? "h-full bg-[#34d399]" : "h-full bg-[#e2a43a]"}
+                style={{ width: `${row.pct}%` }}
+              />
+            </div>
+          );
+        },
+      },
+      {
+        headerName: "LCB",
+        minWidth: 100,
+        cellClass: "ls-num",
+        valueGetter: (params) => (params.data ? lcbText(params.data.lcb) : "—"),
+      },
+      {
+        headerName: "Links",
+        minWidth: 140,
+        sortable: false,
+        filter: false,
+        autoHeight: true,
+        cellRenderer: (params: CustomCellRendererProps<QualGridRow>) => {
+          const row = params.data;
+          if (!row) return "—";
+          const scenePath = pathForSceneId(row.dynamicsSceneId);
+          return (
+            <div className="flex flex-col gap-1 py-1">
+              <a
+                className="text-[12px] text-[#5cb8e4] no-underline"
+                href={scenePath}
+                onClick={(event) => follow(event, scenePath)}
+              >
+                Dynamics scene
+              </a>
+              <a
+                className="text-[12px] text-[#5cb8e4] no-underline"
+                href={row.labPath}
+                onClick={(event) => follow(event, row.labPath)}
+              >
+                Fault tree
+              </a>
+            </div>
+          );
+        },
+      },
+    ],
+    [],
+  );
 
   function resetPlanner() {
     setReliability(DEFAULT_R);
@@ -251,38 +450,19 @@ export function DemRelPlannerPage() {
           <p className="dr-chart-label">Cumulative success and Crow-AMSAA intensity</p>
           <ChartView option={growthOption} />
         </div>
-        <div className="ls-table-wrap mt-3">
-          <table className="dr-table ls-table">
-            <thead>
-              <tr>
-                <th scope="col">n</th>
-                <th scope="col">Date</th>
-                <th scope="col">Flight</th>
-                <th scope="col">GCAT</th>
-                <th scope="col">Launch code</th>
-                <th scope="col">Outcome</th>
-                <th scope="col">Note</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(program.flights.length > 40
-                ? program.flights.filter((flight) => !flight.success || flight.n <= 20)
-                : program.flights
-              ).map((flight) => (
-                <tr key={`${program.id}-${flight.launchTag}`} className={flight.success ? undefined : "is-fail"}>
-                  <td className="ls-num">{flight.n}</td>
-                  <td className="ls-num">{flight.date}</td>
-                  <th scope="row">{flight.flight}</th>
-                  <td>{flight.launchTag}</td>
-                  <td className="ls-num">{flight.launchCode}</td>
-                  <td>
-                    <Badge tone={flight.success ? "nominal" : "critical"}>{flight.success ? "Success" : "Non-success"}</Badge>
-                  </td>
-                  <td>{flight.note || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mt-3">
+          <LabDataGrid
+            className="dr-table"
+            rowData={program.flights}
+            columnDefs={flightColumns}
+            floatingFilters
+            quickFilter
+            csvExport
+            csvFileName={`${program.id}-flight-history.csv`}
+            ariaLabel="Program flight histories"
+            getRowId={(flight) => `${program.id}-${flight.launchTag}-${flight.n}`}
+            getRowClass={(flight) => (flight.success ? undefined : "is-fail")}
+          />
         </div>
       </section>
 
@@ -327,71 +507,15 @@ export function DemRelPlannerPage() {
             style={{ width: `${Math.max(0, Math.min(100, systemLcb * 100))}%` }}
           />
         </div>
-        <div className="dr-qual ls-table-wrap">
-          <table className="ls-table">
-            <thead>
-              <tr>
-                <th scope="col">Subsystem</th>
-                <th scope="col">Test</th>
-                <th scope="col">Completed</th>
-                <th scope="col">Progress</th>
-                <th scope="col">LCB</th>
-                <th scope="col">Links</th>
-              </tr>
-            </thead>
-            <tbody>
-              {qualRows.map((row) => {
-                const scenePath = pathForSceneId(row.dynamicsSceneId);
-                const pct = Math.max(0, Math.min(100, (row.done / Math.max(1, row.target)) * 100));
-                return (
-                  <tr key={row.id} className={row.ready ? "is-selected" : undefined}>
-                    <th scope="row">
-                      <div className="flex items-center gap-1.5">
-                        <span>{row.name}</span>
-                        <InfoTip label={`About ${row.name}`} title={row.name}>
-                          <p>{row.explanation}</p>
-                          <p>{row.standardNote}</p>
-                        </InfoTip>
-                      </div>
-                    </th>
-                    <td>{humanizeToken(row.testType)}</td>
-                    <td className="min-w-[180px]">
-                      <LabSlider
-                        label={row.unit}
-                        valueText={`${row.done}/${row.target}`}
-                        value={row.done}
-                        min={0}
-                        max={Math.max(row.target * 2, 12)}
-                        step={1}
-                        ariaLabel={`${row.name} completed tests`}
-                        onChange={(value) => setCompleted((current) => ({ ...current, [row.id]: value }))}
-                      />
-                    </td>
-                    <td className="min-w-[120px]">
-                      <div className="h-2 overflow-hidden rounded-full bg-[rgba(245,245,245,0.08)]">
-                        <div
-                          className={row.ready ? "h-full bg-[#34d399]" : "h-full bg-[#e2a43a]"}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </td>
-                    <td className="ls-num">{formatReliability(row.lcb)}</td>
-                    <td>
-                      <div className="flex flex-col gap-1">
-                        <a className="text-[12px] text-[#5cb8e4] no-underline" href={scenePath} onClick={(event) => follow(event, scenePath)}>
-                          Dynamics scene
-                        </a>
-                        <a className="text-[12px] text-[#5cb8e4] no-underline" href={row.labPath} onClick={(event) => follow(event, row.labPath)}>
-                          Fault tree
-                        </a>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <LabDataGrid
+          className="dr-qual"
+          rowData={qualRows}
+          columnDefs={qualColumns}
+          ariaLabel="Qualification readiness matrix"
+          getRowId={(row) => row.id}
+          getRowClass={(row) => (row.ready ? "is-selected" : undefined)}
+          rowHeight={78}
+        />
       </section>
     </LabShell>
   );

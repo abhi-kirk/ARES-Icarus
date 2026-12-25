@@ -20,17 +20,22 @@ import {
   type MaterialCategoryFilter,
   type MaterialRecord,
   type MaterialsFile,
+  type QualFactor,
   type QualStandardsFile,
   type StrengthMetric,
 } from "../lab/materialsTypes";
 import { BASIC_EVENTS } from "../lab/rocketTreeData";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
+import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
+import type { CustomCellRendererProps } from "ag-grid-react";
 import { follow } from "../route";
 
 type LoadState =
   | { status: "loading" }
   | { status: "missing" }
   | { status: "ready"; materials: MaterialsFile; standards: QualStandardsFile };
+
+type QualFactorRow = QualFactor & { standardId: string; standardTitle: string };
 
 function eventName(id: string): string {
   return BASIC_EVENTS.find((event) => event.id === id)?.name ?? humanizeToken(id);
@@ -105,6 +110,55 @@ export function MaterialsCatalogPage() {
   const factorRows = useMemo(
     () => filterQualFactors(standards, standardId, standardQuery),
     [standards, standardId, standardQuery],
+  );
+  const factorColumns = useMemo<LabGridColumn<QualFactorRow>[]>(
+    () => [
+      {
+        headerName: "Standard",
+        minWidth: 150,
+        valueGetter: (params) =>
+          params.data?.standardId === "NASA-STD-5012" ? "NASA-STD-5012C" : (params.data?.standardId ?? "—"),
+      },
+      {
+        headerName: "Factor",
+        field: "name",
+        minWidth: 240,
+        valueGetter: (params) => params.data?.name?.trim() || "—",
+      },
+      {
+        headerName: "Value",
+        minWidth: 110,
+        cellClass: "ls-num",
+        valueGetter: (params) => (params.data ? formatFactorValue(params.data.value) : "—"),
+      },
+      {
+        headerName: "Context",
+        field: "context",
+        minWidth: 280,
+        flex: 2,
+        valueGetter: (params) => params.data?.context?.trim() || "—",
+      },
+      {
+        headerName: "Source",
+        minWidth: 100,
+        valueGetter: (params) => (params.data?.source_url ? "PDF" : "—"),
+        cellRenderer: (params: CustomCellRendererProps<QualFactorRow>) => {
+          const url = params.data?.source_url;
+          if (!url) return "—";
+          return (
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Badge tone="accent">PDF</Badge>
+            </a>
+          );
+        },
+      },
+    ],
+    [],
   );
   const pointCount = materials.reduce((sum, material) => sum + material.temperature_curve.length, 0);
 
@@ -354,34 +408,16 @@ export function MaterialsCatalogPage() {
                 placeholder="Search factors"
               />
             </div>
-            <div className="ls-table-wrap">
-              <table className="mat-qual ls-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Standard</th>
-                    <th scope="col">Factor</th>
-                    <th scope="col">Value</th>
-                    <th scope="col">Context</th>
-                    <th scope="col">Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {factorRows.map((factor) => (
-                    <tr key={`${factor.standardId}-${factor.name}`}>
-                      <td>{factor.standardId === "NASA-STD-5012" ? "NASA-STD-5012C" : factor.standardId}</td>
-                      <th scope="row">{factor.name}</th>
-                      <td className="ls-num">{formatFactorValue(factor.value)}</td>
-                      <td>{factor.context}</td>
-                      <td>
-                        <a href={factor.source_url} target="_blank" rel="noreferrer">
-                          <Badge tone="accent">PDF</Badge>
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <LabDataGrid
+              className="mat-qual"
+              rowData={factorRows}
+              columnDefs={factorColumns}
+              floatingFilters
+              csvExport
+              csvFileName="qualification-factors.csv"
+              ariaLabel="Qualification standards factors"
+              getRowId={(factor) => `${factor.standardId}-${factor.name}`}
+            />
             <p className="mt-2 font-mono text-[12px] tabular-nums text-[#94a3b8]">
               {factorRows.length} of {qualFactorCount(standards)} factors match this filter.
             </p>

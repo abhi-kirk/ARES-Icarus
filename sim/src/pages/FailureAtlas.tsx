@@ -17,6 +17,8 @@ import {
   type FailureAtlasFile,
 } from "../lab/failureTypes";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
+import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
+import type { CustomCellRendererProps } from "ag-grid-react";
 
 async function fetchFailureAtlas(): Promise<FailureAtlasFile | null> {
   const response = await fetch("/lab-data/failure_atlas.json");
@@ -58,7 +60,61 @@ export function FailureAtlasPage() {
   const subsystems = useMemo(() => uniqueSorted(events.map((event) => event.subsystem)), [events]);
   const selected = selectedId ? (filtered.find((event) => event.event_id === selectedId) ?? null) : null;
   const decadeOption = useMemo(() => (filtered.length ? failuresByDecadeOption(filtered) : null), [filtered]);
-  const visibleRows = filtered.slice(0, 180);
+  const atlasColumns = useMemo<LabGridColumn<FailureAtlasEvent>[]>(
+    () => [
+      {
+        headerName: "Tag",
+        field: "launch_tag",
+        minWidth: 120,
+        cellStyle: { color: "#5cb8e4" },
+      },
+      {
+        headerName: "Date",
+        minWidth: 118,
+        cellClass: "ls-num",
+        valueGetter: (params) => missing(params.data?.date),
+      },
+      {
+        headerName: "Vehicle",
+        minWidth: 140,
+        valueGetter: (params) => missing(params.data?.vehicle),
+      },
+      {
+        headerName: "Outcome",
+        minWidth: 120,
+        valueGetter: (params) => humanizeToken(String(params.data?.atlas_regime ?? "")),
+      },
+      {
+        headerName: "Fail code",
+        minWidth: 120,
+        cellClass: "ls-num",
+        valueGetter: (params) => humanizeToken(params.data?.gcat_fail_code),
+      },
+      {
+        headerName: "Subsystem",
+        minWidth: 150,
+        valueGetter: (params) => humanizeToken(params.data?.subsystem),
+      },
+      {
+        headerName: "Phase",
+        minWidth: 130,
+        valueGetter: (params) => humanizeToken(params.data?.flight_phase),
+      },
+      {
+        headerName: "Confidence",
+        minWidth: 120,
+        valueGetter: (params) => humanizeToken(String(params.data?.confidence ?? "")),
+      },
+      {
+        headerName: "Report",
+        minWidth: 110,
+        valueGetter: (params) => (params.data?.investigation_url ? "Report" : "—"),
+        cellRenderer: (params: CustomCellRendererProps<FailureAtlasEvent>) =>
+          params.data?.investigation_url ? <Badge tone="nominal">Report</Badge> : <span className="text-[#64748b]">—</span>,
+      },
+    ],
+    [],
+  );
 
   useEffect(() => {
     if (!selectedId) return;
@@ -357,64 +413,17 @@ export function FailureAtlasPage() {
             </p>
           ) : (
             <div className="relative">
-              <div className="ls-table-wrap max-h-[min(760px,calc(100dvh-10rem))] overflow-auto">
-                <table className="ls-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Tag</th>
-                      <th scope="col">Date</th>
-                      <th scope="col">Vehicle</th>
-                      <th scope="col">Outcome</th>
-                      <th scope="col">Fail code</th>
-                      <th scope="col">Subsystem</th>
-                      <th scope="col">Phase</th>
-                      <th scope="col">Confidence</th>
-                      <th scope="col">Report</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleRows.map((event) => (
-                      <tr
-                        key={event.event_id}
-                        className={selected?.event_id === event.event_id ? "is-selected cursor-pointer" : "cursor-pointer"}
-                        onClick={() => setSelectedId((prev) => (prev === event.event_id ? null : event.event_id))}
-                      >
-                        <th scope="row">
-                          <button
-                            type="button"
-                            className="whitespace-nowrap border-0 bg-transparent p-0 text-left font-[inherit] text-[#5cb8e4]"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedId((prev) => (prev === event.event_id ? null : event.event_id));
-                            }}
-                          >
-                            {event.launch_tag}
-                          </button>
-                        </th>
-                        <td className="ls-num">{missing(event.date)}</td>
-                        <td>{missing(event.vehicle)}</td>
-                        <td>{humanizeToken(String(event.atlas_regime))}</td>
-                        <td className="ls-num">{humanizeToken(event.gcat_fail_code)}</td>
-                        <td>{humanizeToken(event.subsystem)}</td>
-                        <td>{humanizeToken(event.flight_phase)}</td>
-                        <td>{humanizeToken(String(event.confidence))}</td>
-                        <td>
-                          {event.investigation_url ? (
-                            <Badge tone="nominal">Report</Badge>
-                          ) : (
-                            <span className="text-[#64748b]">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {filtered.length > visibleRows.length ? (
-                  <p className="m-0 px-3 py-2 text-[12px] text-[#94a3b8]">
-                    Showing {visibleRows.length} of {filtered.length} filtered events. Click any row for details, or narrow the filters.
-                  </p>
-                ) : null}
-              </div>
+              <LabDataGrid
+                rowData={filtered}
+                columnDefs={atlasColumns}
+                floatingFilters
+                csvExport
+                csvFileName="failure-atlas.csv"
+                ariaLabel="Filtered mishap events"
+                getRowId={(event) => event.event_id}
+                selectedRowId={selected?.event_id ?? null}
+                onRowClick={(event) => setSelectedId((prev) => (prev === event.event_id ? null : event.event_id))}
+              />
               {selected ? <MishapCard event={selected} onClose={() => setSelectedId(null)} /> : null}
             </div>
           )}

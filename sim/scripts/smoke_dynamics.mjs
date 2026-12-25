@@ -37,6 +37,7 @@ const EXTRA_PAGES = [
   { id: "faults", chapter: "site", path: "/simulator/faults", kind: "faults" },
   { id: "reuse", chapter: "site", path: "/simulator/reuse", kind: "reuse" },
   { id: "lab", chapter: "site", path: "/lab", kind: "lab" },
+  { id: "fleet", chapter: "site", path: "/lab/fleet", kind: "fleet" },
   { id: "atlas", chapter: "site", path: "/lab/failures", kind: "atlas" },
   { id: "systems", chapter: "site", path: "/lab/systems", kind: "systems" },
   { id: "demrel", chapter: "site", path: "/lab/demrel", kind: "demrel" },
@@ -398,6 +399,16 @@ async function inspectPage(page, target, viewport) {
           }
         }
       }
+      if (kind === "fleet") {
+        const charts = [...document.querySelectorAll(".chart canvas")];
+        if (charts.length < 3) failures.push(`fleet health expected 3 charts, found ${charts.length}`);
+        for (const canvas of charts) {
+          const box = canvas.getBoundingClientRect();
+          if (!(box.width > 80 && box.height > 60)) {
+            failures.push(`fleet health chart canvas too small: ${Math.round(box.width)}x${Math.round(box.height)}`);
+          }
+        }
+      }
       if (kind === "graph") {
         const charts = [...document.querySelectorAll(".rpl-sigma-container canvas")];
         if (!document.querySelector(".rpl-inspect")) failures.push("RPL inspector is missing");
@@ -646,6 +657,16 @@ async function visitTarget(browser, baseUrl, target, viewport, mobile) {
               if (loading) return false;
               const charts = [...document.querySelectorAll(".mat-chart canvas")];
               if (charts.length < 2) return false;
+              return charts.every((chart) => {
+                const box = chart.getBoundingClientRect();
+                return box.width > 80 && box.height > 60;
+              });
+            }
+            if (kind === "fleet") {
+              const h1 = document.querySelector("h1")?.textContent?.trim() || "";
+              if (!h1 || h1 === "Loading") return false;
+              const charts = [...document.querySelectorAll(".chart canvas")];
+              if (charts.length < 3) return false;
               return charts.every((chart) => {
                 const box = chart.getBoundingClientRect();
                 return box.width > 80 && box.height > 60;

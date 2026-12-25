@@ -43,7 +43,8 @@ Read this skill before designing, refactoring, or adding any UI surface under `s
 
 - **Framework & Data**: React 19, TypeScript, **Tailwind CSS v4** (`@tailwindcss/vite`), **`@tanstack/react-query`** for all async `/api/lab/*` and `/lab-data/*` fetches (with caching & zero flicker), **Radix UI** (`@radix-ui/react-popover`, `@radix-ui/react-tooltip`, `@radix-ui/react-tabs`), **Lucide React** icons.
 - **Large Network / Knowledge Graphs**: **`sigma`** (WebGL rendering + Canvas2D hover labels) + **`graphology`** + **`graphology-layout-forceatlas2`** + **`graphology-communities-louvain`** + **`d3`** (`hsl`, `randomLcg` for seeded cluster palettes).
-- **Bespoke Hierarchical / Interactive Visuals**: **`d3` v7** (`d3-hierarchy`, `d3-tree`, `d3-partition`, `d3-arc`, `d3-zoom`, `d3-transition`, `d3-scale`) for interactive Fault Trees, Zoomable Sunbursts, and Thermal Operating Envelopes.
+- **Bespoke Hierarchical / Interactive Visuals**: **`d3` v7** (`d3-hierarchy`, `d3-tree`, `d3-partition`, `d3-arc`, `d3-zoom`, `d3-transition`, `d3-scale`) for interactive Fault Trees, Zoomable Sunbursts, Fleet Reuse Matrices, and Thermal Operating Envelopes.
+- **Data Tables**: **`ag-grid-react` + `ag-grid-community`** (MIT free tier) via the shared dark-themed `<LabDataGrid>` wrapper (`sim/src/lab/ui/LabDataGrid.tsx`). Never write new raw HTML `<table>` elements for multi-column Lab datasets.
 - **Standard Quantitative Plots**: **`echarts` v6** (`ChartView`) for time-series telemetry, multi-flight overlays, scatter clouds, Bayesian PDFs, Crow-AMSAA growth curves, and strength-vs-temperature curves.
 - **3D Stages (Frozen Aesthetics)**: Three.js / React Three Fiber (`Dynamics`, `Simulator`, `Landing`) — never alter frozen 3D visual aesthetics or C++ solver tolerances.
 

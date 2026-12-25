@@ -17,6 +17,7 @@ import {
   searchRplNodes,
   shortestPath,
   type RplGraph,
+  type RplHub,
   type RplNode,
   type RplNodeKind,
 } from "../lab/rplGraph";
@@ -27,6 +28,8 @@ import {
   type RplColorScheme,
 } from "../lab/RplSigmaCanvas";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
+import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
+import type { CustomCellRendererProps } from "ag-grid-react";
 import { follow } from "../route";
 import type { SceneId } from "../scenes/types";
 
@@ -60,6 +63,13 @@ function formatBridgeScore(value: number, maxVal: number): string {
 function formatCount(value: number): string {
   return value.toLocaleString("en-US");
 }
+
+type HubTableRow = RplHub & {
+  category: string;
+  entity: string;
+  bridgeScore: number;
+  barPct: number;
+};
 
 async function fetchFullRpl(): Promise<RplGraph | null> {
   const response = await fetch("/lab-data/rpl_full.json");
@@ -126,6 +136,79 @@ export function RplGraphExplorerPage() {
   const maxBetweenness = useMemo(
     () => Math.max(0.0001, ...hubs.map((h) => (Number.isFinite(h.betweenness) ? h.betweenness : 0))),
     [hubs],
+  );
+  const hubRows = useMemo<HubTableRow[]>(
+    () =>
+      hubs.map((row) => ({
+        ...row,
+        entity: humanizeToken(row.label),
+        category: humanizeToken(row.kind),
+        bridgeScore: Number(formatBridgeScore(row.betweenness, globalMaxBetweenness)),
+        barPct: Math.min(100, Math.max(4, (row.betweenness / maxBetweenness) * 100)),
+      })),
+    [hubs, globalMaxBetweenness, maxBetweenness],
+  );
+  const hubColumns = useMemo<LabGridColumn<HubTableRow>[]>(
+    () => [
+      {
+        headerName: "Entity",
+        field: "entity",
+        minWidth: 220,
+        wrapText: true,
+        autoHeight: true,
+        cellRenderer: (params: CustomCellRendererProps<HubTableRow>) => {
+          const row = params.data;
+          if (!row) return "—";
+          return (
+            <span className="rpl-table-btn">
+              <span
+                className="rpl-dot"
+                style={{ background: RPL_KIND_COLORS[row.kind] ?? "#94a3b8" }}
+                aria-hidden="true"
+              />
+              <span>{row.entity}</span>
+            </span>
+          );
+        },
+      },
+      {
+        headerName: "Category",
+        field: "category",
+        minWidth: 160,
+        wrapText: true,
+        autoHeight: true,
+        cellRenderer: (params: CustomCellRendererProps<HubTableRow>) =>
+          params.data ? <Badge tone="neutral">{params.data.category}</Badge> : "—",
+      },
+      {
+        headerName: "Connections",
+        field: "degree",
+        minWidth: 130,
+        cellClass: "ls-num",
+        filter: "agNumberColumnFilter",
+        valueFormatter: (params) => (typeof params.value === "number" ? formatCount(params.value) : "—"),
+      },
+      {
+        headerName: "Bridge Score (0–100)",
+        field: "bridgeScore",
+        minWidth: 180,
+        cellClass: "ls-num",
+        filter: "agNumberColumnFilter",
+        cellRenderer: (params: CustomCellRendererProps<HubTableRow>) => {
+          const row = params.data;
+          if (!row) return "—";
+          return (
+            <div className="rpl-bar-cell">
+              <span>{row.bridgeScore}</span>
+              <span className="rpl-bar-track" aria-hidden="true">
+                <span className="rpl-bar-fill" style={{ width: `${row.barPct}%` }} />
+              </span>
+            </div>
+          );
+        },
+      },
+    ],
+    [],
   );
 
   const selectedNode = selectedId ? (graph.nodeById.get(selectedId) ?? null) : null;
@@ -615,53 +698,15 @@ export function RplGraphExplorerPage() {
           />
         </div>
 
-        <div className="ls-table-wrap">
-          <table className="rpl-table ls-table">
-            <thead>
-              <tr>
-                <th scope="col">Entity</th>
-                <th scope="col">Category</th>
-                <th scope="col">Connections</th>
-                <th scope="col">Bridge score</th>
-              </tr>
-            </thead>
-            <tbody>
-              {hubs.map((row) => {
-                const barPct = Math.min(100, Math.max(4, (row.betweenness / maxBetweenness) * 100));
-                return (
-                  <tr
-                    key={row.id}
-                    className={row.id === selectedId ? "is-selected" : undefined}
-                    onClick={() => focusAndFly(row.id)}
-                  >
-                    <th scope="row">
-                      <button type="button" className="rpl-table-btn" onClick={() => focusAndFly(row.id)}>
-                        <span
-                          className="rpl-dot"
-                          style={{ background: RPL_KIND_COLORS[row.kind] ?? "#94a3b8" }}
-                          aria-hidden="true"
-                        />
-                        <span>{humanizeToken(row.label)}</span>
-                      </button>
-                    </th>
-                    <td>
-                      <Badge tone="neutral">{humanizeToken(row.kind)}</Badge>
-                    </td>
-                    <td className="ls-num">{formatCount(row.degree)}</td>
-                    <td className="ls-num">
-                      <div className="rpl-bar-cell">
-                        <span>{formatBridgeScore(row.betweenness, globalMaxBetweenness)}</span>
-                        <span className="rpl-bar-track" aria-hidden="true">
-                          <span className="rpl-bar-fill" style={{ width: `${barPct}%` }} />
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <LabDataGrid
+          className="rpl-table"
+          rowData={hubRows}
+          columnDefs={hubColumns}
+          ariaLabel="Key cross-domain hubs"
+          getRowId={(row) => row.id}
+          selectedRowId={selectedId}
+          onRowClick={(row) => focusAndFly(row.id)}
+        />
       </section>
     </LabShell>
   );

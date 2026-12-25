@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 function vendorChunk(id: string): string | undefined {
+  if (id.includes("/src/lab/ui/LabDataGrid")) return "lab-datagrid";
   if (!id.includes("node_modules")) return undefined;
   if (id.includes("/node_modules/echarts/") || id.includes("/node_modules/zrender/")) {
     return "vendor-echarts";
@@ -13,6 +14,9 @@ function vendorChunk(id: string): string | undefined {
   }
   if (id.includes("/node_modules/sigma/") || id.includes("/node_modules/graphology")) {
     return "vendor-sigma";
+  }
+  if (id.includes("/node_modules/ag-grid-community/") || id.includes("/node_modules/ag-grid-react/")) {
+    return "vendor-aggrid";
   }
   if (
     id.includes("/node_modules/three/") ||

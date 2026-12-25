@@ -7196,3 +7196,9 @@ body {
   background: rgba(92, 184, 228, 0.16);
   color: #e0f2fe;
 }
+
+.ag-cell .ls-badge {
+  line-height: 1.2;
+  padding: 0.16rem 0.5rem;
+  vertical-align: middle;
+}

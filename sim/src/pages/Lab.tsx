@@ -19,6 +19,8 @@ import type {
   OverlayFlight,
 } from "../lab/types";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
+import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
+import type { CustomCellRendererProps } from "ag-grid-react";
 
 type CatalogState =
   | { status: "loading" }
@@ -328,6 +330,91 @@ export function LabPage() {
       (flight) => flight.booster_touchdown_t_s !== null && flight.booster_max_alt_m !== null,
     ).length ?? 0;
 
+  const comparisonRows = useMemo(
+    () =>
+      selectedIds
+        .map((id) => falconFlights.find((item) => item.flight_id === id) ?? null)
+        .filter((flight): flight is CatalogFlight => flight !== null),
+    [falconFlights, selectedIds],
+  );
+  const comparisonColumns = useMemo<LabGridColumn<CatalogFlight>[]>(
+    () => [
+      {
+        headerName: "Flight",
+        field: "mission",
+        minWidth: 180,
+        wrapText: true,
+        autoHeight: true,
+        valueGetter: (params) => missing(params.data?.mission),
+      },
+      {
+        headerName: "Index",
+        minWidth: 90,
+        cellClass: "ls-num",
+        valueGetter: (params) => missing(params.data?.meta?.flight_index),
+      },
+      {
+        headerName: "Launch",
+        minWidth: 180,
+        cellClass: "ls-num",
+        valueGetter: (params) => missing(params.data?.launch_utc),
+      },
+      {
+        headerName: "Class",
+        minWidth: 140,
+        valueGetter: (params) =>
+          params.data?.meta?.mission_class ? humanizeToken(params.data.meta.mission_class) : "—",
+        cellRenderer: (params: CustomCellRendererProps<CatalogFlight>) =>
+          params.data?.meta?.mission_class ? <Badge>{humanizeToken(params.data.meta.mission_class)}</Badge> : "—",
+      },
+      {
+        headerName: "Landing",
+        minWidth: 110,
+        valueGetter: (params) => missing(params.data?.landing_type),
+      },
+      {
+        headerName: "Touchdown",
+        minWidth: 120,
+        cellClass: "ls-num",
+        valueGetter: (params) =>
+          params.data?.booster_touchdown_t_s !== null &&
+          params.data?.booster_touchdown_t_s !== undefined &&
+          Number.isFinite(params.data.booster_touchdown_t_s)
+            ? `${params.data.booster_touchdown_t_s.toFixed(1)} s`
+            : "—",
+      },
+      {
+        headerName: "Speed coverage",
+        minWidth: 140,
+        cellClass: "ls-num",
+        valueGetter: (params) =>
+          params.data?.meta?.cov_speed_pct !== null && params.data?.meta?.cov_speed_pct !== undefined
+            ? `${params.data.meta.cov_speed_pct.toFixed(1)}%`
+            : "—",
+      },
+      {
+        headerName: "Flags",
+        minWidth: 220,
+        wrapText: true,
+        autoHeight: true,
+        valueGetter: (params) =>
+          params.data?.meta?.flags?.length ? params.data.meta.flags.map((flag) => humanizeToken(flag)).join(", ") : "—",
+        cellRenderer: (params: CustomCellRendererProps<CatalogFlight>) => {
+          const flags = params.data?.meta?.flags;
+          if (!flags?.length) return "—";
+          return (
+            <div className="flex flex-wrap gap-1">
+              {flags.map((flag) => (
+                <Badge key={flag}>{humanizeToken(flag)}</Badge>
+              ))}
+            </div>
+          );
+        },
+      },
+    ],
+    [],
+  );
+
   function toggleFlight(id: string) {
     setSelectedIds((current) => {
       if (current.includes(id)) return current.filter((item) => item !== id);
@@ -566,53 +653,13 @@ export function LabPage() {
             </div>
           ) : null}
           {selectedIds.length > 0 ? (
-            <div className="ls-table-wrap mt-3">
-              <table className="ls-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Flight</th>
-                    <th scope="col">Index</th>
-                    <th scope="col">Launch</th>
-                    <th scope="col">Class</th>
-                    <th scope="col">Landing</th>
-                    <th scope="col">Touchdown</th>
-                    <th scope="col">Speed coverage</th>
-                    <th scope="col">Flags</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedIds.map((id) => {
-                    const flight = falconFlights.find((item) => item.flight_id === id);
-                    if (!flight) return null;
-                    return (
-                      <tr key={id}>
-                        <th scope="row">{flight.mission}</th>
-                        <td className="ls-num">{missing(flight.meta?.flight_index)}</td>
-                        <td className="ls-num">{missing(flight.launch_utc)}</td>
-                        <td>{flight.meta?.mission_class ? <Badge>{humanizeToken(flight.meta.mission_class)}</Badge> : "—"}</td>
-                        <td>{missing(flight.landing_type)}</td>
-                        <td className="ls-num">
-                          {flight.booster_touchdown_t_s !== null && Number.isFinite(flight.booster_touchdown_t_s)
-                            ? `${flight.booster_touchdown_t_s.toFixed(1)} s`
-                            : "—"}
-                        </td>
-                        <td className="ls-num">
-                          {flight.meta?.cov_speed_pct !== null && flight.meta?.cov_speed_pct !== undefined
-                            ? `${flight.meta.cov_speed_pct.toFixed(1)}%`
-                            : "—"}
-                        </td>
-                        <td>
-                          <div className="flex flex-wrap gap-1">
-                            {flight.meta?.flags?.length
-                              ? flight.meta.flags.map((flag) => <Badge key={flag}>{humanizeToken(flag)}</Badge>)
-                              : "—"}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="mt-3">
+              <LabDataGrid
+                rowData={comparisonRows}
+                columnDefs={comparisonColumns}
+                ariaLabel="Selected Falcon flights"
+                getRowId={(flight) => flight.flight_id}
+              />
             </div>
           ) : null}
         </section>

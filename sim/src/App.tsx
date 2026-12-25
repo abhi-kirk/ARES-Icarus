@@ -11,6 +11,7 @@ const DynamicsModel = lazy(() => import("./pages/DynamicsModel").then((mod) => (
 const CoastLook = lazy(() => import("./pages/CoastLook").then((mod) => ({ default: mod.CoastLook })));
 const SimulatorPage = lazy(() => import("./pages/Simulator").then((mod) => ({ default: mod.SimulatorPage })));
 const LabPage = lazy(() => import("./pages/Lab").then((mod) => ({ default: mod.LabPage })));
+const FleetHealthPage = lazy(() => import("./pages/FleetHealth").then((mod) => ({ default: mod.FleetHealthPage })));
 const FailureAtlasPage = lazy(() => import("./pages/FailureAtlas").then((mod) => ({ default: mod.FailureAtlasPage })));
 const SystemsFaultTreePage = lazy(() =>
   import("./pages/SystemsFaultTree").then((mod) => ({ default: mod.SystemsFaultTreePage })),
@@ -40,12 +41,13 @@ export function App() {
   const coast = path === "/simulator/coast";
   const faults = path === "/simulator/faults";
   const reuse = path === "/simulator/reuse";
+  const fleet = path === "/lab/fleet";
   const atlas = path === "/lab/failures";
   const systems = path === "/lab/systems";
   const demrel = path === "/lab/demrel";
   const materials = path === "/lab/materials";
   const graph = path === "/lab/graph";
-  const lab = path === "/lab" || atlas || systems || demrel || materials || graph;
+  const lab = path === "/lab" || fleet || atlas || systems || demrel || materials || graph;
   const simulator = path === "/simulator" || coast;
   const dynamics = !simulator && !faults && !reuse && !lab && (isDynamicsPath(path) || redirectForPath(path) !== null);
   const [asking, setAsking] = useState(false);
@@ -61,7 +63,9 @@ export function App() {
   }, [path]);
 
   useEffect(() => {
-    document.title = atlas
+    document.title = fleet
+      ? "Icarus · Fleet health"
+      : atlas
       ? "Icarus · Failure atlas"
       : systems
         ? "Icarus · Subsystem fault tree"
@@ -82,7 +86,7 @@ export function App() {
             : dynamics
               ? "Icarus · Rocket Dynamics"
               : "Icarus";
-  }, [atlas, demrel, dynamics, faults, graph, lab, materials, reuse, simulator, systems]);
+  }, [atlas, demrel, dynamics, faults, fleet, graph, lab, materials, reuse, simulator, systems]);
 
   const stage = dynamics || simulator;
   const interior = stage || lab || faults || reuse;
@@ -97,7 +101,9 @@ export function App() {
       />
       <ErrorBoundary resetKey={path}>
         <Suspense fallback={faults ? <FaultMatrixFallback /> : <RouteFallback />}>
-          {atlas ? (
+          {fleet ? (
+            <FleetHealthPage />
+          ) : atlas ? (
             <FailureAtlasPage />
           ) : systems ? (
             <SystemsFaultTreePage />
