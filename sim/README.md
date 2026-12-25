@@ -1,39 +1,47 @@
 # Icarus-S
 
-The public side of Icarus, at [icarus-arc.com](https://icarus-arc.com). One argument, told in scenes: how a rocket comes down.
+The web workbench for Icarus, deployed at [icarus-arc.com](https://icarus-arc.com). Three connected workspaces: **Rocket Dynamics**, **Simulator**, and **Lab**.
 
-A scene is a picture you can move and a chart drawn from the same samples. The page holds the numbers. Ask opens over the picture. The writing stays put. A reply can move the time, or ask for a series that is already in the buffer. It does not invent rows.
+## Rocket Dynamics (`/dynamics`)
 
-## Rocket Dynamics
+Twelve chapters, 53 interactive scenes, one shared clock. Part I covers state, feedback loops, frequency response, gravity turns, vehicle dynamics, optimal descent, and propellant mechanics. Part II covers rocket reliability and physics of failure: structural loads, fatigue, Weibull analysis, fault-tree systems, and residual diagnostics.
 
-Twelve chapters, one clock. The state is the first four scenes.
+Every scene pairs an interactive 3D stage with live ECharts plots, equations, and a tiered Q&A card graded by Grok. Clicking **Ask** opens an assistant over the scene that can inspect the active plot, move the simulation clock, or overlay additional channels.
 
-The spring. A mass hangs from a spring with the damper open. Height from the rest point is the state, and the rate is how fast that height is changing. At the top of the swing, and again at the bottom, the mass turns around and the rate is zero.
+Requests to `/api/tutor`, `/api/chat`, and `/api/flight` require a one-hour HttpOnly session cookie minted by `POST /api/session` after a Cloudflare Turnstile check (`ICARUS_SESSION_SECRET`). Rate limits and daily caps live in `src/allowance.ts`, enforced by the SQLite-backed `Gate` Durable Object (`worker/gate.ts`). Feedback posts to `POST /api/feedback` (stored in Supabase via a write-only role). Security headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) are enforced identically on Worker responses and static assets (`public/_headers`, verified by `worker/parity.test.mjs`).
 
-The step. The spring force sets the rate, and each step adds that rate times the time step before holding the new height. The wire box is the true height and the gold mass is the step. A coarse step feeds energy in, so the gold mass swings wider.
+## Simulator (`/simulator`)
 
-The burn. Thrust stays constant while the tank empties, so the acceleration climbs, and at four seconds the thrust stops.
+Live 6-DOF powered descent and landing console backed by the Fly.io C++ engine (`engine/` `IcarusStream`):
+- **`/simulator`**: Earth hop, Moon divert, recorded orbital climb and hot belly-first entry, selectable controllers (`PID`, `LTV-MPC`, `SCvx`), mid-burn hardware fault injection (`thrust_drop`, `gimbal_stuck`, `gimbal_rate`, `cg_shift`), and 15-state MEKF navigation with configurable sensor noise and altimeter dropout.
+- **`/simulator/faults`**: 207-run survival matrix and fault-onset vs. severity heatmaps with one-click deep links into live `/simulator` runs.
+- **`/simulator/reuse`**: Deterministic 30-flight booster reuse & refurbishment explorer comparing run-to-failure, fixed-interval, and residual-gated policies.
 
-The engine. The command jumps and the engine follows, but the thrust cannot pass 50 N.
+## Lab (`/lab/*`)
 
-Under the title, that column scrolls: the equations, then an Icarus Q&A card with beginner, intermediate, and advanced questions. A typed answer is graded by Grok. Ask can move the time or plot a series. When the reader asks for help with a card question, Ask explains it and says whether an answer they offer holds.
+Seven reliability engineering modules sharing a unified matte-aerospace dark shell (`src/lab/ui/`), React Query data fetching, D3/Sigma/ECharts visualizations, AG Grid Community tables (`LabDataGrid`), and a floating **Ask Icarus** assistant (`src/chat/LabChatDock.tsx`, `POST /api/chat` in `mode: "lab"`):
 
-Play runs that clock in real time. The live chart draws only as far as the picture has gone. A chart the conversation asks for draws the whole run, with the same time marked.
+- **`/lab` (Flight Records)**: 668 private 1 Hz webcast telemetry entries (`GET /api/lab/flights` from D1, `GET /api/lab/flights/:id/series` from R2 with `ETag`/`304`): 620 Falcon 9 booster returns, 16 Starship flights (`IFT-1`–`Flight 16`), 20 New Shepard, 7 Electron, 3 New Glenn, 1 Firefly Alpha, and a 549-booster Falcon landing cloud.
+- **`/lab/fleet` (Fleet Health)**: D3 booster reuse matrix, dynamic-pressure & Sutton-Graves thermal load proxies, interactive Miner damage & Weibull wear-out curves, ASDS vs. RTLS entry severity, plus empirical Falcon 9 Block 5 Kaplan-Meier survival and 2018–2026 turnaround cadence charts (`survival_study.json`).
+- **`/lab/failures` (Failure Atlas)**: 2,853 GCAT & Launch Library 2 losses with a D3 zoomable sunburst, decade breakdown, AG Grid table, and floating forensic drawer backed by 97 primary-source investigation dossiers (`failure_atlas.json`, `forensic_lessons.json`).
+- **`/lab/systems` (Fault Tree & DFMEA)**: Collapsible D3 32-event methalox fault tree (exact MOCUS cut sets, Birnbaum / Fussell-Vesely / RAW importance, common-cause β, fault injection) linked 1:1 with a 32-row Aerospace DFMEA.
+- **`/lab/demrel` (DemRel)**: Clopper-Pearson zero-failure test sizing, Beta-Binomial updating, Crow-AMSAA growth curves (`public/data/demrel_history.json`), and qualification readiness matrix.
+- **`/lab/materials` (Materials)**: D3 cryogenic-to-hot operating envelope (4 K–1,200 K), 24 cited alloys and composites (`materials.json`), LOX/H₂ compatibility & fracture toughness profiles (`materials_reliability_props.json`), and 7 NASA/SMC qualification standards (`qual_standards.json`).
+- **`/lab/graph` (Reliability Graph)**: 5,548-entity / 17,843-relationship Launch Reliability Graph (`rpl_full.json`) rendered with Sigma + Graphology (ForceAtlas2 + community clustering), live search injection, shortest-path tracing, and floating inspector drawer.
 
-The home page is the name, the two doors, and a vertical takeoff and landing beside them. The booster leaves the top of the screen and comes back to the pad. Both doors open. Rocket Dynamics continues from this page through the loop, the frequency, the turn, the vehicle, the best descent, the propellant, the loads, the fatigue, the Weibull, the systems, and the diagnostics.
+Analytical Lab datasets are served through `GET /api/lab/datasets/:name` from R2 (`datasets/*`) with `ETag`/`304` revalidation and Cloudflare Access JWT gating on private rows and datasets.
 
-The questions and Ask call the Worker. The Grok key is the secret `GROK_API_KEY`. The page gets a one-hour cookie from `POST /api/session` after a Turnstile check, signed with `ICARUS_SESSION_SECRET`. `/api/tutor`, `/api/chat`, and `/api/flight` refuse a call that does not carry it. There is no login. The caps for Asks, questions, landings, feedback, and the daily Grok total are in `src/allowance.ts`. One landing runs at a time. Feedback in the top bar posts the note and an optional email to `POST /api/feedback`. The Worker stores that row in Supabase and the page does not show it again. The Worker secrets are `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_FEEDBACK_KEY`. The last one is a token for the `icarus_writer` role in the Astra database, which can insert into `icarus_feedback` and cannot read. Page views go to Cloudflare Web Analytics. An Ask, a question, or a landing that passes the cap writes one count to the `icarus_api` dataset, apart from those page views. The pages refuse to be framed. Scripts are limited to this site, the Turnstile check, and the analytics beacon.
+## Run, Test & Deploy
 
-## Simulator
+```bash
+cd sim
+npm run dev          # local Vite + Cloudflare Worker at http://127.0.0.1:5174/
+npm run test         # 190 unit & Worker API tests
+npx tsc --noEmit     # strict TypeScript check
+npm run build        # production client + Worker bundle
+npm run build:rpl    # rebuild Launch Reliability Graph from local .cache/ extracts
+```
 
-Earth opens on the climb that starts when the booster leaves: 100 km, 2.0 km/s, flight path 23.5°, with 5,000 kg of fuel. The booster starts stacked on the tail and slides straight aft over the first 12 seconds. The plume is the same jet as the landing. The engine cuts off near 200 km and 7,700 m/s. Return is the fall from 120 km at 7.6 km/s. The windward side takes the air until 2 km/s, then the nose swings onto the velocity, the engines light, and the hop laws finish the landing. Landing is that hop on its own. Drop starts over the pad. Divert starts 70 m downrange and 40 m to the side. The Moon is that divert, with no air and a pad that stays put. PID, MPC, and SCvx fly the landing. The climb and the return play recorded flights, because a request from the page is still clamped into a hop.
+Copy `.dev.vars.example` to `.dev.vars` and fill in `GROK_API_KEY`, `ICARUS_SESSION_SECRET`, `FLIGHT_TOKEN`, Turnstile keys, and Supabase keys for local chat, Q&A, feedback, and live landings. Set `LAB_DEV_BYPASS_AUTH=1` in `.dev.vars` only on local development machines to browse private D1/R2 Lab rows without an Access JWT.
 
-The left panel is the case. The right panel is the plots. On the climb and the return the top plot is altitude in kilometers, and the return also draws the heat rate, sqrt(rho) times speed cubed. The landing plots stay in meters: altitude, range, thrust, and vertical speed. Drag the picture to look around. Scroll zooms. Command-drag, Shift-drag, and the right button pan.
-
-## Lab
-
-`/lab` reads the flight catalog from `GET /api/lab/flights` and each series from `GET /api/lab/flights/:id/series`. D1 holds the catalog, R2 holds the compact 1 Hz JSON, and a private row stays hidden until Cloudflare Access verifies. Locally, run `python3 .cache/export_lab_fleet.py` and then `node scripts/seed_lab_local.mjs --all` after the landing-cloud export sits in `.cache/flight-records-export/`. `--limit N` seeds a short Falcon subset for a smoke check. The default seed marks those rows private. Set `LAB_DEV_BYPASS_AUTH=1` in `.dev.vars` only on this laptop when you need the private catalog without an Access JWT.
-
-## Run
-
-From this folder, `npm run dev` serves http://127.0.0.1:5174/. Copy `.dev.vars.example` to `.dev.vars` and fill in `GROK_API_KEY`, `ICARUS_SESSION_SECRET`, `FLIGHT_TOKEN`, the Turnstile keys, and the Supabase keys, or Ask, the questions, and a live landing will not answer. `node scripts/smoke_dynamics.mjs` visits all 12 chapters, 53 ready scenes, and `/lab` on desktop and 390 px mobile and exits non-zero on JS, WebGL, chart, or overflow failures. A push to `main` deploys the site. GitHub Actions builds this folder and runs Wrangler against the config the build writes under `dist/`.
+To re-seed local D1 + R2 from `.cache/` exports: `python3 ../.cache/export_lab_fleet.py && node scripts/seed_lab_local.mjs --all`. `node scripts/smoke_dynamics.mjs --mobile-all` sweeps desktop and `390×844` mobile routes. Every push to `main` runs tests, typecheck, build, and Cloudflare Worker deployment via `.github/workflows/deploy.yml`.
