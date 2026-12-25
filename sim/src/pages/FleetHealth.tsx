@@ -87,14 +87,16 @@ function FleetReuseMatrix({
     return () => observer.disconnect();
   }, []);
 
+  const maxFlights = useMemo(() => Math.max(1, ...rows.map((row) => row.booster.flights)), [rows]);
+  const svgWidth = Math.max(width, maxFlights * 22 + 96);
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const rowH = 18;
-    const margin = { top: 18, right: 16, bottom: 28, left: 72 };
+    const margin = { top: 26, right: 16, bottom: 28, left: 72 };
     const height = Math.max(360, margin.top + margin.bottom + rows.length * rowH);
-    const maxFlights = Math.max(1, ...rows.map((row) => row.booster.flights));
-    const x = d3.scaleLinear().domain([0.5, maxFlights + 0.5]).range([margin.left, width - margin.right]);
+    const x = d3.scaleLinear().domain([0.5, maxFlights + 0.5]).range([margin.left, svgWidth - margin.right]);
     const y = d3
       .scaleBand()
       .domain(rows.map((row) => row.booster.serial))
@@ -113,7 +115,7 @@ function FleetReuseMatrix({
       .selectAll<SVGSVGElement, unknown>("svg")
       .data([null])
       .join("svg")
-      .attr("width", width)
+      .attr("width", svgWidth)
       .attr("height", height)
       .attr("role", "img")
       .attr("aria-label", "Fleet reuse matrix");
@@ -153,34 +155,45 @@ function FleetReuseMatrix({
         .style("cursor", "pointer")
         .on("mousemove", (event: MouseEvent, flight) => {
           const bounds = host.getBoundingClientRect();
-          setHover({ x: event.clientX - bounds.left, y: event.clientY - bounds.top, flight });
+          setHover({
+            x: event.clientX - bounds.left + host.scrollLeft,
+            y: event.clientY - bounds.top + host.scrollTop,
+            flight,
+          });
         })
         .on("mouseleave", () => setHover(null))
         .on("click", (_, flight) => onSelect(flight.serial));
     }
 
     const ticks = d3.range(1, maxFlights + 1).filter((n) => n === 1 || n === maxFlights || n % 5 === 0);
-    svg
-      .append("g")
-      .attr("transform", `translate(0,${height - margin.bottom + 8})`)
-      .selectAll("text")
-      .data(ticks)
-      .join("text")
-      .attr("x", (n) => x(n))
-      .attr("text-anchor", "middle")
-      .attr("fill", "#94a3b8")
-      .attr("font-family", "Fragment Mono, monospace")
-      .attr("font-size", 10)
-      .text((n) => String(n));
+    for (const axisY of [14, height - margin.bottom + 14]) {
+      svg
+        .append("g")
+        .attr("transform", `translate(0,${axisY})`)
+        .selectAll("text")
+        .data(ticks)
+        .join("text")
+        .attr("x", (n) => x(n))
+        .attr("text-anchor", "middle")
+        .attr("fill", "#94a3b8")
+        .attr("font-family", "Fragment Mono, monospace")
+        .attr("font-size", 10)
+        .text((n) => String(n));
+    }
+  }, [maxFlights, onSelect, rows, selectedSerial, svgWidth]);
 
-  }, [onSelect, rows, selectedSerial, width]);
+  const tooltipLeft = hover
+    ? hover.x + 14 + 260 > svgWidth
+      ? Math.max(8, hover.x - 274)
+      : hover.x + 14
+    : 0;
 
   return (
     <div ref={hostRef} className="relative min-h-[360px] w-full overflow-x-auto overflow-y-auto">
       {hover ? (
         <div
-          className="pointer-events-none absolute z-20 max-w-[260px] rounded-md border border-[rgba(245,245,245,0.16)] bg-[rgba(16,20,27,0.94)] px-2.5 py-2 font-mono text-[11px] tabular-nums text-[#e2e8f0] shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
-          style={{ left: Math.min(hover.x + 12, 280), top: Math.max(8, hover.y - 12) }}
+          className="pointer-events-none absolute z-20 w-[256px] rounded-md border border-[rgba(245,245,245,0.22)] bg-[rgba(16,20,27,0.95)] px-2.5 py-2 font-mono text-[11px] tabular-nums text-[#e2e8f0] shadow-[0_12px_28px_rgba(0,0,0,0.5)]"
+          style={{ left: tooltipLeft, top: Math.max(8, hover.y - 12) }}
         >
           <div className="text-[#f5f5f5]">
             {hover.flight.serial} · flight {hover.flight.flight_n}
@@ -421,6 +434,12 @@ export function FleetHealthPage() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-[#f87171]" /> Abort
+                </span>
+                <span className="inline-flex items-center gap-1.5 border-l border-[rgba(245,245,245,0.16)] pl-3">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#94a3b8]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#94a3b8]" />
+                  <span className="h-3.5 w-3.5 rounded-full bg-[#94a3b8]" />
+                  <span>Size ∝ fatigue S</span>
                 </span>
               </div>
             </div>
