@@ -25,7 +25,6 @@ import {
   RplSigmaCanvas,
   TOP_RENDER_LIMIT,
   type RplColorScheme,
-  type RplLayoutMode,
 } from "../lab/RplSigmaCanvas";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { follow } from "../route";
@@ -84,7 +83,6 @@ export function RplGraphExplorerPage() {
   const [injectedIds, setInjectedIds] = useState<string[]>([]);
   const [showAllNodes, setShowAllNodes] = useState(false);
   const [colorScheme, setColorScheme] = useState<RplColorScheme>("community");
-  const [layoutMode, setLayoutMode] = useState<RplLayoutMode>("galaxy");
   const [canvasStats, setCanvasStats] = useState({ renderedNodes: 0, renderedEdges: 0, communityCount: 0 });
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<RplNodeKind[]>([...RPL_FULL_KINDS]);
@@ -228,8 +226,8 @@ export function RplGraphExplorerPage() {
           </p>
           <p>
             Drag any single node without disturbing its neighbors. Toggle between Louvain community detection clusters
-            (seeded D3 HSL palette) and Entity Domain colors, or switch between Galaxy (ForceAtlas2) and Circle layouts
-            (cached in localStorage).
+            (seeded D3 HSL palette) and Entity Domain colors. Searching any of the {formatCount(counts.nodes)} nodes
+            dynamically injects it and its top interconnections into the live view.
           </p>
         </>
       }
@@ -272,9 +270,9 @@ export function RplGraphExplorerPage() {
             sub="Detected communities"
           />
           <KpiTile
-            label="Active layout"
-            value={layoutMode === "galaxy" ? "Galaxy" : "Circle"}
-            sub={colorScheme === "community" ? "Louvain clusters" : "Entity domains"}
+            label="Color scheme"
+            value={colorScheme === "community" ? "Louvain" : "Domains"}
+            sub={`${domains.length} entity domains`}
           />
         </>
       }
@@ -332,17 +330,6 @@ export function RplGraphExplorerPage() {
                 { value: "domain", label: "Domains" },
               ]}
               onChange={setColorScheme}
-            />
-
-            <SegmentedControl
-              ariaLabel="Graph layout"
-              compact
-              value={layoutMode}
-              options={[
-                { value: "galaxy", label: "Galaxy" },
-                { value: "circle", label: "Circle" },
-              ]}
-              onChange={setLayoutMode}
             />
 
             <Popover.Root>
@@ -421,7 +408,6 @@ export function RplGraphExplorerPage() {
               injectedIds={injectedIds}
               showAllNodes={showAllNodes}
               colorScheme={colorScheme}
-              layoutMode={layoutMode}
               allowedKinds={allowedKinds}
               totalKindCount={RPL_FULL_KINDS.length}
               pathNodeIds={path?.nodeIds ?? []}

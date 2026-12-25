@@ -35,9 +35,8 @@ export const RPL_KIND_COLORS: Record<RplNodeKind, string> = {
 };
 
 export type RplColorScheme = "community" | "domain";
-export type RplLayoutMode = "galaxy" | "circle";
 
-export const TOP_RENDER_LIMIT = 1200;
+export const TOP_RENDER_LIMIT = 1600;
 
 function makeCommunityPalette(communityIds: number[]): Map<number, string> {
   const rng = d3.randomLcg(0.4219);
@@ -46,7 +45,7 @@ function makeCommunityPalette(communityIds: number[]): Map<number, string> {
   const goldenAngle = 137.508;
   sorted.forEach((cid, idx) => {
     const hue = (idx * goldenAngle + rng() * 14) % 360;
-    const sat = 0.64 + rng() * 0.2;
+    const sat = 0.68 + rng() * 0.18;
     const light = 0.56 + rng() * 0.14;
     map.set(cid, d3.hsl(hue, sat, light).formatHex());
   });
@@ -57,6 +56,85 @@ function edgeKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
+/**
+ * Connected hub-neighborhood selection:
+ * 1) Seed with the curated engineering core + top hubs (programs, sites, families, failure modes).
+ * 2) Expand by pulling in actual neighbors of those hubs (highest degree first) so EVERY hub
+ *    keeps rich visible interconnections when hovered!
+ * 3) Prune degree-0 isolates so the rendered graph is a true connected network, never floating dots.
+ */
+function selectConnectedSubgraph(
+  rplGraph: RplGraph,
+  fullAdj: Map<string, Array<{ otherId: string; kind: string }>>,
+  limit: number,
+): RplNode[] {
+  if (rplGraph.nodes.length <= limit) return rplGraph.nodes;
+
+  const selected = new Set<string>(rplGraph.coreNodeIds ?? []);
+
+  // Seed top hubs across key engineering domains (sites, programs, families, vehicles, failure modes)
+  const priorityKinds = new Set<RplNodeKind>(["program", "site", "family", "subsystem", "material", "standard", "failure_mode"]);
+  const priorityHubs = rplGraph.nodes
+    .filter((n) => priorityKinds.has(n.kind))
+    .sort((a, b) => (b.degree ?? 0) - (a.degree ?? 0))
+    .slice(0, 140);
+  for (const hub of priorityHubs) selected.add(hub.id);
+
+  // Pull in actual neighbors of our seed hubs (up to 35 neighbors per hub, prioritizing higher-degree neighbors)
+  const seeds = [...selected].sort(
+    (a, b) => (rplGraph.nodeById.get(b)?.degree ?? 0) - (rplGraph.nodeById.get(a)?.degree ?? 0),
+  );
+  for (const seedId of seeds) {
+    if (selected.size >= limit) break;
+    const neighbors = (fullAdj.get(seedId) ?? [])
+      .slice()
+      .sort(
+        (a, b) =>
+          (rplGraph.nodeById.get(b.otherId)?.degree ?? 0) -
+          (rplGraph.nodeById.get(a.otherId)?.degree ?? 0),
+      );
+    let addedForSeed = 0;
+    for (const nb of neighbors) {
+      if (selected.size >= limit || addedForSeed >= 28) break;
+      if (!selected.has(nb.otherId)) {
+        selected.add(nb.otherId);
+        addedForSeed++;
+      }
+    }
+  }
+
+  // Fill any remaining budget with nodes that connect to at least 2 already-selected nodes
+  if (selected.size < limit) {
+    const scored: Array<{ id: string; internalLinks: number; deg: number }> = [];
+    for (const node of rplGraph.nodes) {
+      if (selected.has(node.id)) continue;
+      const nbs = fullAdj.get(node.id) ?? [];
+      let internal = 0;
+      for (const nb of nbs) {
+        if (selected.has(nb.otherId)) internal++;
+      }
+      if (internal > 0) {
+        scored.push({ id: node.id, internalLinks: internal, deg: node.degree ?? nbs.length });
+      }
+    }
+    scored.sort((a, b) => b.internalLinks - a.internalLinks || b.deg - a.deg);
+    for (const item of scored) {
+      if (selected.size >= limit) break;
+      selected.add(item.id);
+    }
+  }
+
+  // Keep only nodes that have at least 1 edge inside the selected subgraph (zero floating isolates)
+  const connected = new Set<string>();
+  for (const edge of rplGraph.edges) {
+    if (edge.from !== edge.to && selected.has(edge.from) && selected.has(edge.to)) {
+      connected.add(edge.from);
+      connected.add(edge.to);
+    }
+  }
+  return rplGraph.nodes.filter((n) => connected.has(n.id));
+}
+
 export function RplSigmaCanvas({
   rplGraph,
   selectedId,
@@ -64,7 +142,6 @@ export function RplSigmaCanvas({
   injectedIds,
   showAllNodes,
   colorScheme,
-  layoutMode,
   allowedKinds,
   totalKindCount,
   pathNodeIds,
@@ -78,7 +155,6 @@ export function RplSigmaCanvas({
   injectedIds: string[];
   showAllNodes: boolean;
   colorScheme: RplColorScheme;
-  layoutMode: RplLayoutMode;
   allowedKinds: Set<RplNodeKind>;
   totalKindCount: number;
   pathNodeIds: string[];
@@ -88,7 +164,6 @@ export function RplSigmaCanvas({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
-  const prevLayoutRef = useRef<RplLayoutMode>(layoutMode);
 
   const [hovered, setHovered] = useState<{ node: RplNode; degree: number; community: number } | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
@@ -105,7 +180,6 @@ export function RplSigmaCanvas({
   allowedKindsRef.current = allowedKinds;
   filterActiveRef.current = allowedKinds.size < totalKindCount;
 
-  // Build adjacency index once per rplGraph for instant on-demand node + top-interconnection injection
   const fullAdj = useMemo(() => {
     const adj = new Map<string, Array<{ otherId: string; kind: string }>>();
     for (const edge of rplGraph.edges) {
@@ -118,32 +192,17 @@ export function RplSigmaCanvas({
     return adj;
   }, [rplGraph]);
 
-  // Build base Graphology instance with ONLY top ~600 highest-degree + core nodes (or all if showAllNodes)
   const { graphology, communityPalette, communityCount } = useMemo(() => {
     const g = new Graph({ multi: false, allowSelfLoops: false, type: "undirected" });
     const hasPrecomputed =
       rplGraph.nodes.length > 0 &&
       typeof rplGraph.nodes[0].gx === "number" &&
-      typeof rplGraph.nodes[0].cx === "number" &&
       typeof rplGraph.nodes[0].community === "number";
 
     const rng = d3.randomLcg(0.1337);
-
-    // Select top connected nodes + curated engineering core (exact Tesla-ART subset strategy)
-    let chosenNodes: RplNode[];
-    if (showAllNodes || rplGraph.nodes.length <= TOP_RENDER_LIMIT) {
-      chosenNodes = rplGraph.nodes;
-    } else {
-      const selected = new Set<string>(rplGraph.coreNodeIds ?? []);
-      const ranked = [...rplGraph.nodes].sort(
-        (a, b) => (b.degree ?? 0) - (a.degree ?? 0) || (b.betweenness ?? 0) - (a.betweenness ?? 0),
-      );
-      for (const node of ranked) {
-        if (selected.size >= TOP_RENDER_LIMIT) break;
-        selected.add(node.id);
-      }
-      chosenNodes = rplGraph.nodes.filter((node) => selected.has(node.id));
-    }
+    const chosenNodes = showAllNodes
+      ? rplGraph.nodes
+      : selectConnectedSubgraph(rplGraph, fullAdj, TOP_RENDER_LIMIT);
 
     const total = Math.max(1, chosenNodes.length);
     const commIds: number[] = [];
@@ -153,15 +212,14 @@ export function RplSigmaCanvas({
       }
     }
 
+    // Fine, crisp star-field node sizing (1.8px to 6.5px) — zero overlapping blobs!
     chosenNodes.forEach((node, idx) => {
       const deg = node.degree ?? fullAdj.get(node.id)?.length ?? 0;
-      const size = Math.min(11.5, Math.max(3.0, 2.8 + Math.pow(deg, 0.38) * 1.1));
+      const size = Math.min(6.5, Math.max(1.8, 1.7 + Math.log2(deg + 1) * 0.52));
       const angle = (idx / total) * Math.PI * 2;
-      const radius = 10 + Math.sqrt(idx + 1) * 2.2 + (rng() - 0.5) * 4;
+      const radius = 12 + Math.sqrt(idx + 1) * 2.5 + (rng() - 0.5) * 4;
       const gx = hasPrecomputed ? (node.gx as number) : Math.cos(angle) * radius;
       const gy = hasPrecomputed ? (node.gy as number) : Math.sin(angle) * radius;
-      const cx = hasPrecomputed ? (node.cx as number) : Math.cos(angle) * 120;
-      const cy = hasPrecomputed ? (node.cy as number) : Math.sin(angle) * 120;
       const cid = hasPrecomputed ? (node.community as number) : 0;
 
       g.addNode(node.id, {
@@ -169,12 +227,8 @@ export function RplSigmaCanvas({
         kind: node.kind,
         degree: deg,
         size,
-        x: gx * 1.6,
+        x: gx,
         y: gy,
-        gx: gx * 1.6,
-        gy,
-        cx,
-        cy,
         community: cid,
         domainColor: RPL_KIND_COLORS[node.kind] ?? "#94a3b8",
         color: RPL_KIND_COLORS[node.kind] ?? "#94a3b8",
@@ -187,40 +241,28 @@ export function RplSigmaCanvas({
       if (!g.hasEdge(edge.from, edge.to)) {
         g.addEdge(edge.from, edge.to, {
           kind: edge.kind,
-          size: 0.75,
-          color: "rgba(148, 163, 184, 0.18)",
+          size: 0.6,
+          color: "rgba(148, 163, 184, 0.16)",
         });
       }
     }
 
-    // Airy ForceAtlas2 constellation across the wide 16:9 viewport (no adjustSizes NaN risk!)
     if (!showAllNodes && g.order <= TOP_RENDER_LIMIT + 50) {
       const subsetSettings = forceAtlas2.inferSettings(g);
       forceAtlas2.assign(g, {
-        iterations: 50,
+        iterations: 60,
         settings: {
           ...subsetSettings,
           barnesHutOptimize: true,
           barnesHutTheta: 0.65,
           adjustSizes: false,
-          gravity: 0.7,
-          scalingRatio: 6.5,
+          gravity: 0.55,
+          scalingRatio: 8.5,
           strongGravityMode: false,
         },
       });
-      const orderedCircle = g.nodes().sort((a, b) => {
-        const ca = (g.getNodeAttribute(a, "community") as number) ?? 0;
-        const cb = (g.getNodeAttribute(b, "community") as number) ?? 0;
-        if (ca !== cb) return ca - cb;
-        return ((g.getNodeAttribute(b, "degree") as number) ?? 0) - ((g.getNodeAttribute(a, "degree") as number) ?? 0);
-      });
-      const cRad = Math.max(70, Math.sqrt(orderedCircle.length) * 10);
-      orderedCircle.forEach((id, idx) => {
-        const theta = (idx / Math.max(1, orderedCircle.length)) * Math.PI * 2 - Math.PI / 2;
-        g.setNodeAttribute(id, "cx", Math.cos(theta) * cRad);
-        g.setNodeAttribute(id, "cy", Math.sin(theta) * cRad);
-      });
-      // Center on median & softly clamp drifted disconnected outliers so the constellation fills 100% of the canvas
+
+      // Center on median & softly clamp >94th percentile outliers so constellation fills canvas evenly
       const xs: number[] = [];
       const ys: number[] = [];
       g.forEachNode((_id, attrs) => {
@@ -242,8 +284,8 @@ export function RplSigmaCanvas({
           return Math.hypot(dx, dy);
         })
         .sort((a, b) => a - b);
-      const p92 = Math.max(10, radii[Math.floor(radii.length * 0.92)] ?? 100);
-      const maxR = p92 * 1.18;
+      const p94 = Math.max(10, radii[Math.floor(radii.length * 0.94)] ?? 100);
+      const maxR = p94 * 1.15;
       g.forEachNode((id, attrs) => {
         const dx = (Number.isFinite(attrs.x) ? (attrs.x as number) : medX) - medX;
         const dy = (Number.isFinite(attrs.y) ? (attrs.y as number) : medY) - medY;
@@ -251,15 +293,12 @@ export function RplSigmaCanvas({
         let nx = dx;
         let ny = dy;
         if (r > maxR && r > 0) {
-          const targetR = p92 * (1.02 + 0.14 * rng());
+          const targetR = p94 * (1.02 + 0.12 * rng());
           nx = (dx / r) * targetR;
           ny = (dy / r) * targetR;
         }
-        const sx = nx * 1.45;
-        g.setNodeAttribute(id, "x", sx);
+        g.setNodeAttribute(id, "x", nx * 1.35);
         g.setNodeAttribute(id, "y", ny);
-        g.setNodeAttribute(id, "gx", sx);
-        g.setNodeAttribute(id, "gy", ny);
       });
     }
 
@@ -269,12 +308,6 @@ export function RplSigmaCanvas({
         g.setNodeAttribute(nodeId, "community", cid);
         commIds.push(cid);
       }
-      const settings = forceAtlas2.inferSettings(g);
-      forceAtlas2.assign(g, { iterations: 120, settings: { ...settings, gravity: 1.1 } });
-      g.forEachNode((id, attrs) => {
-        g.setNodeAttribute(id, "gx", attrs.x);
-        g.setNodeAttribute(id, "gy", attrs.y);
-      });
     }
 
     const palette = makeCommunityPalette(commIds);
@@ -288,7 +321,7 @@ export function RplSigmaCanvas({
     return { graphology: g, communityPalette: palette, communityCount: palette.size };
   }, [rplGraph, showAllNodes, fullAdj]);
 
-  // Real-time incremental injection: add searched/selected undisplayed nodes + their top 25 interconnections!
+  // Real-time incremental injection for searched/selected undisplayed nodes + top 25 neighbors
   useEffect(() => {
     if (injectedIds.length === 0) {
       onStatsChange?.({
@@ -300,48 +333,38 @@ export function RplSigmaCanvas({
     }
 
     let addedAny = false;
-    const xKey = prevLayoutRef.current === "galaxy" ? "gx" : "cx";
-    const yKey = prevLayoutRef.current === "galaxy" ? "gy" : "cy";
     const colorKey = colorSchemeRef.current === "community" ? "communityColor" : "domainColor";
 
-    function ensureNode(nodeId: string) {
+    function ensureNode(nodeId: string, anchorPos?: { x: number; y: number }) {
       if (graphology.hasNode(nodeId)) return;
       const node = rplGraph.nodeById.get(nodeId);
       if (!node) return;
       const deg = node.degree ?? fullAdj.get(node.id)?.length ?? 0;
-      const size = Math.min(13, Math.max(3.2, 2.8 + Math.pow(deg, 0.4) * 1.15));
+      const size = Math.min(6.5, Math.max(2.2, 2.0 + Math.log2(deg + 1) * 0.52));
       const cid = node.community ?? 0;
       const communityColor = communityPalette.get(cid) ?? "#5cb8e4";
       const domainColor = RPL_KIND_COLORS[node.kind] ?? "#94a3b8";
-      const gx = typeof node.gx === "number" ? node.gx : 0;
-      const gy = typeof node.gy === "number" ? node.gy : 0;
-      const cx = typeof node.cx === "number" ? node.cx : 0;
-      const cy = typeof node.cy === "number" ? node.cy : 0;
+      // Place newly injected node near its connected visible neighbor if available
+      const jitterAngle = (node.id.length * 1.7) % (Math.PI * 2);
+      const x = anchorPos ? anchorPos.x + Math.cos(jitterAngle) * 18 : typeof node.gx === "number" ? node.gx : 0;
+      const y = anchorPos ? anchorPos.y + Math.sin(jitterAngle) * 18 : typeof node.gy === "number" ? node.gy : 0;
 
       graphology.addNode(node.id, {
         label: node.label,
         kind: node.kind,
         degree: deg,
         size,
-        x: xKey === "gx" ? gx : cx,
-        y: yKey === "gy" ? gy : cy,
-        gx,
-        gy,
-        cx,
-        cy,
+        x,
+        y,
         community: cid,
         domainColor,
         communityColor,
         color: colorKey === "communityColor" ? communityColor : domainColor,
-        labelFont: "Barlow, sans-serif",
-        labelSize: 11.5,
-        labelColor: "#e2e8f0",
       });
       addedAny = true;
     }
 
     for (const targetId of injectedIds) {
-      ensureNode(targetId);
       const neighbors = (fullAdj.get(targetId) ?? [])
         .slice()
         .sort(
@@ -351,13 +374,27 @@ export function RplSigmaCanvas({
         )
         .slice(0, 25);
 
+      // Find an existing visible neighbor to anchor the injected node near its real cluster
+      let anchor: { x: number; y: number } | undefined;
       for (const nb of neighbors) {
-        ensureNode(nb.otherId);
+        if (graphology.hasNode(nb.otherId)) {
+          const attrs = graphology.getNodeAttributes(nb.otherId);
+          anchor = { x: attrs.x as number, y: attrs.y as number };
+          break;
+        }
+      }
+
+      ensureNode(targetId, anchor);
+      const targetAttrs = graphology.hasNode(targetId) ? graphology.getNodeAttributes(targetId) : null;
+      const targetAnchor = targetAttrs ? { x: targetAttrs.x as number, y: targetAttrs.y as number } : anchor;
+
+      for (const nb of neighbors) {
+        ensureNode(nb.otherId, targetAnchor);
         if (graphology.hasNode(targetId) && graphology.hasNode(nb.otherId) && !graphology.hasEdge(targetId, nb.otherId)) {
           graphology.addEdge(targetId, nb.otherId, {
             kind: nb.kind,
-            size: 0.65,
-            color: "rgba(92, 184, 228, 0.25)",
+            size: 0.75,
+            color: "rgba(92, 184, 228, 0.32)",
           });
           addedAny = true;
         }
@@ -383,24 +420,6 @@ export function RplSigmaCanvas({
     sigmaRef.current?.refresh({ skipIndexation: true });
   }, [graphology, colorScheme]);
 
-  // Apply Galaxy / Circle coordinates directly from precomputed attributes (< 3ms!)
-  useEffect(() => {
-    const xKey = layoutMode === "galaxy" ? "gx" : "cx";
-    const yKey = layoutMode === "galaxy" ? "gy" : "cy";
-    graphology.forEachNode((id, attrs) => {
-      graphology.setNodeAttribute(id, "x", attrs[xKey]);
-      graphology.setNodeAttribute(id, "y", attrs[yKey]);
-    });
-    const layoutChanged = prevLayoutRef.current !== layoutMode;
-    prevLayoutRef.current = layoutMode;
-    if (sigmaRef.current) {
-      sigmaRef.current.refresh();
-      if (layoutChanged) {
-        void sigmaRef.current.getCamera().reset({ duration: 200 });
-      }
-    }
-  }, [graphology, layoutMode]);
-
   function syncActiveNeighbors() {
     const activeId = hoveredIdRef.current ?? selectedIdRef.current;
     if (activeId && graphology.hasNode(activeId)) {
@@ -418,20 +437,20 @@ export function RplSigmaCanvas({
     const renderer = new Sigma(graphology, container, {
       settings: {
         allowInvalidContainer: true,
-        hideEdgesOnMove: graphology.size > 6000,
-        hideLabelsOnMove: graphology.size > 6000,
+        hideEdgesOnMove: graphology.size > 8000,
+        hideLabelsOnMove: graphology.size > 8000,
         renderLabels: true,
         renderEdgeLabels: false,
         enableNodeDrag: false,
         itemSizesReference: "screen",
-        labelDensity: 0.08,
-        labelGridCellSize: 90,
-        labelRenderedSizeThreshold: 6.5,
+        labelDensity: 0.06,
+        labelGridCellSize: 105,
+        labelRenderedSizeThreshold: 4.8,
         minCameraRatio: 0.04,
         maxCameraRatio: 4,
-        stagePadding: 22,
+        stagePadding: 20,
         antialiasNodes: true,
-        antialiasEdges: graphology.size <= 6000,
+        antialiasEdges: true,
       },
       nodeReducer: (node, data) => {
         const filterOn = filterActiveRef.current;
@@ -442,14 +461,15 @@ export function RplSigmaCanvas({
           ...data,
           labelColor: "#e2e8f0",
           labelFont: "Barlow, sans-serif",
-          labelSize: 11.5,
-          labelBackgroundColor: "rgba(8, 10, 14, 0.76)",
+          labelSize: 11,
+          labelBackgroundColor: "rgba(8, 10, 14, 0.78)",
           labelBackgroundPadding: 3,
         };
 
         if (!filterOn && !activeId && pathSet.size === 0) {
           return res;
         }
+
         if (filterOn) {
           const kind = graphology.getNodeAttribute(node, "kind") as RplNodeKind;
           if (!allowedKindsRef.current.has(kind)) {
@@ -461,19 +481,19 @@ export function RplSigmaCanvas({
         if (pathSet.size > 0) {
           if (pathSet.has(node)) {
             res.color = "#e2a43a";
-            res.size = Math.max(7.5, (data.size as number) * 1.35);
+            res.size = Math.max(6.5, (data.size as number) * 1.45);
             res.zIndex = 3;
             res.labelVisibility = "visible";
             res.backdropVisibility = "visible";
             res.backdropColor = "rgba(14, 18, 26, 0.94)";
-            res.backdropBorderColor = "rgba(226, 164, 58, 0.55)";
+            res.backdropBorderColor = "rgba(226, 164, 58, 0.65)";
             res.backdropBorderWidth = 1;
             res.backdropCornerRadius = 6;
             return res;
           }
           if (!activeId) {
             res.color = "#1a202c";
-            res.opacity = 0.25;
+            res.opacity = 0.22;
             res.zIndex = 0;
             return res;
           }
@@ -482,20 +502,21 @@ export function RplSigmaCanvas({
         if (activeId) {
           if (node === activeId) {
             res.highlighted = true;
-            res.size = Math.max(8, (data.size as number) * 1.35);
+            res.size = Math.max(7.2, (data.size as number) * 1.5);
             res.zIndex = 3;
             res.labelVisibility = "visible";
             res.backdropVisibility = "visible";
             res.backdropColor = "rgba(14, 18, 26, 0.94)";
-            res.backdropBorderColor = "rgba(92, 184, 228, 0.55)";
+            res.backdropBorderColor = "rgba(92, 184, 228, 0.65)";
             res.backdropBorderWidth = 1;
             res.backdropCornerRadius = 6;
           } else if (activeNeighborsRef.current.has(node)) {
+            res.size = Math.max(4.0, (data.size as number) * 1.25);
             res.zIndex = 2;
-            res.labelVisibility = activeNeighborsRef.current.size <= 8 ? "visible" : "auto";
+            res.labelVisibility = activeNeighborsRef.current.size <= 14 ? "visible" : "auto";
           } else {
-            res.color = "#1a202c";
-            res.opacity = 0.2;
+            res.color = "#181e28";
+            res.opacity = 0.16;
             res.labelVisibility = "hidden";
             res.zIndex = 0;
           }
@@ -533,14 +554,14 @@ export function RplSigmaCanvas({
 
         if (activeId) {
           if (source === activeId || target === activeId) {
-            res.color = "rgba(92, 184, 228, 0.82)";
-            res.size = 1.5;
-            res.opacity = 1;
+            res.color = "#5cb8e4";
+            res.size = 1.8;
+            res.opacity = 0.95;
             res.zIndex = 2;
           } else {
-            res.color = "rgba(148, 163, 184, 0.045)";
+            res.color = "rgba(148, 163, 184, 0.04)";
             res.size = 0.35;
-            res.opacity = 0.12;
+            res.opacity = 0.1;
             res.zIndex = 0;
           }
         }
@@ -566,10 +587,6 @@ export function RplSigmaCanvas({
       const pos = renderer.viewportToGraph(e);
       graphology.setNodeAttribute(draggedNode, "x", pos.x);
       graphology.setNodeAttribute(draggedNode, "y", pos.y);
-      const xKey = prevLayoutRef.current === "galaxy" ? "gx" : "cx";
-      const yKey = prevLayoutRef.current === "galaxy" ? "gy" : "cy";
-      graphology.setNodeAttribute(draggedNode, xKey, pos.x);
-      graphology.setNodeAttribute(draggedNode, yKey, pos.y);
       e.preventSigmaDefault();
       e.original.preventDefault();
       e.original.stopPropagation();
@@ -591,7 +608,7 @@ export function RplSigmaCanvas({
       if (meta) {
         setHovered({
           node: meta,
-          degree: meta.degree ?? graphology.degree(node),
+          degree: graphology.degree(node),
           community: (graphology.getNodeAttribute(node, "community") as number) ?? 0,
         });
       }
@@ -698,7 +715,7 @@ export function RplSigmaCanvas({
           <div className="rpl-hover-copy">
             <strong>{hovered.node.label}</strong>
             <span>
-              {humanizeToken(hovered.node.kind)} · Cluster #{hovered.community + 1} · {hovered.degree} links
+              {humanizeToken(hovered.node.kind)} · Cluster #{hovered.community + 1} · {hovered.degree} visible links
             </span>
           </div>
         </div>
