@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   CellStyleModule,
   ClientSideRowModelModule,
@@ -125,10 +125,26 @@ export function LabDataGrid<T extends object>({
   getRowClass,
 }: LabDataGridProps<T>) {
   ensureCommunityModules();
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<GridApi<T> | null>(null);
+  const onRowClickRef = useRef(onRowClick);
+  onRowClickRef.current = onRowClick;
   const [quickFilterText, setQuickFilterText] = useState("");
   const useAutoHeight = autoHeight ?? rowData.length < SMALL_TABLE_ROW_CAP;
   const showToolbar = quickFilter || csvExport;
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const stopSpaceScroll = (event: KeyboardEvent) => {
+      if (!onRowClickRef.current || event.key !== " ") return;
+      const target = event.target as HTMLElement | null;
+      if (!target || target.closest("button, a, input, select, textarea")) return;
+      if (target.closest(".ag-cell")) event.preventDefault();
+    };
+    el.addEventListener("keypress", stopSpaceScroll, { capture: true });
+    return () => el.removeEventListener("keypress", stopSpaceScroll, { capture: true });
+  }, []);
 
   const defaultColDef = useMemo<ColDef<T>>(
     () => ({
@@ -139,6 +155,17 @@ export function LabDataGrid<T extends object>({
       flex: 1,
       minWidth: 108,
       suppressHeaderMenuButton: true,
+      suppressKeyboardEvent: (params) => {
+        const handler = onRowClickRef.current;
+        if (!handler || !params.data) return false;
+        const key = params.event.key;
+        if (key !== "Enter" && key !== " ") return false;
+        const target = params.event.target as HTMLElement | null;
+        if (target && target.closest("button, a, input, select, textarea")) return false;
+        params.event.preventDefault();
+        handler(params.data);
+        return true;
+      },
     }),
     [floatingFilters],
   );
@@ -149,6 +176,7 @@ export function LabDataGrid<T extends object>({
 
   return (
     <div
+      ref={hostRef}
       className={wrapperClass}
       aria-label={ariaLabel}
       style={{
@@ -169,6 +197,12 @@ export function LabDataGrid<T extends object>({
         .lab-data-grid .ag-row.is-selected { background: rgba(92,184,228,0.14); }
         .lab-data-grid .ag-row.is-fail { background: rgba(226,164,58,0.08); }
         .lab-data-grid .ag-cell { display: flex; align-items: center; }
+        .lab-data-grid .ag-cell:focus-visible,
+        .lab-data-grid .ag-cell.ag-cell-focus:focus-visible,
+        .lab-data-grid .ag-header-cell:focus-visible {
+          outline: 2px solid #f5f5f5;
+          outline-offset: -2px;
+        }
         .lab-data-grid .ag-cell-wrapper,
         .lab-data-grid .ag-cell-value { width: 100%; min-width: 0; }
         .lab-data-grid .ag-cell.ls-num,
@@ -242,7 +276,6 @@ export function LabDataGrid<T extends object>({
           domLayout={useAutoHeight ? "autoHeight" : "normal"}
           rowHeight={rowHeight}
           animateRows={false}
-          suppressCellFocus
           enableCellTextSelection
           overlayNoRowsTemplate={`<span style="color:#94a3b8;font-size:13px">${emptyMessage}</span>`}
           getRowId={
@@ -262,7 +295,10 @@ export function LabDataGrid<T extends object>({
             apiRef.current = event.api;
           }}
           onRowClicked={(event) => {
-            if (event.data && onRowClick) onRowClick(event.data);
+            if (!event.data || !onRowClick) return;
+            const target = (event.event?.target ?? null) as HTMLElement | null;
+            if (target && target.closest("button, a, input, select, textarea")) return;
+            onRowClick(event.data);
           }}
         />
       </div>
