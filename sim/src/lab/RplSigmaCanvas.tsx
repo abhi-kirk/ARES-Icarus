@@ -37,7 +37,7 @@ export const RPL_KIND_COLORS: Record<RplNodeKind, string> = {
 export type RplColorScheme = "community" | "domain";
 export type RplLayoutMode = "galaxy" | "circle";
 
-export const TOP_RENDER_LIMIT = 600;
+export const TOP_RENDER_LIMIT = 1200;
 
 function makeCommunityPalette(communityIds: number[]): Map<number, string> {
   const rng = d3.randomLcg(0.4219);
@@ -155,7 +155,7 @@ export function RplSigmaCanvas({
 
     chosenNodes.forEach((node, idx) => {
       const deg = node.degree ?? fullAdj.get(node.id)?.length ?? 0;
-      const size = Math.min(13, Math.max(2.6, 2.4 + Math.pow(deg, 0.4) * 1.15));
+      const size = Math.min(11.5, Math.max(3.0, 2.8 + Math.pow(deg, 0.38) * 1.1));
       const angle = (idx / total) * Math.PI * 2;
       const radius = 10 + Math.sqrt(idx + 1) * 2.2 + (rng() - 0.5) * 4;
       const gx = hasPrecomputed ? (node.gx as number) : Math.cos(angle) * radius;
@@ -169,18 +169,15 @@ export function RplSigmaCanvas({
         kind: node.kind,
         degree: deg,
         size,
-        x: gx,
+        x: gx * 1.6,
         y: gy,
-        gx,
+        gx: gx * 1.6,
         gy,
         cx,
         cy,
         community: cid,
         domainColor: RPL_KIND_COLORS[node.kind] ?? "#94a3b8",
         color: RPL_KIND_COLORS[node.kind] ?? "#94a3b8",
-        labelFont: "Barlow, sans-serif",
-        labelSize: 11.5,
-        labelColor: "#e2e8f0",
       });
     });
 
@@ -190,10 +187,80 @@ export function RplSigmaCanvas({
       if (!g.hasEdge(edge.from, edge.to)) {
         g.addEdge(edge.from, edge.to, {
           kind: edge.kind,
-          size: 0.55,
-          color: "rgba(148, 163, 184, 0.09)",
+          size: 0.75,
+          color: "rgba(148, 163, 184, 0.18)",
         });
       }
+    }
+
+    // Airy ForceAtlas2 constellation across the wide 16:9 viewport (no adjustSizes NaN risk!)
+    if (!showAllNodes && g.order <= TOP_RENDER_LIMIT + 50) {
+      const subsetSettings = forceAtlas2.inferSettings(g);
+      forceAtlas2.assign(g, {
+        iterations: 50,
+        settings: {
+          ...subsetSettings,
+          barnesHutOptimize: true,
+          barnesHutTheta: 0.65,
+          adjustSizes: false,
+          gravity: 0.7,
+          scalingRatio: 6.5,
+          strongGravityMode: false,
+        },
+      });
+      const orderedCircle = g.nodes().sort((a, b) => {
+        const ca = (g.getNodeAttribute(a, "community") as number) ?? 0;
+        const cb = (g.getNodeAttribute(b, "community") as number) ?? 0;
+        if (ca !== cb) return ca - cb;
+        return ((g.getNodeAttribute(b, "degree") as number) ?? 0) - ((g.getNodeAttribute(a, "degree") as number) ?? 0);
+      });
+      const cRad = Math.max(70, Math.sqrt(orderedCircle.length) * 10);
+      orderedCircle.forEach((id, idx) => {
+        const theta = (idx / Math.max(1, orderedCircle.length)) * Math.PI * 2 - Math.PI / 2;
+        g.setNodeAttribute(id, "cx", Math.cos(theta) * cRad);
+        g.setNodeAttribute(id, "cy", Math.sin(theta) * cRad);
+      });
+      // Center on median & softly clamp drifted disconnected outliers so the constellation fills 100% of the canvas
+      const xs: number[] = [];
+      const ys: number[] = [];
+      g.forEachNode((_id, attrs) => {
+        if (Number.isFinite(attrs.x) && Number.isFinite(attrs.y)) {
+          xs.push(attrs.x as number);
+          ys.push(attrs.y as number);
+        }
+      });
+      xs.sort((a, b) => a - b);
+      ys.sort((a, b) => a - b);
+      const medX = xs[Math.floor(xs.length / 2)] ?? 0;
+      const medY = ys[Math.floor(ys.length / 2)] ?? 0;
+      const radii = g
+        .nodes()
+        .map((id) => {
+          const attrs = g.getNodeAttributes(id);
+          const dx = (Number.isFinite(attrs.x) ? (attrs.x as number) : medX) - medX;
+          const dy = (Number.isFinite(attrs.y) ? (attrs.y as number) : medY) - medY;
+          return Math.hypot(dx, dy);
+        })
+        .sort((a, b) => a - b);
+      const p92 = Math.max(10, radii[Math.floor(radii.length * 0.92)] ?? 100);
+      const maxR = p92 * 1.18;
+      g.forEachNode((id, attrs) => {
+        const dx = (Number.isFinite(attrs.x) ? (attrs.x as number) : medX) - medX;
+        const dy = (Number.isFinite(attrs.y) ? (attrs.y as number) : medY) - medY;
+        const r = Math.hypot(dx, dy);
+        let nx = dx;
+        let ny = dy;
+        if (r > maxR && r > 0) {
+          const targetR = p92 * (1.02 + 0.14 * rng());
+          nx = (dx / r) * targetR;
+          ny = (dy / r) * targetR;
+        }
+        const sx = nx * 1.45;
+        g.setNodeAttribute(id, "x", sx);
+        g.setNodeAttribute(id, "y", ny);
+        g.setNodeAttribute(id, "gx", sx);
+        g.setNodeAttribute(id, "gy", ny);
+      });
     }
 
     if (!hasPrecomputed) {
@@ -356,12 +423,13 @@ export function RplSigmaCanvas({
         renderLabels: true,
         renderEdgeLabels: false,
         enableNodeDrag: false,
+        itemSizesReference: "screen",
         labelDensity: 0.08,
-        labelGridCellSize: 75,
+        labelGridCellSize: 90,
         labelRenderedSizeThreshold: 6.5,
         minCameraRatio: 0.04,
         maxCameraRatio: 4,
-        stagePadding: 28,
+        stagePadding: 22,
         antialiasNodes: true,
         antialiasEdges: graphology.size <= 6000,
       },
@@ -370,11 +438,18 @@ export function RplSigmaCanvas({
         const pathSet = pathSetRef.current;
         const activeId = hoveredIdRef.current ?? selectedIdRef.current;
 
-        if (!filterOn && !activeId && pathSet.size === 0) {
-          return data;
-        }
+        const res: Partial<NodeDisplayData> = {
+          ...data,
+          labelColor: "#e2e8f0",
+          labelFont: "Barlow, sans-serif",
+          labelSize: 11.5,
+          labelBackgroundColor: "rgba(8, 10, 14, 0.76)",
+          labelBackgroundPadding: 3,
+        };
 
-        const res: Partial<NodeDisplayData> = { ...data };
+        if (!filterOn && !activeId && pathSet.size === 0) {
+          return res;
+        }
         if (filterOn) {
           const kind = graphology.getNodeAttribute(node, "kind") as RplNodeKind;
           if (!allowedKindsRef.current.has(kind)) {
