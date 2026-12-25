@@ -105,6 +105,7 @@ body {
   letter-spacing: -0.02em;
   color: var(--ink);
   text-decoration: none;
+  white-space: nowrap;
   padding: 0.25rem 0;
 }
 
@@ -5518,9 +5519,20 @@ body {
   }
 }
 
+@media (max-width: 860px) {
+  .ls-shell {
+    overflow-x: clip;
+  }
+  .ls-subnav-inner {
+    padding-inline-end: 2rem;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  }
+}
+
 @media (max-width: 640px) {
   .ls-subnav-inner {
-    padding: 0.4rem 0.75rem;
+    padding: 0.4rem 2rem 0.4rem 0.75rem;
   }
   .ls-main {
     padding: 0.9rem 0.85rem 2rem;
@@ -5530,7 +5542,8 @@ body {
   .rpl-d3-host {
     min-height: 400px;
   }
-  .rpl-search-input {
+  .rpl-search-input,
+  .rpl-path-inputs input {
     font-size: 16px;
   }
 }

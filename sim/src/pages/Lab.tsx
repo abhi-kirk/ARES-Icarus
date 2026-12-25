@@ -212,7 +212,7 @@ function SeriesNote({ state, noun }: { state: SeriesState<unknown>; noun: string
   if (state.status === "unconfigured") {
     return (
       <p className="lab-empty" role="status">
-        Series storage is not bound on this host. Add the LAB_R2 bucket, seed the compact JSON, and reload.
+        Flight telemetry storage is temporarily unavailable on this host. Reload to retry.
       </p>
     );
   }
@@ -228,8 +228,7 @@ function SeriesNote({ state, noun }: { state: SeriesState<unknown>; noun: string
   if (state.status === "missing") {
     return (
       <p className="lab-empty" role="status">
-        The series object for this flight is not in R2. Seed local storage with node scripts/seed_lab_local.mjs, then
-        reload.
+        No time-series telemetry file is staged for this flight yet.
       </p>
     );
   }
@@ -683,7 +682,12 @@ export function LabPage() {
       kpis={
         catalog ? (
           <>
-            <KpiTile label="Catalog flights" value={String(catalog.flights.length)} sub="Visible on this host" tone="accent" />
+            <KpiTile
+              label="Catalog flights"
+              value={String(catalog.flights.filter((flight) => flight.kind !== "cloud").length)}
+              sub="Visible on this host"
+              tone="accent"
+            />
             <KpiTile label="Falcon series" value={String(falconFlights.length)} sub="Booster returns" />
             <KpiTile label="Starship" value={String(starshipFlights.length)} sub="IFT-1 through Flight 16" />
             <KpiTile label="Other vehicles" value={String(otherFlights.length)} sub="Recorded flights" />
@@ -696,8 +700,7 @@ export function LabPage() {
           {catalogState.status === "loading" ? <p className="lab-empty">Loading catalog</p> : null}
           {catalogState.status === "unconfigured" ? (
             <p className="lab-empty" role="status">
-              The flight catalog is not bound on this host. Add the LAB_DB D1 binding, apply the flights migration, and
-              reload.
+              The flight catalog is temporarily unavailable on this host. Reload to retry.
             </p>
           ) : null}
           {catalogState.status === "error" ? (
@@ -712,12 +715,31 @@ export function LabPage() {
         </section>
       )}
 
-      <div className="lab-tabs flex flex-wrap gap-1.5" role="tablist" aria-label="Flight record views">
+      <div
+        className="lab-tabs flex flex-wrap gap-1.5"
+        role="tablist"
+        aria-label="Flight record views"
+        onKeyDown={(event) => {
+          const currentIdx = TABS.findIndex((item) => item.id === tab);
+          let nextIdx = -1;
+          if (event.key === "ArrowRight") nextIdx = (currentIdx + 1) % TABS.length;
+          else if (event.key === "ArrowLeft") nextIdx = (currentIdx - 1 + TABS.length) % TABS.length;
+          else if (event.key === "Home") nextIdx = 0;
+          else if (event.key === "End") nextIdx = TABS.length - 1;
+          if (nextIdx >= 0) {
+            event.preventDefault();
+            setTab(TABS[nextIdx].id);
+            const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+            buttons[nextIdx]?.focus();
+          }
+        }}
+      >
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
+            tabIndex={tab === item.id ? 0 : -1}
             aria-selected={tab === item.id}
             className={
               tab === item.id
@@ -747,8 +769,8 @@ export function LabPage() {
           {catalogState.status === "ready" && falconFlights.length === 0 ? (
             <p className="lab-empty" role="status">
               {catalog?.authenticated
-                ? "No Falcon series flights are in the catalog yet. Seed local D1 and R2 with node scripts/seed_lab_local.mjs, then reload."
-                : "No public Falcon series flights are in the catalog. Private records stay hidden until Cloudflare Access signs you in."}
+                ? "No Falcon series flights are staged in this catalog yet."
+                : "No public Falcon series flights are in this view. Private records stay hidden until Cloudflare Access signs you in."}
             </p>
           ) : null}
           {falconFlights.length > 0 ? (
@@ -859,8 +881,8 @@ export function LabPage() {
                     No flights of this booster match the current filters.
                   </p>
                 ) : null}
-                {falconFlights.length > 0 && selectedIds.length === 0 ? (
-                  <p className="lab-empty">Loading selected flights</p>
+                {filteredFalcon.length > 0 && selectedIds.length === 0 ? (
+                  <p className="lab-empty">Select up to 4 flights on the left to plot telemetry.</p>
                 ) : null}
                 {overlayLoading ? <p className="lab-empty">Loading selected flights</p> : null}
                 {overlayProblem ? <SeriesNote state={overlayProblem} noun="selected flight" /> : null}
@@ -1052,8 +1074,8 @@ export function LabPage() {
           {catalogState.status === "ready" && otherFlights.length === 0 ? (
             <p className="lab-empty" role="status">
               {catalog?.authenticated
-                ? "No Electron, New Glenn, New Shepard, or Firefly Alpha flights are in the catalog yet. Seed local D1 and R2 with node scripts/seed_lab_local.mjs --all, then reload."
-                : "No public other-vehicle flights are in the catalog. Private records stay hidden until Cloudflare Access signs you in."}
+                ? "No Electron, New Glenn, New Shepard, or Firefly Alpha flights are staged in this catalog yet."
+                : "No public other-vehicle flights are in this view. Private records stay hidden until Cloudflare Access signs you in."}
             </p>
           ) : null}
           {otherFlights.length > 0 ? (

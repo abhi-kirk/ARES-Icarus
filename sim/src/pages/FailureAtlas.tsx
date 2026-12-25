@@ -272,8 +272,7 @@ export function FailureAtlasPage() {
       ) : null}
       {missingFile ? (
         <p className="atlas-empty m-0 text-[14px] text-[#94a3b8]" role="status">
-          failure_atlas.json is not staged. Rebuild the local launch-failure extract and copy the compact export into
-          sim/public/lab-data, then reload. This page does not invent mishap rows.
+          Failure Atlas data is temporarily unavailable. Reload the page to retry.
         </p>
       ) : null}
 

@@ -216,8 +216,7 @@ export function MaterialsCatalogPage() {
       ) : null}
       {load.status === "missing" ? (
         <p className="mat-empty" role="status">
-          materials.json or qual_standards.json is missing from sim/public/lab-data. This page shows only staged
-          material properties.
+          Rocket materials and qualification standards data are temporarily unavailable. Reload the page to retry.
         </p>
       ) : null}
 

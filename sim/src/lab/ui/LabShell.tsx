@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Activity, AlertTriangle, GitBranch, HeartPulse, Layers, Network, ShieldCheck } from "lucide-react";
 import { follow } from "../../route";
 import { InfoTip } from "./LabPrimitives";
@@ -44,6 +44,14 @@ export function LabShell({
   fullBleed?: boolean;
   children: ReactNode;
 }) {
+  const activeLinkRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    const el = activeLinkRef.current;
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    el.scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
+  }, [active]);
+
   return (
     <div className={fullBleed ? "ls-shell is-fullbleed" : "ls-shell"}>
       <nav className="ls-subnav" aria-label="Lab modules">
@@ -54,6 +62,7 @@ export function LabShell({
             return (
               <a
                 key={item.id}
+                ref={current ? activeLinkRef : undefined}
                 href={item.href}
                 className={current ? "ls-subnav-link is-current" : "ls-subnav-link"}
                 aria-current={current ? "page" : undefined}

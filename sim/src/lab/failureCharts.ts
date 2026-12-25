@@ -50,12 +50,15 @@ export function failuresByDecadeOption(events: FailureAtlasEvent[]): EChartsOpti
     backgroundColor: "transparent",
     animation: false,
     legend: {
+      type: "scroll",
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Barlow, sans-serif", fontSize: 12 },
       itemWidth: 10,
       itemHeight: 10,
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
     },
-    grid: { left: 52, right: 18, top: 18, bottom: 52 },
+    grid: { left: 48, right: 18, top: 18, bottom: 58 },
     tooltip: { ...TOOLTIP, trigger: "axis", confine: true },
     xAxis: {
       type: "category",

@@ -403,8 +403,7 @@ export function FleetHealthPage() {
       ) : null}
       {missingFile ? (
         <p className="m-0 text-[14px] text-[#94a3b8]" role="status">
-          fleet_health.json is not staged. Rebuild the local telemetry extract into sim/public/lab-data, then reload.
-          This page does not invent booster loads.
+          Fleet health telemetry is temporarily unavailable. Reload the page to retry.
         </p>
       ) : null}
 
