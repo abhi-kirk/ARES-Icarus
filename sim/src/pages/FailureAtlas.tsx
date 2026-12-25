@@ -153,22 +153,49 @@ export function FailureAtlasPage() {
             className="grid min-h-[420px] grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]"
             aria-label="Failure atlas visuals"
           >
-            <div className="relative min-h-[420px] overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
+            <div className="relative flex min-h-[470px] flex-col overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(245,245,245,0.11)] px-3 py-2">
                 <div className="flex items-center gap-1.5">
-                  <strong className="text-[13px] font-semibold text-[#f5f5f5]">Peel the onion</strong>
-                  <InfoTip label="About the sunburst rings" title="Sunburst rings">
+                  <strong className="text-[13px] font-semibold text-[#f5f5f5]">Failure breakdown</strong>
+                  <InfoTip label="About the failure breakdown rings" title="Failure breakdown">
                     <p>
-                      Ring 1 is propulsion cycle or flight regime, ring 2 is hardware subsystem, and ring 3 is vehicle
-                      family. Click an arc to zoom and filter the mishap list. Click the center to step back out.
-                      Unclassified historical rows stay hidden until Include unknown is on, so real hardware failures fill
-                      the chart.
+                      Inner ring is flight regime or propulsion cycle, middle ring is hardware subsystem, and outer ring
+                      is rocket family. Click any slice to zoom in and filter the mishap list below. Use Back or Reset
+                      (or click the center circle) to zoom back out.
                     </p>
                   </InfoTip>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {focusKey !== "root" ? (
+                    <button
+                      type="button"
+                      className="rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2.5 py-1 font-mono text-[11px] text-[#e0f2fe] transition hover:bg-[rgba(92,184,228,0.2)]"
+                      onClick={() => {
+                        const parts = focusKey.split("|");
+                        const parentKey = parts.length > 1 ? parts.slice(0, -1).join("|") : "root";
+                        setFocusKey(parentKey);
+                        if (parentKey === "root") {
+                          patch({ cycle: "all", subsystem: "all", family: "all", regime: "all" });
+                        }
+                      }}
+                    >
+                      ← Zoom out
+                    </button>
+                  ) : null}
+                  {focusKey !== "root" ? (
+                    <button
+                      type="button"
+                      className="rounded-md border border-[rgba(245,245,245,0.16)] bg-transparent px-2 py-1 font-mono text-[11px] text-[#cbd5e1] transition hover:text-[#f5f5f5]"
+                      onClick={() => {
+                        setFocusKey("root");
+                        patch({ cycle: "all", subsystem: "all", family: "all", regime: "all" });
+                      }}
+                    >
+                      Reset
+                    </button>
+                  ) : null}
                   <SegmentedControl
-                    ariaLabel="Sunburst inner ring"
+                    ariaLabel="Breakdown inner ring"
                     compact
                     value={ring}
                     options={[
@@ -190,6 +217,40 @@ export function FailureAtlasPage() {
                   />
                 </div>
               </div>
+              <div className="flex items-center gap-1.5 border-b border-[rgba(245,245,245,0.06)] bg-[rgba(16,20,27,0.55)] px-3 py-1.5 font-mono text-[11px] text-[#94a3b8]">
+                <button
+                  type="button"
+                  className={focusKey === "root" ? "text-[#f5f5f5]" : "text-[#5cb8e4] hover:underline"}
+                  onClick={() => {
+                    setFocusKey("root");
+                    patch({ cycle: "all", subsystem: "all", family: "all", regime: "all" });
+                  }}
+                >
+                  All failures
+                </button>
+                {focusKey !== "root"
+                  ? focusKey
+                      .split("|")
+                      .filter((seg) => seg && seg !== "root")
+                      .map((seg, idx, arr) => {
+                        const segKey = ["root", ...arr.slice(0, idx + 1)].join("|");
+                        const label = seg.includes(":") ? seg.slice(seg.indexOf(":") + 1) : seg;
+                        const isLast = idx === arr.length - 1;
+                        return (
+                          <span key={segKey} className="inline-flex items-center gap-1.5">
+                            <span className="opacity-50">›</span>
+                            <button
+                              type="button"
+                              className={isLast ? "text-[#f5f5f5]" : "text-[#5cb8e4] hover:underline"}
+                              onClick={() => setFocusKey(segKey)}
+                            >
+                              {humanizeToken(label)}
+                            </button>
+                          </span>
+                        );
+                      })
+                  : <span className="ml-auto text-[10px] text-[#64748b]">Click any slice to drill down</span>}
+              </div>
               <div className="h-[420px]">
                 <FailureSunburst
                   events={sunburstSource}
@@ -201,17 +262,21 @@ export function FailureAtlasPage() {
               </div>
             </div>
 
-            <div className="atlas-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
-              <div className="flex items-center gap-1.5 px-3 pt-2">
-                <p className="atlas-chart-label m-0">Decade and outcome</p>
-                <InfoTip label="About the decade chart" title="Decade and outcome">
-                  <p>
-                    Each bar stacks ascent, pad, landing, and suborbital losses by decade. A reusable landing loss is a
-                    later event, and GCAT can still code the ascent as a success.
-                  </p>
-                </InfoTip>
+            <div className="atlas-chart flex min-h-[470px] flex-col overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
+              <div className="flex items-center justify-between gap-1.5 border-b border-[rgba(245,245,245,0.11)] px-3 py-2">
+                <div className="flex items-center gap-1.5">
+                  <strong className="text-[13px] font-semibold text-[#f5f5f5]">Losses by decade &amp; outcome</strong>
+                  <InfoTip label="About the decade chart" title="Losses by decade & outcome">
+                    <p>
+                      Each bar stacks ascent, pad, landing, and suborbital losses by decade. A reusable landing loss is a
+                      later event, and GCAT can still code the ascent as a success.
+                    </p>
+                  </InfoTip>
+                </div>
               </div>
-              {decadeOption ? <ChartView option={decadeOption} /> : null}
+              <div className="flex-1 p-2">
+                {decadeOption ? <ChartView option={decadeOption} /> : null}
+              </div>
             </div>
           </section>
 

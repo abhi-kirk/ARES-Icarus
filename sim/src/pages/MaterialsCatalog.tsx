@@ -85,10 +85,13 @@ export function MaterialsCatalogPage() {
   const [standardId, setStandardId] = useState("all");
   const [standardQuery, setStandardQuery] = useState("");
 
-  const materials = load.status === "ready" ? load.materials.materials : [];
-  const standards = load.status === "ready" ? load.standards.standards : [];
+  const materials = useMemo(() => (load.status === "ready" ? load.materials.materials : []), [load]);
+  const standards = useMemo(() => (load.status === "ready" ? load.standards.standards : []), [load]);
   const visible = useMemo(() => filterMaterials(materials, category, queryText), [materials, category, queryText]);
-  const chartIds = selectedIds.filter((id) => visible.some((material) => material.id === id));
+  const chartIds = useMemo(
+    () => selectedIds.filter((id) => visible.some((material) => material.id === id)),
+    [selectedIds, visible],
+  );
   const strengthOption = useMemo(
     () => strengthVsTempOption(visible, metric, chartIds),
     [visible, metric, chartIds],

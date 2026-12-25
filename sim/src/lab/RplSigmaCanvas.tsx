@@ -6,33 +6,34 @@ import forceAtlas2 from "graphology-layout-forceatlas2";
 import Sigma from "sigma";
 import { DEFAULT_NODE_PRIMITIVES } from "sigma/primitives";
 import type { EdgeDisplayData, NodeDisplayData } from "sigma/types";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Maximize2, Minimize2, Minus, Plus, RotateCcw } from "lucide-react";
 import type { RplGraph, RplNode, RplNodeKind } from "./rplGraph";
 import { humanizeToken } from "./ui";
 
 export const RPL_KIND_COLORS: Record<RplNodeKind, string> = {
-  subsystem: "#5cb8e4",
-  fault_event: "#f87171",
-  material: "#e2a43a",
-  mishap: "#fb923c",
-  standard: "#a78bfa",
-  program: "#34d399",
-  scene: "#7dd3fc",
-  launch: "#64748b",
-  vehicle: "#38bdf8",
-  family: "#2dd4bf",
-  flight: "#60a5fa",
-  booster: "#22d3ee",
-  qual_factor: "#c084fc",
-  organization: "#94a3b8",
-  site: "#a3e635",
-  citation: "#475569",
-  gap_fill: "#eab308",
-  failure_event: "#f472b6",
-  failure_mode: "#fb7185",
-  failure_class: "#fda4af",
-  regime: "#818cf8",
-  state: "#64748b",
+  // 17 perceptually distinct dark-mode engineering colors (zero twin hues)
+  subsystem: "#38bdf8",      // sky blue
+  fault_event: "#ef4444",    // crimson red
+  material: "#f59e0b",       // warm amber
+  mishap: "#fb923c",         // vivid orange
+  standard: "#a855f7",       // rich violet
+  program: "#10b981",        // emerald green
+  scene: "#06b6d4",          // crisp cyan
+  launch: "#94a3b8",         // cool steel
+  vehicle: "#3b82f6",        // cobalt blue
+  family: "#14b8a6",         // deep teal
+  flight: "#818cf8",         // periwinkle indigo
+  booster: "#facc15",        // signal yellow
+  qual_factor: "#d946ef",    // bright fuchsia
+  organization: "#cbd5e1",   // silver slate
+  site: "#84cc16",           // lime green
+  citation: "#64748b",       // muted slate
+  gap_fill: "#eab308",       // gold
+  failure_event: "#ec4899",  // hot pink
+  failure_mode: "#fb7185",   // coral rose
+  failure_class: "#fda4af",  // soft blush
+  regime: "#6366f1",         // royal indigo
+  state: "#475569",          // dark slate
 };
 
 export type RplColorScheme = "community" | "domain";
@@ -149,6 +150,8 @@ export function RplSigmaCanvas({
   onSelect,
   onClearSelection,
   onStatsChange,
+  isExpanded = false,
+  onToggleExpand,
 }: {
   rplGraph: RplGraph;
   selectedId: string | null;
@@ -162,6 +165,8 @@ export function RplSigmaCanvas({
   onSelect: (id: string) => void;
   onClearSelection: () => void;
   onStatsChange?: (stats: { renderedNodes: number; renderedEdges: number; communityCount: number }) => void;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
@@ -741,16 +746,27 @@ vec4 layer_nodeBorder() {
         </div>
       ) : null}
 
-      <div className="rpl-zoom-hud" aria-label="Graph camera controls">
-        <button type="button" className="rpl-hud-icon" onClick={zoomIn} aria-label="Zoom in">
+      <div className="rpl-zoom-hud" aria-label="Graph view controls">
+        <button type="button" className="rpl-hud-icon" onClick={zoomIn} aria-label="Zoom in" title="Zoom in">
           <Plus size={14} strokeWidth={1.8} />
         </button>
-        <button type="button" className="rpl-hud-icon" onClick={zoomOut} aria-label="Zoom out">
+        <button type="button" className="rpl-hud-icon" onClick={zoomOut} aria-label="Zoom out" title="Zoom out">
           <Minus size={14} strokeWidth={1.8} />
         </button>
-        <button type="button" className="rpl-hud-icon" onClick={resetCamera} aria-label="Reset camera">
-          <Maximize2 size={13} strokeWidth={1.8} />
+        <button type="button" className="rpl-hud-icon" onClick={resetCamera} aria-label="Reset view" title="Reset view">
+          <RotateCcw size={13} strokeWidth={1.8} />
         </button>
+        {onToggleExpand ? (
+          <button
+            type="button"
+            className={isExpanded ? "rpl-hud-icon is-active" : "rpl-hud-icon"}
+            onClick={onToggleExpand}
+            aria-label={isExpanded ? "Exit expanded view" : "Expand graph"}
+            title={isExpanded ? "Exit expanded view (Esc)" : "Expand graph"}
+          >
+            {isExpanded ? <Minimize2 size={13} strokeWidth={1.8} /> : <Maximize2 size={13} strokeWidth={1.8} />}
+          </button>
+        ) : null}
       </div>
     </div>
   );

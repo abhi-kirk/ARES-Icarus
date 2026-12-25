@@ -28,7 +28,9 @@ Read this skill before designing, refactoring, or adding any UI surface under `s
    - Clicking a node highlights its connections and opens the floating right-hand inspector drawer without changing the graph layout.
    - Dragging a single node moves **only that node** — neighboring nodes stay still.
    - Provide a **Color Scheme toggle** (`Louvain Communities` via `graphology-communities-louvain` + `d3.hsl`/`d3.randomLcg` vs. `Entity Domain`) and **Layout toggle** (`Galaxy / ForceAtlas2` vs. `Circle`, cached in `localStorage`).
-5. **No raw database/enum leakage**:
+5. **Engineering-first language (zero software/algorithm jargon)**:
+   - Never expose implementation or graph-algorithm jargon to aerospace engineers: no `"WebGL"`, `"Louvain"`, `"Graphology"`, `"ForceAtlas2"`, `"D3"`, `"React Query"`, `"Brandes"`, `"BFS"`, or internal design slogans like `"Peel the onion"` in visible UI text.
+   - Use clear engineering nouns: `"Rocket Family"` (not `"Family"`), `"Launch Site"` (not `"Site"`), `"Vehicle Variant"` (not `"Vehicle"`), `"Telemetry Flight"`, `"Booster Serial"`, `"Clusters"`, `"Categories"`, and normalized `"Bridge Score (0–100)"` (not raw unbounded `"Betweenness"`).
    - Every table cell, badge, and legend MUST pass raw tokens through `humanizeToken()` (from `sim/src/lab/ui`). Never render literal `"null"`, `"U"`, or raw `snake_case` identifiers (`fault_event`, `S1_TRACKED_TO_TOUCHDOWN`) in user-facing UI. Use `—` for honest missing values.
 6. **Zero clipped columns or overlapping chart labels**:
    - Every ECharts plot must set `axisLabel: { hideOverlap: true }`, generous `grid` margins, and non-overlapping legend placement (`bottom: 0` or dedicated header).

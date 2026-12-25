@@ -41,6 +41,7 @@ const HUB_FILTERS: Array<{ value: RplNodeKind | "all"; label: string }> = [
   { value: "subsystem", label: "Subsystems" },
   { value: "material", label: "Materials" },
   { value: "program", label: "Programs" },
+  { value: "site", label: "Launch sites" },
   { value: "fault_event", label: "Fault events" },
   { value: "standard", label: "Standards" },
 ];
@@ -50,11 +51,10 @@ function nodeHref(node: RplNode): string | null {
   return nodeHrefFor(node);
 }
 
-function formatCentrality(value: number): string {
-  if (!Number.isFinite(value)) return "0";
-  if (value >= 100) return value.toFixed(1);
-  if (value >= 1) return value.toFixed(2);
-  return value.toFixed(4);
+function formatBridgeScore(value: number, maxVal: number): string {
+  if (!Number.isFinite(value) || value <= 0 || maxVal <= 0) return "0";
+  const scaled = Math.min(100, Math.max(1, Math.round((value / maxVal) * 100)));
+  return String(scaled);
 }
 
 function formatCount(value: number): string {
@@ -82,6 +82,7 @@ export function RplGraphExplorerPage() {
   const [flyTo, setFlyTo] = useState<{ id: string; seq: number } | null>(null);
   const [injectedIds, setInjectedIds] = useState<string[]>([]);
   const [showAllNodes, setShowAllNodes] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [colorScheme, setColorScheme] = useState<RplColorScheme>("community");
   const [canvasStats, setCanvasStats] = useState({ renderedNodes: 0, renderedEdges: 0, communityCount: 0 });
   const [query, setQuery] = useState("");
@@ -91,16 +92,17 @@ export function RplGraphExplorerPage() {
   const [showPath, setShowPath] = useState(false);
   const [hubKind, setHubKind] = useState<RplNodeKind | "all">("all");
 
-  // Escape closes floating inspector drawer cleanly
+  // Escape closes floating inspector drawer or exits expanded view cleanly
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && selectedId) {
-        setSelectedId(null);
+      if (event.key === "Escape") {
+        if (selectedId) setSelectedId(null);
+        else if (isExpanded) setIsExpanded(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedId]);
+  }, [selectedId, isExpanded]);
 
   const counts = useMemo(() => graphCounts(graph), [graph]);
   const domainMap = useMemo(() => kindCounts(graph), [graph]);
@@ -118,6 +120,10 @@ export function RplGraphExplorerPage() {
   );
 
   const hubs = useMemo(() => rankRiskHubs(graph, 12, hubKind), [graph, hubKind]);
+  const globalMaxBetweenness = useMemo(() => {
+    const top = rankRiskHubs(graph, 1, "all")[0];
+    return Math.max(0.0001, top && Number.isFinite(top.betweenness) ? top.betweenness : 1);
+  }, [graph]);
   const maxBetweenness = useMemo(
     () => Math.max(0.0001, ...hubs.map((h) => (Number.isFinite(h.betweenness) ? h.betweenness : 0))),
     [hubs],
@@ -215,19 +221,18 @@ export function RplGraphExplorerPage() {
     <LabShell
       active="graph"
       title="Reliability Physics Library"
-      subtitle="Full-interconnection WebGL knowledge graph across launches, flights, fault trees, materials, and standards."
-      infoTitle="Reliability Physics Library Architecture"
+      subtitle="Connected engineering network linking launch history, telemetry flights, fault trees, materials, and qualification standards."
+      infoTitle="About the Reliability Physics Library"
       infoBody={
         <>
           <p>
-            Renders all {formatCount(counts.nodes)} nodes and {formatCount(counts.edges)} typed edges at once via Sigma
-            WebGL + Graphology. Hover any node to spotlight its connections; click any node to inspect it in the
-            floating drawer without moving or resetting the graph.
+            Connects {formatCount(counts.nodes)} engineering entities and {formatCount(counts.edges)} relationships
+            across launches, vehicles, launch sites, subsystems, materials, mishap reports, and qualification
+            standards.
           </p>
           <p>
-            Drag any single node without disturbing its neighbors. Toggle between Louvain community detection clusters
-            (seeded D3 HSL palette) and Entity Domain colors. Searching any of the {formatCount(counts.nodes)} nodes
-            dynamically injects it and its top interconnections into the live view.
+            Hover any node to highlight its direct interconnections; click to open its full engineering details on the
+            right without shifting the view. Search any entity to pull it and its key connections into the active view.
           </p>
         </>
       }
@@ -245,41 +250,44 @@ export function RplGraphExplorerPage() {
           </button>
           <Badge tone={fullReady ? "nominal" : "accent"} dot>
             {fullReady
-              ? `WebGL · ${formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)} live`
-              : `Core · ${RPL_GRAPH.nodes.length} nodes`}
+              ? `${formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)} shown`
+              : `${RPL_GRAPH.nodes.length} core entities`}
           </Badge>
         </div>
       }
       kpis={
         <>
           <KpiTile
-            label="Indexed library"
+            label="Total entities"
             value={formatCount(counts.nodes)}
-            sub={`${formatCount(counts.edges)} edges searchable`}
+            sub={`${formatCount(counts.edges)} relationships`}
             tone="accent"
           />
           <KpiTile
-            label="Live WebGL view"
+            label="Active network"
             value={formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)}
-            sub={`${formatCount(canvasStats.renderedEdges)} edges · search injects live`}
+            sub={`${formatCount(canvasStats.renderedEdges)} visible links · search adds live`}
             tone="nominal"
           />
           <KpiTile
-            label="Louvain clusters"
+            label="Topic clusters"
             value={canvasStats.communityCount > 0 ? formatCount(canvasStats.communityCount) : "—"}
-            sub="Detected communities"
+            sub="Grouped by shared links"
           />
           <KpiTile
-            label="Color scheme"
-            value={colorScheme === "community" ? "Louvain" : "Domains"}
-            sub={`${domains.length} entity domains`}
+            label="Color by"
+            value={colorScheme === "community" ? "Clusters" : "Categories"}
+            sub={`${domains.length} entity categories`}
           />
         </>
       }
       fullBleed
     >
-      {/* Full-width zero-layout-shift WebGL stage; clicking a node opens floating right overlay drawer */}
-      <section className="rpl-stage-full" aria-label="Interactive WebGL RPL workspace">
+      {/* Full-width zero-layout-shift network stage; clicking a node opens floating right overlay drawer */}
+      <section
+        className={isExpanded ? "rpl-stage-full is-expanded" : "rpl-stage-full"}
+        aria-label="Interactive Reliability Physics Library network"
+      >
         <div className="rpl-floating-bar">
           <div className="rpl-search-wrap">
             <Search size={14} className="rpl-search-icon" aria-hidden="true" />
@@ -326,8 +334,8 @@ export function RplGraphExplorerPage() {
               compact
               value={colorScheme}
               options={[
-                { value: "community", label: "Louvain clusters" },
-                { value: "domain", label: "Domains" },
+                { value: "community", label: "Clusters" },
+                { value: "domain", label: "Categories" },
               ]}
               onChange={setColorScheme}
             />
@@ -340,14 +348,14 @@ export function RplGraphExplorerPage() {
                 >
                   <Filter size={13} strokeWidth={1.8} aria-hidden="true" />
                   <span>
-                    Domains ({activeDomainCount}/{domains.length})
+                    Categories ({activeDomainCount}/{domains.length})
                   </span>
                 </button>
               </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content className="rpl-filter-popover" sideOffset={8} align="end" collisionPadding={12}>
                   <div className="rpl-filter-head">
-                    <strong>Filter entity domains</strong>
+                    <strong>Filter categories</strong>
                     <div className="rpl-filter-actions">
                       <button type="button" onClick={() => setKinds([...RPL_FULL_KINDS])}>
                         All
@@ -414,6 +422,8 @@ export function RplGraphExplorerPage() {
               onSelect={selectOnCanvas}
               onClearSelection={clearSelection}
               onStatsChange={setCanvasStats}
+              isExpanded={isExpanded}
+              onToggleExpand={() => setIsExpanded((open) => !open)}
             />
           )}
 
@@ -454,15 +464,15 @@ export function RplGraphExplorerPage() {
 
                 <div className="rpl-inspect-metrics">
                   <div>
-                    <span>Degree</span>
+                    <span>Connections</span>
                     <strong>{formatCount(selectedNode.degree ?? incident.length)}</strong>
                   </div>
                   <div>
-                    <span>Betweenness</span>
-                    <strong>{formatCentrality(selectedNode.betweenness ?? 0)}</strong>
+                    <span>Bridge score</span>
+                    <strong>{formatBridgeScore(selectedNode.betweenness ?? 0, globalMaxBetweenness)} / 100</strong>
                   </div>
                   <div>
-                    <span>Links</span>
+                    <span>Direct links</span>
                     <strong>{formatCount(incident.length)}</strong>
                   </div>
                 </div>
@@ -583,20 +593,19 @@ export function RplGraphExplorerPage() {
         </div>
       </section>
 
-      <section className="rpl-hubs-section" aria-label="Top risk hubs">
+      <section className="rpl-hubs-section" aria-label="Key cross-domain hubs">
         <div className="rpl-hubs-head">
           <div className="rpl-hubs-title">
-            <h2>Top Risk Hubs</h2>
-            <InfoTip label="About Risk Hub Centrality" title="Risk Hub Centrality">
+            <h2>Key Cross-Domain Hubs</h2>
+            <InfoTip label="About Bridge Score" title="Bridge Score (0–100)">
               <p>
-                Ranks entities by how many shortest failure pathways pass through them (Brandes betweenness centrality)
-                and total direct connections (degree). Click any row to highlight and fly to that node in the WebGL
-                galaxy above.
+                Ranks entities by how many cross-domain failure and hardware pathways pass through them (100 = highest
+                bridging hub in the network) alongside their total direct connections. Click any row to focus it above.
               </p>
             </InfoTip>
           </div>
           <SegmentedControl
-            ariaLabel="Filter risk hubs by domain"
+            ariaLabel="Filter key hubs by category"
             compact
             value={hubKind}
             options={HUB_FILTERS}
@@ -609,9 +618,9 @@ export function RplGraphExplorerPage() {
             <thead>
               <tr>
                 <th scope="col">Entity</th>
-                <th scope="col">Domain</th>
-                <th scope="col">Degree</th>
-                <th scope="col">Betweenness</th>
+                <th scope="col">Category</th>
+                <th scope="col">Connections</th>
+                <th scope="col">Bridge score</th>
               </tr>
             </thead>
             <tbody>
@@ -639,7 +648,7 @@ export function RplGraphExplorerPage() {
                     <td className="ls-num">{formatCount(row.degree)}</td>
                     <td className="ls-num">
                       <div className="rpl-bar-cell">
-                        <span>{formatCentrality(row.betweenness)}</span>
+                        <span>{formatBridgeScore(row.betweenness, globalMaxBetweenness)}</span>
                         <span className="rpl-bar-track" aria-hidden="true">
                           <span className="rpl-bar-fill" style={{ width: `${barPct}%` }} />
                         </span>

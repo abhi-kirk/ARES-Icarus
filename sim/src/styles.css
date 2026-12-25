@@ -7071,3 +7071,54 @@ body {
   white-space: normal;
   overflow-wrap: break-word;
 }
+
+/* ============================================================================
+   Full-Width Cockpit Layout, Failure Atlas Full-Height Chart & RPL Expand Mode
+   ============================================================================ */
+
+.ls-subnav-inner,
+.ls-main {
+  max-width: 100%;
+}
+
+.ls-shell .lab-panel,
+.ls-shell .lab-status,
+.ls-shell .lab-tabs,
+.ls-shell .lab-head,
+.ls-shell .atlas-chart {
+  max-width: none;
+  width: 100%;
+}
+
+.ls-shell .atlas-chart {
+  height: auto;
+}
+
+.ls-shell .atlas-chart .chart {
+  width: 100%;
+  height: 100%;
+  min-height: 400px;
+}
+
+.rpl-stage-full.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  border-radius: 0;
+  border: none;
+  height: 100dvh;
+}
+
+.rpl-stage-full.is-expanded .rpl-chart-full,
+.rpl-stage-full.is-expanded .rpl-sigma-wrap,
+.rpl-stage-full.is-expanded .rpl-sigma-container {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+.rpl-hud-icon.is-active {
+  border-color: rgba(92, 184, 228, 0.55);
+  background: rgba(92, 184, 228, 0.16);
+  color: #e0f2fe;
+}
