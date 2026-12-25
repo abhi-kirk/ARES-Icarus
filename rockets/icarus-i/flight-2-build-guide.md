@@ -9,9 +9,9 @@ Working guide for **Icarus-I Flight 2** — adding a passive **Featherweight Blu
 
 ## Where prep stands
 
-- **Avionics on hand (photographed 2026-12-21):** Featherweight **Blue Raven 2** (standard form factor, sticker `3326`, board rev `7/24/2025`) and the **Power Starter Kit** (1S 150 mAh LiPo, Dual Battery USB Charger, Featherweight Magnetic Switch + magnets, mounting hardware, Quick Start & Default Output cards). Photos are in [`photos/03-flight2-avionics/`](photos/03-flight2-avionics/).
-- **Electronics bay on hand (photographed 2026-12-21):** **LOC Precision 3.90" Electronics Bay (`EB-390`)** — coupler tube, Stiffy tube, switch band, 2× `EB-390` bulkhead plates, `LOC` sled, 2× `1/4"-20` threaded rods, and sealed hardware bag (4× wooden blinky connector plates, 2× U-bolts + backing plates, nuts, lock nuts, wing nuts, washers). Photos are in [`photos/04-flight2-ebay/`](photos/04-flight2-ebay/).
-- **Right now (Phase A → B):** Charge the LiPo, wire and bench-test the Blue Raven 2 + Magnetic Switch (`Featherweight UI` app, simulated flight, `.xlsx` export), and begin dry-fitting and assembling the LOC 3.90" bay in parallel.
+- **Avionics on hand (2026-12-21, [`photos/03-flight2-avionics/`](photos/03-flight2-avionics/)):** Featherweight **Blue Raven 2** (standard form factor, S/N `3326`, board rev `7/24/2025`) and **Power Starter Kit**. **Track A status (2026-12-24):** `1S 150 mAh` LiPo charged (`4.178 V`, polarity confirmed), `Featherweight UI` installed; currently on **Session A2** (soldering the Magnetic Switch on the flat `Mag <->` side).
+- **Electronics bay on hand (2026-12-21, [`photos/04-flight2-ebay/`](photos/04-flight2-ebay/)):** **LOC Precision 3.90" Electronics Bay (`EB-390`)**. **Track B status (2026-12-25):** `B1a`, `B1b`, and `B1c` complete (Stiffy epoxied `6.5 mm` recessed inside `20.3 cm` coupler; `24.8 mm` switch band epoxied at `89.1 mm` marks; U-bolt/permanent nuts locked; sled blinkies epoxied); **`5 mm × 8.5 mm`** nylon push rivets ordered. Remaining bay prep before `B2`/`B3`: slide-check sled on rods once cured, plug the 5th small hole on both `EB-390` plates, and mask/paint the switch band.
+- **Parallel workflow:** **Track A (Avionics bench)** and **Track B (Bay assembly)** run independently in parallel and merge at **Session B2 (mounting the tested electronics onto the finished sled)**.
 
 ---
 
@@ -19,22 +19,35 @@ Working guide for **Icarus-I Flight 2** — adding a passive **Featherweight Blu
 
 ```mermaid
 flowchart TD
-    A1["A1 · Bench<br/>Check kit bag + charge 1S LiPo<br/>Install Featherweight UI app"] --> A2["A2 · Bench<br/>Verify pigtail polarity<br/>Solder magnetic switch harness"]
-    A2 --> A3["A3 · Bench<br/>First power-up via magnet<br/>BLE pair, firmware & live sensors"]
-    A3 --> A4["A4 · Bench<br/>Run built-in simulated flight<br/>Export .xlsx & test Python parser"]
-    A4 --> B1["B1 · Bay build<br/>Dry-fit & assemble bay + U-bolts"]
-    B1 --> B2["B2 · Sled build<br/>Mount Raven, mag switch, strapped LiPo"]
-    B2 --> B3["B3 · Airframe integration<br/>Swap L1 coupler, drill vent holes,<br/>move harness onto bay U-bolt"]
-    B3 --> B4["B4 · Preflight gate<br/>Closed-bay magnet/BLE check,<br/>weigh + CG + OpenRocket sim"]
+    subgraph TrackA["Track A · Avionics Bench (parallel)"]
+        A1["A1 · Done<br/>Charge 1S LiPo (4.178 V)<br/>Install Featherweight UI & check polarity"] --> A2["A2 · Next<br/>Solder Magnetic Switch (Mag side)<br/>Land wires in Raven (+In, Gnd)"]
+        A2 --> A3["A3 · Bench<br/>Magnet ON/OFF test & BLE pair<br/>OTA firmware, accel cal & live sensors"]
+        A3 --> A4["A4 · Bench<br/>Run simulated flight<br/>Export .xlsx & verify Python parser"]
+    end
 
-    style A1 fill:#1e3a5f,color:#fff
-    style A2 fill:#1e3a5f,color:#fff
+    subgraph TrackB["Track B · Electronics Bay Build (parallel)"]
+        B0["B1a · Done<br/>Remove L1 coupler, dry-fit bay<br/>Epoxy Stiffy in coupler (6.5 mm recess)"] --> B1["B1b · Done<br/>Epoxy 24.8 mm switch band (89.1 mm marks)<br/>Bolt U-bolts, rods & lock U-bolt nuts"]
+        B1 --> B1C["B1c · Done<br/>Align sled + 4 blinkies on rods<br/>Epoxy blinkies to sled (not rods)"]
+        B1C -. wait for 5x8.5 mm rivets .-> B1R["Rivets · Ordered<br/>5 mm x 8.5 mm push rivets arrive"]
+    end
+
+    A4 --> B2["B2 · Merge: Sled Build<br/>Mount tested Raven, mag switch & strapped LiPo"]
+    B1C --> B2
+    B1R --> B3["B3 · Airframe Integration<br/>Fasten bay in payload (5x8.5 mm rivets)<br/>Drill static vents & move harness to aft U-bolt"]
+    B2 --> B3
+    B3 --> B4["B4 · Preflight Gate<br/>Closed-bay magnet/BLE check,<br/>weigh + CG + OpenRocket sim"]
+
+    style A1 fill:#4b5563,color:#fff
+    style B0 fill:#4b5563,color:#fff
+    style A2 fill:#1d4ed8,color:#fff
+    style B1 fill:#4b5563,color:#fff
     style A3 fill:#1e3a5f,color:#fff
     style A4 fill:#1e3a5f,color:#fff
-    style B1 fill:#4b5563,color:#fff
-    style B2 fill:#4b5563,color:#fff
-    style B3 fill:#4b5563,color:#fff
-    style B4 fill:#4b5563,color:#fff
+    style B1C fill:#4b5563,color:#fff
+    style B1R fill:#7c2d12,color:#fff
+    style B2 fill:#1e3a5f,color:#fff
+    style B3 fill:#1e3a5f,color:#fff
+    style B4 fill:#1e3a5f,color:#fff
 ```
 
 ---
@@ -121,11 +134,12 @@ The Featherweight Magnetic Switch (`02`) is a **high-side electronic switch**: i
 
 1. **Keep wires reasonable for bench testing, with slack for the future sled:** Leave ~4–6 inches of wire between the JST pigtail, the Magnetic Switch, and the Blue Raven 2 screw terminals so you can rearrange them cleanly when the LOC 3.90" sled arrives (you can trim to final length in Phase B).
    - **Solder every switch and battery lead — never use mounting screws as conductors.** The `05/2823` Magnetic Switch remembers its state for only **~2 seconds** during a power interrupt; a momentary disconnect at ejection resets the switch and drops the flight log.
-2. **Solder to the Magnetic Switch (`02`):**
-   - Solder the **battery pigtail `+` (red)** wire to the pad labeled **`+In`**.
-   - Solder a **red wire** from the pad labeled **`Out`** (this will go to Blue Raven `+In`).
-   - Solder the **battery pigtail `-` (black)** wire to one **`Gnd`** pad, and solder a **black wire** from the other **`Gnd`** pad (both `Gnd` pads are tied together internally, giving a clean landing for the negative lead going to Blue Raven `Gnd`).
-   - Inspect solder joints under good light to confirm **zero solder bridges** between `+In`, `Out`, and `Gnd`, then insulate exposed solder joints with heat-shrink or electrical tape for bench handling.
+2. **Solder to the flat `Mag <->` side of the Magnetic Switch (`02`):**
+   - Solder on the flat `Mag <->` back side (no SMD chips nearby, leaving the component / `ON` LED face clean). Do not fill the big center mounting holes—lay the pre-tinned wire ends **flat onto the gold pads** near the outer edges, well clear of the blue circuit area.
+   - Solder the **battery pigtail `+` (red)** wire to **`+In`**.
+   - Solder an **output red wire** to **`Out`** *(will go to Blue Raven `+In`)*.
+   - Ground options: either solder **both black wires** side-by-side onto the **large `Gnd` pad**, *or* put the battery `-` wire on the large `Gnd` pad and the output `-` wire on the smaller `Gnd` pad on the `Mag <->` side.
+   - Inspect both sides under good light to confirm **zero solder bridges** between `+In`, `Out`, and `Gnd` (and verify with a multimeter: `Gnd`↔`Gnd` continuous, Red↔Black open), then insulate exposed wire strands.
 3. **Land the switched leads in the Blue Raven 2 screw terminals (`01`):**
    - With the **LiPo unplugged**, loosen the `+In` and `Gnd` screws on the green terminal block.
    - Insert the **`Out` (red)** wire into **`+In`** and tighten snugly (tug gently to verify mechanical retention; no bare wire strands straying outside the block).
@@ -190,17 +204,19 @@ The Featherweight Magnetic Switch (`02`) is a **high-side electronic switch**: i
 ### Session B1: Inspect, dry-fit & assemble the LOC 3.90" bay
 
 1. **Inventory & dry-fit the bay kit:** Open the hardware bag and verify counts against the LOC 3.90" sheet (`1×` coupler tube, `1×` Stiffy tube, `1×` switch band, `2×` `EB-390` bulkhead plates, `1×` sled, `4×` wooden blinky connector plates, `2×` `1/4"-20` threaded rods, `2×` U-bolts, `2×` U-bolt backing plates, `8×` washers, `12×` standard nuts, `2×` lock nuts, `2×` wing nuts).
-   - **Dry-fit in `Icarus-I` first:** Confirm the coupler slides cleanly into both the existing `Icarus-I` 11" payload tube and the 23" booster tube before any epoxy touches cardboard, and verify the `5 mm × 6.5 mm` payload push rivets reach cleanly once the Stiffy is inside.
-   - **Stiffy Tube & Coupler (LOC Step 1):** Center the Stiffy inside the coupler and epoxy it in place so the Stiffy is recessed equally at both ends. Wipe off any excess epoxy from inside the coupler and the Stiffy edges. The two flat `EB-390` bulkhead plates seat against the recessed Stiffy ends and extend approximately **`1/32"`** past each end of the coupler — **do not epoxy the bulkhead plates into the coupler**.
-   - **Switch Band (LOC Step 5):** Measure and mark the exact center of the coupler exterior, then epoxy the switch band ring onto the center. *(Optional LOC Step 5B: wiping a thin layer of epoxy onto the outside of the coupler to toughen it — if you do this, remove the bulkheads/rods first, keep epoxy completely off the inside, and sand/dry-fit carefully afterward so it does not bind in the booster tube.)*
-2. **U-bolts, threaded rods & blinkies (LOC Steps 2–4):**
-   - **U-bolts (LOC Step 2):** Fit each U-bolt through the matching U-bolt hole pair on each `EB-390` plate with a **washer + standard nut on the outside** and the **steel U-bolt backing plate + two standard nuts on the inside**. Add a dab of epoxy (or threadlocker) on the nuts once dry-fit is confirmed.
-   - **Threaded rods (LOC Step 3):** Secure the two `1/4"-20` rods through the remaining two large holes (matched to the sled blinky spacing) on the permanent bulkhead using **washers + lock nuts on the outside** and **washers + standard nuts on the inside**; use **washers + standard nuts inside** and **washers + wing nuts outside** on the removable bulkhead so the bay opens easily on the field. Add a dab of epoxy on the permanent bulkhead's threaded-rod nuts/washers after sled alignment is finalized.
-   - **Sled & blinkies (LOC Step 4):** Test-fit the `4×` wooden blinky connector plates into the laser-cut square slots on the sled (sand lightly if tight), slide the sled onto the two threaded rods to verify free movement, then epoxy the blinkies onto the sled. **Do not epoxy the sled onto the threaded rods** — the sled must slide off for electronics access.
-3. **Seal all gas leak paths (critical for passive Flight 2):**
+   - **Dry-fit in `Icarus-I` (Done 2026-12-23):** Coupler slides cleanly in both the 11" payload tube and 23" booster tube; `EB-390` bulkhead edges were sanded lightly for a clean fit. The L1 `5 mm × 6.5 mm` rivets are too short for the `5.5 mm` stack (`1.5 + 1.0 + 3.0 mm`); **`5 mm × 8.5 mm`** rivets are ordered.
+   - **Stiffy Tube & Coupler (LOC Step 1 — Epoxied 2026-12-23):** Centered the `19.0 cm` Stiffy inside the `20.3 cm` coupler with **`6.5 mm`** equal recess at both ends (`EB-390` plates seat against the recessed Stiffy ends — **do not epoxy the bulkhead plates into the coupler**).
+   - **Switch Band (`B1b`, LOC Step 5 — overnight cure):** Mark **`89.1 mm` (`8.91 cm`)** in from both ends of the `203 mm` coupler, then epoxy the `24.8 mm` switch band dead-center between those marks—keeping epoxy completely off the `89.1 mm` sliding shoulders. *(Skip optional LOC Step 5B outer-coupler epoxy unless the aft shoulder wears later; sealing only the cut cardboard ends with thin CA preserves the dry-fitted slide.)*
+   - **Paint the exposed switch band (after cure, using bench cans):** Mask both `89.1 mm` sliding coupler shoulders completely with ScotchBlue `2090` tape and stuff paper inside the coupler so zero paint hits the sliding surfaces or interior. Prime/paint the `24.8 mm` switch band outdoors with your 3M OV respirator—either matching the tubes (`filler primer` → `260737` flat white → `342568` fluorescent red-orange) or as a gloss black accent (`filler primer` → `7779830` gloss black). Drill/deburr the static vent holes after paint dries.
+2. **U-bolts, threaded rods & plugged holes (`B1b`, mechanical — no cure wait):**
+   - **U-bolts (LOC Step 2):** Fit each U-bolt through the matching U-bolt hole pair on each `EB-390` plate with a **washer + standard nut on the outside** and the **steel U-bolt backing plate + two standard nuts on the inside**.
+   - **Threaded rods (LOC Step 3):** Secure the two `1/4"-20` rods through the remaining two large holes (matched to the sled blinky spacing) on the permanent bulkhead using **washers + lock nuts on the outside** and **washers + standard nuts on the inside**; use **washers + standard nuts inside** and **washers + wing nuts outside** on the removable bulkhead so the bay opens easily on the field.
+3. **Sled blinkies & nut lock (`B1c` — overnight cure):**
+   - **Sled & blinkies (LOC Step 4):** Test-fit the `4×` wooden blinky connector plates into the laser-cut square slots on the sled (sand lightly if tight), slide the sled onto the two assembled threaded rods to keep the blinkies aligned, then epoxy the blinkies onto the sled (and add a dab of epoxy on the permanent bulkhead's U-bolt & rod nuts). **Do not epoxy the sled onto the threaded rods** — the sled must slide off for electronics access.
+4. **Seal all gas leak paths (`B1b`/`B1c`, critical for passive Flight 2):**
    - **Plug the extra pre-drilled pass-through hole on both `EB-390` bulkheads:** Each `EB-390` plate has a small 5th hole near the edge intended for dual-deploy e-match wires. Because Flight 2 uses motor-eject only, leave that hole sealed gas-tight (e.g., removable RTV silicone, or a small `#4`/`#6` machine screw + nut + washer if you want to reopen it cleanly for dual-deploy Flight 3+).
    - Also verify the U-bolt and threaded-rod nuts/washers seal cleanly against the plywood faces so black-powder ejection gases cannot enter the bay, contaminate the Blue Raven 2, or spike the baro log.
-4. **Seal exposed cardboard ends** on the coupler, Stiffy, and switch band with thin CA if unsealed (keeping CA off the outer sliding surfaces).
+5. **Seal exposed cardboard ends** on the coupler, Stiffy, and switch band with thin CA if unsealed (keeping CA off the outer sliding surfaces).
 
 ### Session B2: Sled layout & mounting
 
@@ -212,8 +228,8 @@ The Featherweight Magnetic Switch (`02`) is a **high-side electronic switch**: i
 
 ### Session B3: Airframe swap, vent holes & harness transfer
 
-1. **Remove the L1 coupler from the 11" payload tube:** Pop out the 3 reusable `5 mm × 6.5 mm` nylon push rivets installed in [`build-guide.md` Session 8](build-guide.md#session-8-payload-bay) and set the old coupler/bulkhead aside.
-2. **Install the avionics bay into the payload tube:** Retain the payload-to-bay joint cleanly (reusing the 3 nylon push rivets or dedicated bay screws), while keeping the **aft (booster-to-bay) joint as an un-riveted friction fit** so motor ejection separates the booster cleanly as in Flight 1.
+1. **Remove the L1 coupler from the 11" payload tube (Done 2026-12-23):** Popped out the 3 reusable `5 mm × 6.5 mm` nylon push rivets installed in [`build-guide.md` Session 8](build-guide.md#session-8-payload-bay) and set the old L1 coupler/bulkhead aside intact as a bare-flight spare.
+2. **Install the avionics bay into the payload tube:** Drill/align the bay shoulder to match the existing payload holes and fasten with the **`5 mm × 8.5 mm`** nylon push rivets (`8.5 mm` under-head shank for the `5.5 mm` wall stack), while keeping the **aft (booster-to-bay) joint as an un-riveted friction fit** so motor ejection separates the booster cleanly as in Flight 1.
 3. **Move the recovery harness:** Open the payload `CEC-3` quick link ([`recovery.md`](recovery.md)) and transfer the red nylon harness from the old L1 bulkhead eyebolt onto the **aft U-bolt** of the new electronics bay.
 4. **Drill barometric static vent holes:**
    - **Measure the sealed bay ID and length** after the Stiffy and bulkheads are seated, then size the static ports from that measured volume rather than guessing. (Reference: Vern Knowles' chart for a `3.9" ID × 8"` compartment calls for **3× `5/32"`** or **4× `1/8"`** holes — do **not** drop down to 2 holes or `3/32"`.)
