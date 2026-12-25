@@ -4,6 +4,7 @@ import Graph from "graphology";
 import louvain from "graphology-communities-louvain";
 import forceAtlas2 from "graphology-layout-forceatlas2";
 import Sigma from "sigma";
+import { DEFAULT_NODE_PRIMITIVES } from "sigma/primitives";
 import type { EdgeDisplayData, NodeDisplayData } from "sigma/types";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import type { RplGraph, RplNode, RplNodeKind } from "./rplGraph";
@@ -54,81 +55,6 @@ function makeCommunityPalette(communityIds: number[]): Map<number, string> {
 
 function edgeKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
-}
-
-/**
- * Deterministic spatial-grid collision pass (O(N) per iteration, ~12ms for 1,600 nodes).
- * Separates twin/leaf nodes that ForceAtlas2 stacks onto the same coordinate so every
- * individual node has clean breathing room and never fuses into overlapping cloud blobs.
- */
-function resolveOverlaps(g: Graph, minDist: number, iterations = 16): void {
-  const ids = g.nodes();
-  const n = ids.length;
-  if (n < 2) return;
-  const xs = new Float64Array(n);
-  const ys = new Float64Array(n);
-  const rs = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const attrs = g.getNodeAttributes(ids[i]);
-    xs[i] = Number.isFinite(attrs.x) ? (attrs.x as number) : 0;
-    ys[i] = Number.isFinite(attrs.y) ? (attrs.y as number) : 0;
-    rs[i] = Number.isFinite(attrs.size) ? (attrs.size as number) : 2.5;
-  }
-
-  const cellSize = minDist * 2.2;
-  for (let iter = 0; iter < iterations; iter++) {
-    const grid = new Map<string, number[]>();
-    for (let i = 0; i < n; i++) {
-      const cx = Math.floor(xs[i] / cellSize);
-      const cy = Math.floor(ys[i] / cellSize);
-      const key = `${cx},${cy}`;
-      let bucket = grid.get(key);
-      if (!bucket) {
-        bucket = [];
-        grid.set(key, bucket);
-      }
-      bucket.push(i);
-    }
-
-    for (let i = 0; i < n; i++) {
-      const cx = Math.floor(xs[i] / cellSize);
-      const cy = Math.floor(ys[i] / cellSize);
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oy = -1; oy <= 1; oy++) {
-          const bucket = grid.get(`${cx + ox},${cy + oy}`);
-          if (!bucket) continue;
-          for (let k = 0; k < bucket.length; k++) {
-            const j = bucket[k];
-            if (j <= i) continue;
-            let dx = xs[j] - xs[i];
-            let dy = ys[j] - ys[i];
-            let dist = Math.hypot(dx, dy);
-            const target = minDist * (0.75 + (rs[i] + rs[j]) * 0.1);
-            if (dist < target) {
-              if (dist < 1e-4) {
-                const angle = ((i * 2.39996 + j * 1.17) % (Math.PI * 2));
-                dx = Math.cos(angle);
-                dy = Math.sin(angle);
-                dist = 1;
-              }
-              const push = (target - dist) * 0.52;
-              const ux = dx / dist;
-              const uy = dy / dist;
-              xs[i] -= ux * push;
-              ys[i] -= uy * push;
-              xs[j] += ux * push;
-              ys[j] += uy * push;
-            }
-          }
-        }
-      }
-    }
-  }
-
-  for (let i = 0; i < n; i++) {
-    g.setNodeAttribute(ids[i], "x", xs[i]);
-    g.setNodeAttribute(ids[i], "y", ys[i]);
-  }
 }
 
 /**
@@ -375,10 +301,6 @@ export function RplSigmaCanvas({
         g.setNodeAttribute(id, "x", nx * 1.35);
         g.setNodeAttribute(id, "y", ny);
       });
-
-      // Separate twin/leaf nodes that ForceAtlas2 stacks into overlapping clouds!
-      const minSpacing = Math.max(4.5, p94 * 0.032);
-      resolveOverlaps(g, minSpacing, 18);
     }
 
     if (!hasPrecomputed) {
@@ -392,11 +314,7 @@ export function RplSigmaCanvas({
     const palette = makeCommunityPalette(commIds);
     g.forEachNode((nodeId, attrs) => {
       const cid = (attrs.community as number) ?? 0;
-      const baseHex = palette.get(cid) ?? "#5cb8e4";
-      // Subtle deterministic per-node lightness variation so adjacent cluster peers stay visually distinct
-      const c = d3.hsl(baseHex);
-      c.l = Math.max(0.38, Math.min(0.76, c.l + (rng() - 0.5) * 0.14));
-      const cColor = c.formatHex();
+      const cColor = palette.get(cid) ?? "#5cb8e4";
       g.setNodeAttribute(nodeId, "communityColor", cColor);
       g.setNodeAttribute(nodeId, "color", cColor);
     });
@@ -518,6 +436,25 @@ export function RplSigmaCanvas({
     if (!container) return;
 
     const renderer = new Sigma(graphology, container, {
+      primitives: {
+        nodes: {
+          ...DEFAULT_NODE_PRIMITIVES,
+          layers: [
+            ...DEFAULT_NODE_PRIMITIVES.layers,
+            {
+              name: "nodeBorder",
+              graphicVariables: [] as const,
+              glsl: `
+vec4 layer_nodeBorder() {
+  float bw = 1.25 * context.pixelToUV;
+  float mask = smoothstep(-bw - context.aaWidth, -bw + context.aaWidth, context.sdf);
+  return vec4(0.027, 0.035, 0.051, mask * 0.92);
+}
+`,
+            },
+          ],
+        },
+      },
       settings: {
         allowInvalidContainer: true,
         hideEdgesOnMove: graphology.size > 8000,
@@ -599,6 +536,7 @@ export function RplSigmaCanvas({
           } else {
             res.color = "#181e28";
             res.opacity = 0.16;
+            res.backdropVisibility = "hidden";
             res.labelVisibility = "hidden";
             res.zIndex = 0;
           }
