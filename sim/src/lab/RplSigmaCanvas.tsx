@@ -198,7 +198,7 @@ export function RplSigmaCanvas({
     return adj;
   }, [rplGraph]);
 
-  const { graphology, communityPalette, communityCount } = useMemo(() => {
+  const { graphology, communityPalette, communityCount, topClusters } = useMemo(() => {
     const g = new Graph({ multi: false, allowSelfLoops: false, type: "undirected" });
     const hasPrecomputed =
       rplGraph.nodes.length > 0 &&
@@ -317,14 +317,38 @@ export function RplSigmaCanvas({
     }
 
     const palette = makeCommunityPalette(commIds);
+    const clusterStats = new Map<
+      number,
+      { count: number; bestLabel: string; bestScore: number; color: string }
+    >();
+    const preferredKinds = new Set<RplNodeKind>(["family", "program", "subsystem", "site", "vehicle", "organization"]);
     g.forEachNode((nodeId, attrs) => {
       const cid = (attrs.community as number) ?? 0;
       const cColor = palette.get(cid) ?? "#5cb8e4";
       g.setNodeAttribute(nodeId, "communityColor", cColor);
       g.setNodeAttribute(nodeId, "color", cColor);
+      const deg = (attrs.degree as number) ?? 0;
+      const kind = attrs.kind as RplNodeKind;
+      const label = String(attrs.label ?? nodeId);
+      const score = deg + (preferredKinds.has(kind) ? 500 : 0);
+      const existing = clusterStats.get(cid);
+      if (!existing) {
+        clusterStats.set(cid, { count: 1, bestLabel: label, bestScore: score, color: cColor });
+      } else {
+        existing.count += 1;
+        if (score > existing.bestScore) {
+          existing.bestLabel = label;
+          existing.bestScore = score;
+        }
+      }
     });
 
-    return { graphology: g, communityPalette: palette, communityCount: palette.size };
+    const topClusters = [...clusterStats.entries()]
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 7)
+      .map(([id, info]) => ({ id, label: info.bestLabel, color: info.color, count: info.count }));
+
+    return { graphology: g, communityPalette: palette, communityCount: palette.size, topClusters };
   }, [rplGraph, showAllNodes, fullAdj]);
 
   // Real-time incremental injection for searched/selected undisplayed nodes + top 25 neighbors
@@ -722,7 +746,7 @@ vec4 layer_nodeBorder() {
         ref={containerRef}
         className="rpl-sigma-container"
         role="img"
-        aria-label="Interactive WebGL Reliability Physics Library graph"
+        aria-label="Interactive Launch Reliability Graph"
       />
 
       {hovered ? (
@@ -745,6 +769,32 @@ vec4 layer_nodeBorder() {
           </div>
         </div>
       ) : null}
+
+      <div className="rpl-graph-legend" aria-label={colorScheme === "community" ? "Top cluster legend" : "Category legend"}>
+        {colorScheme === "community" ? (
+          <>
+            <span className="rpl-legend-title">Top clusters</span>
+            {topClusters.map((cluster) => (
+              <span key={cluster.id} className="rpl-legend-item" title={`${cluster.count} visible nodes in this cluster`}>
+                <span className="rpl-dot" style={{ background: cluster.color }} aria-hidden="true" />
+                <span>{cluster.label}</span>
+              </span>
+            ))}
+          </>
+        ) : (
+          <>
+            <span className="rpl-legend-title">Categories</span>
+            {(["launch", "vehicle", "flight", "family", "site", "mishap", "subsystem", "material"] as RplNodeKind[])
+              .filter((kind) => allowedKinds.has(kind))
+              .map((kind) => (
+                <span key={kind} className="rpl-legend-item">
+                  <span className="rpl-dot" style={{ background: RPL_KIND_COLORS[kind] }} aria-hidden="true" />
+                  <span>{humanizeToken(kind)}</span>
+                </span>
+              ))}
+          </>
+        )}
+      </div>
 
       <div className="rpl-zoom-hud" aria-label="Graph view controls">
         <button type="button" className="rpl-hud-icon" onClick={zoomIn} aria-label="Zoom in" title="Zoom in">

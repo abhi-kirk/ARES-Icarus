@@ -86,15 +86,10 @@ export function SystemsFaultTreePage() {
           </p>
         </>
       }
-      actions={
-        <Badge tone={analysis.pLov >= 0.2 ? "critical" : analysis.pLov >= 0.05 ? "warn" : "nominal"} dot>
-          P(LOV) {formatPercent(analysis.pLov)}
-        </Badge>
-      }
       kpis={
         <>
           <KpiTile label="P(LOV)" value={formatPercent(analysis.pLov)} sub="Top-event probability" tone="accent" />
-          <KpiTile label="Minimal cut sets" value={String(analysis.cutSets.length)} sub="MOCUS with absorption" />
+          <KpiTile label="Minimal cut sets" value={String(analysis.cutSets.length)} sub="Single & dual failure paths" />
           <KpiTile
             label="Order-1 cuts"
             value={String(analysis.orderOne.length)}

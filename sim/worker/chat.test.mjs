@@ -589,8 +589,8 @@ describe("Gate Durable Object", () => {
   });
 });
 
-describe("/api/chat RPL grounding", () => {
-  test("injects Reliability Physics Library context for COPV and CRS-7 questions", async () => {
+describe("/api/chat Launch Reliability Graph grounding", () => {
+  test("injects Launch Reliability Graph context for COPV and CRS-7 questions", async () => {
     const { env } = baseEnv();
     const cookie = await sessionCookie();
     let grounded = "";
@@ -616,7 +616,7 @@ describe("/api/chat RPL grounding", () => {
     );
     assert.equal(chat.status, 200);
     assert.match(await chat.text(), /COPV strut failed/);
-    assert.match(grounded, /Reliability Physics Library \(RPL\) context/);
+    assert.match(grounded, /Launch Reliability Graph context/);
     assert.match(grounded, /COPV|copv|CRS-7|Falcon/i);
   });
 
@@ -636,6 +636,6 @@ describe("/api/chat RPL grounding", () => {
       env,
     );
     assert.equal(chat.status, 200);
-    assert.equal(grounded.includes("Reliability Physics Library (RPL) context"), false);
+    assert.equal(grounded.includes("Launch Reliability Graph context"), false);
   });
 });

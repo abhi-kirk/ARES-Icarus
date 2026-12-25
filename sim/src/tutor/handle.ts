@@ -82,7 +82,7 @@ export async function handleChat(request: Request, key: string | undefined): Pro
   });
   const rplContext = formatRplContext(RPL_GRAPH, readerMessage, 1400);
   const user = rplContext
-    ? `${userBase}\n\nReliability Physics Library (RPL) context:\n${rplContext}`
+    ? `${userBase}\n\nLaunch Reliability Graph context:\n${rplContext}`
     : userBase;
 
   const stream = new ReadableStream({

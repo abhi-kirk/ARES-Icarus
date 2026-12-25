@@ -5762,7 +5762,6 @@ body {
   font-size: 0.9rem;
   line-height: 1.45;
   color: var(--muted);
-  max-width: 68ch;
 }
 
 .ls-head-actions {
@@ -6507,6 +6506,44 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.rpl-graph-legend {
+  position: absolute;
+  left: 3.25rem;
+  bottom: 0.75rem;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem 0.7rem;
+  width: fit-content;
+  max-width: calc(100% - 4.25rem);
+  padding: 0.42rem 0.7rem;
+  border: 1px solid var(--lab-border-strong);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface-glass);
+  backdrop-filter: blur(14px);
+  font-size: 0.72rem;
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.rpl-legend-title {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rpl-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  white-space: nowrap;
+  color: rgba(245, 245, 245, 0.9);
 }
 
 .rpl-hud-icon {

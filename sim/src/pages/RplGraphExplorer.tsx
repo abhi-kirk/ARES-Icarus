@@ -76,7 +76,6 @@ export function RplGraphExplorerPage() {
   });
 
   const graph = fullGraph ?? RPL_GRAPH;
-  const fullReady = Boolean(fullGraph);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flyTo, setFlyTo] = useState<{ id: string; seq: number } | null>(null);
@@ -220,9 +219,9 @@ export function RplGraphExplorerPage() {
   return (
     <LabShell
       active="graph"
-      title="Reliability Physics Library"
+      title="Launch Reliability Graph"
       subtitle="Connected engineering network linking launch history, telemetry flights, fault trees, materials, and qualification standards."
-      infoTitle="About the Reliability Physics Library"
+      infoTitle="About the Launch Reliability Graph"
       infoBody={
         <>
           <p>
@@ -235,25 +234,6 @@ export function RplGraphExplorerPage() {
             right without shifting the view. Search any entity to pull it and its key connections into the active view.
           </p>
         </>
-      }
-      actions={
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={showAllNodes ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
-            aria-pressed={showAllNodes}
-            onClick={() => setShowAllNodes((prev) => !prev)}
-          >
-            {showAllNodes
-              ? `Showing all ${formatCount(counts.nodes)}`
-              : `Top ${formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)} of ${formatCount(counts.nodes)}`}
-          </button>
-          <Badge tone={fullReady ? "nominal" : "accent"} dot>
-            {fullReady
-              ? `${formatCount(canvasStats.renderedNodes || TOP_RENDER_LIMIT)} shown`
-              : `${RPL_GRAPH.nodes.length} core entities`}
-          </Badge>
-        </div>
       }
       kpis={
         <>
@@ -275,9 +255,9 @@ export function RplGraphExplorerPage() {
             sub="Grouped by shared links"
           />
           <KpiTile
-            label="Color by"
-            value={colorScheme === "community" ? "Clusters" : "Categories"}
-            sub={`${domains.length} entity categories`}
+            label="Mishap reports"
+            value={formatCount(domainMap.mishap ?? 0)}
+            sub={`${formatCount(domainMap.site ?? 0)} launch sites · ${domains.length} categories`}
           />
         </>
       }
@@ -286,7 +266,7 @@ export function RplGraphExplorerPage() {
       {/* Full-width zero-layout-shift network stage; clicking a node opens floating right overlay drawer */}
       <section
         className={isExpanded ? "rpl-stage-full is-expanded" : "rpl-stage-full"}
-        aria-label="Interactive Reliability Physics Library network"
+        aria-label="Interactive Launch Reliability Graph"
       >
         <div className="rpl-floating-bar">
           <div className="rpl-search-wrap">
@@ -295,8 +275,8 @@ export function RplGraphExplorerPage() {
               type="search"
               className="rpl-search-input"
               value={query}
-              placeholder={`Search ${formatCount(counts.nodes)} nodes (B1067, COPV, CRS-7…)`}
-              aria-label="Search RPL nodes"
+              placeholder={`Search ${formatCount(counts.nodes)} entities (B1067, COPV, CRS-7…)`}
+              aria-label="Search Launch Reliability Graph"
               onChange={(event) => setQuery(event.target.value)}
             />
             {query ? (
@@ -329,16 +309,28 @@ export function RplGraphExplorerPage() {
           </div>
 
           <div className="rpl-hud-group">
-            <SegmentedControl
-              ariaLabel="Color scheme"
-              compact
-              value={colorScheme}
-              options={[
-                { value: "community", label: "Clusters" },
-                { value: "domain", label: "Categories" },
-              ]}
-              onChange={setColorScheme}
-            />
+            <div className="flex items-center gap-1.5">
+              <SegmentedControl
+                ariaLabel="Color scheme"
+                compact
+                value={colorScheme}
+                options={[
+                  { value: "community", label: "Clusters" },
+                  { value: "domain", label: "Categories" },
+                ]}
+                onChange={setColorScheme}
+              />
+              <InfoTip label="Clusters vs Categories" title="Clusters vs. Categories">
+                <p>
+                  <strong>Clusters</strong> color tightly linked programs and topics together (for example, Falcon 9
+                  boosters, flights, launch pads, and mishaps share one color).
+                </p>
+                <p>
+                  <strong>Categories</strong> color each node by what kind of engineering entity it is (Rocket family,
+                  Launch site, Mishap report, Material, etc.).
+                </p>
+              </InfoTip>
+            </div>
 
             <Popover.Root>
               <Popover.Trigger asChild>
@@ -393,6 +385,16 @@ export function RplGraphExplorerPage() {
 
             <button
               type="button"
+              className={showAllNodes ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
+              aria-pressed={showAllNodes}
+              title="Toggle between the focused top-hub network and all entities"
+              onClick={() => setShowAllNodes((prev) => !prev)}
+            >
+              <span>{showAllNodes ? "Focused view" : `Show all ${formatCount(counts.nodes)}`}</span>
+            </button>
+
+            <button
+              type="button"
               className={showPath ? "rpl-hud-btn is-active" : "rpl-hud-btn"}
               aria-pressed={showPath}
               onClick={() => setShowPath((open) => !open)}
@@ -406,7 +408,7 @@ export function RplGraphExplorerPage() {
         <div className="rpl-chart rpl-chart-full">
           {fullLoading ? (
             <div className="flex h-full w-full items-center justify-center font-mono text-xs text-slate-400">
-              Loading Reliability Physics Library…
+              Loading Launch Reliability Graph…
             </div>
           ) : (
             <RplSigmaCanvas

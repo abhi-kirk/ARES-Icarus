@@ -696,7 +696,7 @@ export function searchRplNodes(graph: RplGraph, query: string, limit: number): R
 export function formatRplContext(graph: RplGraph, query: string, maxChars: number): string {
   const hits = searchRplNodes(graph, query, 4);
   if (hits.length === 0) return "";
-  const lines = ["Reliability Physics Library matches:"];
+  const lines = ["Launch Reliability Graph matches:"];
   for (const hit of hits) {
     lines.push(`- [${hit.node.kind}] ${hit.node.label} (${hit.node.id}): ${hit.node.summary}`);
     const bullets = hit.neighbors.slice(0, 5).map((item) => `${item.edge.kind} ${item.node.label}`);

@@ -63,7 +63,6 @@ export function FailureSunburst({
   focusKeyRef.current = focusKey;
   const [size, setSize] = useState({ width: 420, height: 400 });
   const [hover, setHover] = useState<{ name: string; count: number; share: number; x: number; y: number } | null>(null);
-  const [crumbs, setCrumbs] = useState("All failures");
 
   const tree = useMemo(() => buildSunburstTree(events, includeUnknown, ring), [events, includeUnknown, ring]);
 
@@ -179,11 +178,6 @@ export function FailureSunburst({
     function paintCenter(node: ArcNode) {
       centerCount.text(String(node.value ?? node.data.count));
       centerLabel.text(node.depth === 0 ? (includeUnknown ? "All events" : "Classified") : node.data.name);
-      const names = node
-        .ancestors()
-        .reverse()
-        .map((item) => (item.depth === 0 ? "All failures" : item.data.name));
-      setCrumbs(names.join(" / "));
     }
 
     function zoomTo(node: ArcNode, notify: boolean) {
@@ -271,7 +265,6 @@ export function FailureSunburst({
 
   return (
     <div ref={hostRef} className="relative flex h-full min-h-[360px] w-full flex-col overflow-hidden">
-      <p className="m-0 px-3 pt-2 font-mono text-[11px] tabular-nums text-[#94a3b8]">{crumbs}</p>
       <div ref={plotRef} className="relative min-h-[300px] w-full flex-1 overflow-hidden">
         <svg
           ref={svgRef}

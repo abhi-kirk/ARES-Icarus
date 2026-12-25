@@ -19,7 +19,7 @@ export const LAB_NAV_ITEMS: LabNavItem[] = [
   { id: "systems", href: "/lab/systems", label: "Fault Tree", shortLabel: "Fault Tree", icon: GitBranch },
   { id: "demrel", href: "/lab/demrel", label: "DemRel", shortLabel: "DemRel", icon: ShieldCheck },
   { id: "materials", href: "/lab/materials", label: "Materials", shortLabel: "Materials", icon: Layers },
-  { id: "graph", href: "/lab/graph", label: "RPL Graph", shortLabel: "RPL Graph", icon: Network },
+  { id: "graph", href: "/lab/graph", label: "Reliability Graph", shortLabel: "Graph", icon: Network },
 ];
 
 export function LabShell({

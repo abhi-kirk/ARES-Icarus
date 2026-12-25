@@ -70,7 +70,7 @@ export function App() {
         : materials
           ? "Icarus · Rocket materials"
         : graph
-          ? "Icarus · Reliability physics library"
+          ? "Icarus · Launch reliability graph"
         : lab
           ? "Icarus · Lab"
         : faults
