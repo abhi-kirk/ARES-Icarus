@@ -95,6 +95,17 @@ export function betaSensitivityOption(points: { beta: number; pLov: number }[]):
     tooltip: {
       ...TOOLTIP,
       trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          value?: unknown;
+        }>;
+        const first = rows[0]?.value;
+        const b = Array.isArray(first) ? Number(first[0]) : 0;
+        const p = Array.isArray(first) ? Number(first[1]) : 0;
+        return `Common-cause β = ${b.toFixed(3)}<br/>${rows[0]?.marker ?? ""}P(LOV): ${(p * 100).toFixed(2)}%`;
+      },
     },
     grid: { left: 56, right: 18, top: 28, bottom: 36 },
     xAxis: {

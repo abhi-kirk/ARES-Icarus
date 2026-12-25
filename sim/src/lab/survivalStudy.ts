@@ -217,7 +217,27 @@ export function empiricalSurvivalOption(study: SurvivalStudyFile): EChartsOption
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          axisValueLabel?: string;
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const lines = [rows[0]?.axisValueLabel ? `Flight ${rows[0].axisValueLabel}` : ""].filter(Boolean);
+        for (const row of rows) {
+          if (row.value === null || row.value === undefined) continue;
+          const val = Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)}%`);
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
@@ -250,7 +270,27 @@ export function turnaroundCadenceOption(study: SurvivalStudyFile): EChartsOption
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          axisValueLabel?: string;
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const lines = [rows[0]?.axisValueLabel ? `Year ${rows[0].axisValueLabel}` : ""].filter(Boolean);
+        for (const row of rows) {
+          if (row.value === null || row.value === undefined) continue;
+          const val = Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)} days`);
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },

@@ -107,7 +107,27 @@ export function strengthVsTempOption(
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const first = rows[0]?.value;
+        const temp = Array.isArray(first) ? Number(first[0]) : 0;
+        const lines = [`T = ${Math.round(temp)} K`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? Number(row.value[1]) : Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)} MPa`);
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       type: "scroll",
@@ -154,7 +174,34 @@ export function categoryCountOrComparisonOption(
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis", axisPointer: { type: "shadow" } },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      axisPointer: { type: "shadow" },
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          axisValueLabel?: string;
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const lines = [rows[0]?.axisValueLabel ?? ""].filter(Boolean);
+        let roomVal: number | null = null;
+        let cryoVal: number | null = null;
+        for (const row of rows) {
+          const val = Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          if (row.seriesName === "Room") roomVal = val;
+          if (row.seriesName === "Cryogenic") cryoVal = val;
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)} MPa`);
+        }
+        if (roomVal && cryoVal && roomVal > 0) {
+          lines.push(`Cryo gain: ${(cryoVal / roomVal).toFixed(2)}×`);
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       top: 4,
       right: 12,

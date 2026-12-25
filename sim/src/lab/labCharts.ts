@@ -346,6 +346,28 @@ function overlayOption(flights: OverlayFlight[], kind: "alt" | "speed"): ECharts
       trigger: "axis",
       confine: true,
       axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+      formatter: (params) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const firstVal = rows[0]?.value;
+        const t = Array.isArray(firstVal) ? Number(firstVal[0]) : 0;
+        const lines = [`T+ ${t.toFixed(0)} s`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? row.value[1] : row.value;
+          const marker = row.marker ?? "";
+          const name = escapeHtml(String(row.seriesName ?? ""));
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+            lines.push(`${marker}${name}: gap`);
+          } else {
+            const shown = kind === "alt" ? Number(val).toFixed(1) : Number(val).toFixed(0);
+            lines.push(`${marker}${name}: ${shown} ${unit}`);
+          }
+        }
+        return lines.join("<br/>");
+      },
     },
     xAxis: {
       type: "value",
@@ -491,6 +513,28 @@ function vehicleOverlayOption(flights: OverlayFlight[], kind: "alt" | "speed"): 
       trigger: "axis",
       confine: true,
       axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+      formatter: (params) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const firstVal = rows[0]?.value;
+        const t = Array.isArray(firstVal) ? Number(firstVal[0]) : 0;
+        const lines = [`T+ ${t.toFixed(0)} s`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? row.value[1] : row.value;
+          const marker = row.marker ?? "";
+          const name = escapeHtml(String(row.seriesName ?? ""));
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+            lines.push(`${marker}${name}: gap`);
+          } else {
+            const shown = kind === "alt" ? Number(val).toFixed(1) : Number(val).toFixed(0);
+            lines.push(`${marker}${name}: ${shown} ${unit}`);
+          }
+        }
+        return lines.join("<br/>");
+      },
     },
     xAxis: {
       type: "value",
@@ -656,6 +700,29 @@ function starshipOption(
       ...TOOLTIP,
       trigger: "axis",
       confine: true,
+      axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+      formatter: (params) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const firstVal = rows[0]?.value;
+        const t = Array.isArray(firstVal) ? Number(firstVal[0]) : 0;
+        const lines = [`T+ ${t.toFixed(0)} s`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? row.value[1] : row.value;
+          const marker = row.marker ?? "";
+          const name = escapeHtml(String(row.seriesName ?? ""));
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+            lines.push(`${marker}${name}: gap`);
+          } else {
+            const shown = kind === "alt" ? Number(val).toFixed(1) : Number(val).toFixed(0);
+            lines.push(`${marker}${name}: ${shown} ${unit}`);
+          }
+        }
+        return lines.join("<br/>");
+      },
     },
     xAxis: {
       type: "value",

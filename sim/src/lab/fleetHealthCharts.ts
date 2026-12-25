@@ -63,7 +63,34 @@ export function boosterLoadOption(flights: FleetFlight[], exponent: number): ECh
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          axisValueLabel?: string;
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const header = rows[0]?.axisValueLabel ? `Flight ${rows[0].axisValueLabel}` : "";
+        const lines = header ? [header] : [];
+        for (const row of rows) {
+          const val = Number(row.value);
+          const name = String(row.seriesName ?? "");
+          const marker = row.marker ?? "";
+          if (row.value === null || row.value === undefined || !Number.isFinite(val)) {
+            lines.push(`${marker}${name}: —`);
+          } else if (name.includes("fatigue")) {
+            lines.push(`${marker}${name}: ${val.toFixed(2)}`);
+          } else {
+            lines.push(`${marker}${name}: ${val.toFixed(1)} kPa`);
+          }
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
@@ -135,7 +162,27 @@ export function fleetWearOption(boosters: FleetBooster[], beta: number): ECharts
   }
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const first = rows[0]?.value;
+        const n = Array.isArray(first) ? Math.round(Number(first[0])) : 0;
+        const lines = [`Flight ${n}`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? Number(row.value[1]) : Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${(val * 100).toFixed(1)}%`);
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
@@ -190,7 +237,33 @@ export function entrySeverityOption(flights: FleetFlight[]): EChartsOption {
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "item" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "item",
+      confine: true,
+      formatter: (params: unknown) => {
+        const item = params as {
+          seriesName?: string;
+          name?: string;
+          value?: unknown;
+          marker?: string;
+        };
+        const raw = Array.isArray(item.value) ? item.value.map(Number) : [];
+        // ECharts boxplot item.value is [index, min, q1, median, q3, max]
+        const stats = raw.length === 6 ? raw.slice(1) : raw;
+        if (stats.length < 5) return "";
+        const isPressure = String(item.seriesName ?? "").toLowerCase().includes("pressure");
+        const fmt = (v: number) => (isPressure ? `${v.toFixed(1)} kPa` : v.toFixed(2));
+        return [
+          `${item.marker ?? ""}${item.name ?? ""} · ${item.seriesName ?? ""}`,
+          `Max: ${fmt(stats[4])}`,
+          `Q3: ${fmt(stats[3])}`,
+          `Median: ${fmt(stats[2])}`,
+          `Q1: ${fmt(stats[1])}`,
+          `Min: ${fmt(stats[0])}`,
+        ].join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },

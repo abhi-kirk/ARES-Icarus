@@ -49,7 +49,27 @@ export function testSizingOption(reliability: number, confidence: number): EChar
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const first = rows[0]?.value;
+        const r = Array.isArray(first) ? Number(first[0]) : 0;
+        const lines = [`Target R = ${(r * 100).toFixed(2)}%`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? Number(row.value[1]) : Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${Math.round(val).toLocaleString("en-US")} tests`);
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
@@ -127,7 +147,27 @@ export function bayesianPosteriorOption(
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const first = rows[0]?.value;
+        const r = Array.isArray(first) ? Number(first[0]) : 0;
+        const lines = [`Reliability R = ${(r * 100).toFixed(2)}%`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? Number(row.value[1]) : Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(2)}`);
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
@@ -191,7 +231,32 @@ export function growthCurveOption(flights: ProgramFlight[], fit: CrowAmsaaFit = 
 
   return {
     backgroundColor: "transparent",
-    tooltip: { ...TOOLTIP, trigger: "axis" },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      formatter: (params: unknown) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const first = rows[0]?.value;
+        const n = Array.isArray(first) ? Math.round(Number(first[0])) : 0;
+        const lines = [`Flight #${n}`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? Number(row.value[1]) : Number(row.value);
+          if (!Number.isFinite(val)) continue;
+          const name = String(row.seriesName ?? "");
+          if (name.toLowerCase().includes("intensity")) {
+            lines.push(`${row.marker ?? ""}${name}: ${val.toFixed(4)} / flight`);
+          } else {
+            lines.push(`${row.marker ?? ""}${name}: ${(val * 100).toFixed(2)}%`);
+          }
+        }
+        return lines.join("<br/>");
+      },
+    },
     legend: {
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
