@@ -292,7 +292,7 @@ function Inspector({
 }) {
   if (!node) {
     return (
-      <aside className="sticky top-14 max-h-[620px] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4">
+      <aside className="sticky top-14 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4">
         <p className="m-0 text-[13px] text-[#94a3b8]">Select a gate or a basic event.</p>
       </aside>
     );
@@ -302,7 +302,7 @@ function Inspector({
     const p = analysis.nodeProbability[node.id] ?? analysis.nodeProbability[`${node.id}-ccf`] ?? 0;
     return (
       <aside
-        className="sticky top-14 flex max-h-[620px] flex-col gap-3 overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4"
+        className="sticky top-14 flex max-h-[calc(100dvh-5rem)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4"
         aria-label="Gate inspector"
       >
         <div className="flex items-start justify-between gap-2">

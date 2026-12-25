@@ -526,12 +526,14 @@ async function buildFullGraph(materialsFile, standardsFile) {
   const idMap = new Map();
 
   const SKIP_META_KINDS = new Set(["citation", "gap_fill", "state", "failure_class", "regime"]);
+  const SKIP_SENTINEL_IDS = new Set(["failmode:U", "failmode:?", "failmode:-", "site:UNKPL"]);
 
   for (const raw of graph.nodes) {
     if (raw.type === "Source") continue;
     const kind = TYPE_TO_KIND[raw.type];
     if (!kind || SKIP_META_KINDS.has(kind)) continue;
     const id = canonicalId(raw.id, raw.type, raw.name);
+    if (SKIP_SENTINEL_IDS.has(id) || SKIP_SENTINEL_IDS.has(raw.id)) continue;
     idMap.set(raw.id, id);
     const label =
       raw.type === "Investigation"

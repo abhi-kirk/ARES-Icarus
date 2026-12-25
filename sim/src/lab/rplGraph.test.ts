@@ -127,8 +127,10 @@ describe("full rpl graph", () => {
 
   test("loads the full library without source hubs or dangling edges", () => {
     assert.ok(graph.nodes.length >= 5000);
-    assert.ok(graph.edges.length >= 18000);
+    assert.ok(graph.edges.length >= 15000);
     assert.equal(graph.nodes.some((node) => node.kind === "site"), true);
+    assert.equal(graph.nodeById.has("failmode:U"), false);
+    assert.equal(graph.nodeById.has("site:UNKPL"), false);
     assert.equal(
       graph.nodes.some((node) =>
         ["citation", "gap_fill", "state", "failure_class", "regime"].includes(node.kind),

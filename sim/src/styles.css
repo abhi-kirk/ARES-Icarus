@@ -7122,9 +7122,46 @@ body {
 .ls-shell .lab-status,
 .ls-shell .lab-tabs,
 .ls-shell .lab-head,
-.ls-shell .atlas-chart {
+.ls-shell .atlas-chart,
+.ls-shell .atlas-charts,
+.ls-shell .atlas-split,
+.ls-shell .ft-charts,
+.ls-shell .ft-table-wrap,
+.ls-shell .dr-charts,
+.ls-shell .dr-chart-wide,
+.ls-shell .dr-table-wrap,
+.ls-shell .dr-qual,
+.ls-shell .mat-charts,
+.ls-shell .mat-split,
+.ls-shell .mat-table-wrap {
   max-width: none;
   width: 100%;
+}
+
+.ls-shell .lab-chart,
+.ls-shell .ft-chart,
+.ls-shell .dr-chart,
+.ls-shell .dr-chart-wide,
+.ls-shell .mat-chart {
+  display: flex;
+  flex-direction: column;
+  height: clamp(340px, 40vh, 480px);
+  min-height: 320px;
+}
+
+.ls-shell .lab-chart.is-cloud {
+  height: clamp(480px, 62vh, 720px);
+}
+
+.ls-shell .lab-chart .chart,
+.ls-shell .ft-chart .chart,
+.ls-shell .dr-chart .chart,
+.ls-shell .dr-chart-wide .chart,
+.ls-shell .mat-chart .chart {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  height: auto;
 }
 
 .ls-shell .atlas-chart {

@@ -233,7 +233,7 @@ export function MaterialsCatalogPage() {
 
           <section aria-label="Material catalog">
             <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
-              <div className="flex max-h-[620px] flex-col gap-1 overflow-y-auto overscroll-contain" role="list">
+              <div className="flex flex-col gap-1" role="list">
                 {visible.map((material) => (
                   <button
                     key={material.id}
@@ -252,7 +252,7 @@ export function MaterialsCatalogPage() {
                 ))}
               </div>
               {inspected ? (
-                <article className="mat-inspect sticky top-14 max-h-[620px] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4">
+                <article className="mat-inspect sticky top-14 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="m-0 text-[1.05rem] font-semibold text-[#f5f5f5]">{inspected.name}</h3>
                     <Badge>{categoryLabel(inspected.category)}</Badge>

@@ -510,7 +510,7 @@ export function LabPage() {
                   Early / Mid / Latest
                 </button>
                 <p className="m-0 font-mono text-[11px] tabular-nums text-[#94a3b8]">Selected {selectedIds.length} of 4</p>
-                <div className="flex max-h-[460px] flex-col gap-1 overflow-y-auto overscroll-contain" role="group" aria-label="Booster flights">
+                <div className="flex max-h-[min(640px,calc(100dvh-16rem))] flex-col gap-1 overflow-y-auto overscroll-contain" role="group" aria-label="Booster flights">
                   {filteredFalcon.map((flight) => {
                     const checked = selectedIds.includes(flight.flight_id);
                     const disabled = !checked && selectedIds.length >= 4;
@@ -529,16 +529,17 @@ export function LabPage() {
                         <span>
                           {flightLabel(flight)} · {flight.mission}
                         </span>
-                        <span className="flex gap-1">
-                          <Badge tone={flight.visibility === "private" ? "warn" : "neutral"}>{humanizeToken(flight.visibility)}</Badge>
-                          {flight.meta?.has_ocr_glitch ? <Badge tone="warn">OCR</Badge> : null}
-                        </span>
+                        {flight.meta?.has_ocr_glitch ? (
+                          <span className="flex gap-1">
+                            <Badge tone="warn">OCR</Badge>
+                          </span>
+                        ) : null}
                       </button>
                     );
                   })}
                 </div>
               </aside>
-              <div className="min-w-0">
+              <div className="flex min-w-0 flex-col gap-3">
                 {filteredFalcon.length === 0 ? (
                   <p className="lab-empty" role="status">
                     No flights of this booster match the current filters.
@@ -551,11 +552,11 @@ export function LabPage() {
                 {overlayProblem ? <SeriesNote state={overlayProblem} noun="selected flight" /> : null}
                 {altOption && speedOption ? (
                   <>
-                    <div className="lab-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+                    <div className="lab-chart mt-0 flex-1 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
                       <p className="lab-chart-label">Booster altitude (km)</p>
                       <ChartView option={altOption} />
                     </div>
-                    <div className="lab-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+                    <div className="lab-chart mt-0 flex-1 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
                       <p className="lab-chart-label">Booster speed (m/s)</p>
                       <ChartView option={speedOption} />
                     </div>
@@ -629,22 +630,22 @@ export function LabPage() {
           ) : null}
           {starshipFlights.length > 0 ? (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
-              <aside className="flex max-h-[460px] flex-col gap-1 overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-3">
+              <aside className="flex flex-col gap-1 self-start rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-3 lg:sticky lg:top-14 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:overscroll-contain">
                 {starshipFlights.map((flight) => (
                   <button
                     key={flight.flight_id}
                     type="button"
                     className={
                       starshipId === flight.flight_id
-                        ? "rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2 py-1.5 text-left text-[12px] text-[#f5f5f5]"
-                        : "rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 py-1.5 text-left text-[12px] text-[#cbd5e1]"
+                        ? "flex items-center justify-between gap-2 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2.5 py-2 text-left text-[12px] font-medium text-[#f5f5f5]"
+                        : "flex items-center justify-between gap-2 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 py-2 text-left text-[12px] text-[#cbd5e1] hover:border-[rgba(245,245,245,0.22)]"
                     }
                     onClick={() => setStarshipId(flight.flight_id)}
                   >
-                    {flight.mission}
-                    <span className="mt-1 block">
-                      <Badge tone={flight.visibility === "private" ? "warn" : "neutral"}>{humanizeToken(flight.visibility)}</Badge>
-                    </span>
+                    <span>{flight.mission}</span>
+                    {flight.booster_serial ? (
+                      <span className="font-mono text-[10px] text-[#94a3b8]">{flight.booster_serial}</span>
+                    ) : null}
                   </button>
                 ))}
               </aside>

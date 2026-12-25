@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { ChartView } from "../ChartView";
 import { FailureSunburst } from "../lab/FailureSunburstCanvas";
 import { failuresByDecadeOption } from "../lab/failureCharts";
@@ -55,13 +56,18 @@ export function FailureAtlasPage() {
   const families = useMemo(() => uniqueSorted(events.map((event) => event.vehicle_family || event.vehicle)), [events]);
   const cycles = useMemo(() => uniqueSorted(events.map((event) => event.propulsion_cycle)), [events]);
   const subsystems = useMemo(() => uniqueSorted(events.map((event) => event.subsystem)), [events]);
-  const selected = filtered.find((event) => event.event_id === selectedId) ?? filtered[0] ?? null;
+  const selected = selectedId ? (filtered.find((event) => event.event_id === selectedId) ?? null) : null;
   const decadeOption = useMemo(() => (filtered.length ? failuresByDecadeOption(filtered) : null), [filtered]);
   const visibleRows = filtered.slice(0, 180);
 
   useEffect(() => {
-    if (selected && selected.event_id !== selectedId) setSelectedId(selected.event_id);
-  }, [selected, selectedId]);
+    if (!selectedId) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedId(null);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedId]);
 
   function patch(next: Partial<AtlasFilters>) {
     setFilters((current) => ({ ...current, ...next }));
@@ -350,8 +356,8 @@ export function FailureAtlasPage() {
               No events match the current filters.
             </p>
           ) : (
-            <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.75fr)]">
-              <div className="ls-table-wrap max-h-[620px] overflow-auto">
+            <div className="relative">
+              <div className="ls-table-wrap max-h-[min(760px,calc(100dvh-10rem))] overflow-auto">
                 <table className="ls-table">
                   <thead>
                     <tr>
@@ -363,20 +369,24 @@ export function FailureAtlasPage() {
                       <th scope="col">Subsystem</th>
                       <th scope="col">Phase</th>
                       <th scope="col">Confidence</th>
+                      <th scope="col">Report</th>
                     </tr>
                   </thead>
                   <tbody>
                     {visibleRows.map((event) => (
                       <tr
                         key={event.event_id}
-                        className={selected?.event_id === event.event_id ? "is-selected" : undefined}
-                        onClick={() => setSelectedId(event.event_id)}
+                        className={selected?.event_id === event.event_id ? "is-selected cursor-pointer" : "cursor-pointer"}
+                        onClick={() => setSelectedId((prev) => (prev === event.event_id ? null : event.event_id))}
                       >
                         <th scope="row">
                           <button
                             type="button"
                             className="whitespace-nowrap border-0 bg-transparent p-0 text-left font-[inherit] text-[#5cb8e4]"
-                            onClick={() => setSelectedId(event.event_id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedId((prev) => (prev === event.event_id ? null : event.event_id));
+                            }}
                           >
                             {event.launch_tag}
                           </button>
@@ -388,17 +398,24 @@ export function FailureAtlasPage() {
                         <td>{humanizeToken(event.subsystem)}</td>
                         <td>{humanizeToken(event.flight_phase)}</td>
                         <td>{humanizeToken(String(event.confidence))}</td>
+                        <td>
+                          {event.investigation_url ? (
+                            <Badge tone="nominal">Report</Badge>
+                          ) : (
+                            <span className="text-[#64748b]">—</span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 {filtered.length > visibleRows.length ? (
                   <p className="m-0 px-3 py-2 text-[12px] text-[#94a3b8]">
-                    Showing {visibleRows.length} of {filtered.length} filtered events. Narrow the filters to see the rest.
+                    Showing {visibleRows.length} of {filtered.length} filtered events. Click any row for details, or narrow the filters.
                   </p>
                 ) : null}
               </div>
-              {selected ? <MishapCard event={selected} /> : null}
+              {selected ? <MishapCard event={selected} onClose={() => setSelectedId(null)} /> : null}
             </div>
           )}
         </>
@@ -462,18 +479,28 @@ function Toggle({
   );
 }
 
-function MishapCard({ event }: { event: FailureAtlasEvent }) {
+function MishapCard({ event, onClose }: { event: FailureAtlasEvent; onClose: () => void }) {
   const report = event.investigation_url || event.source_url;
   return (
     <aside
-      className="atlas-detail sticky top-14 max-h-[620px] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4"
+      className="atlas-detail fixed right-4 top-16 z-40 w-[min(420px,calc(100vw-2rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.18)] bg-[rgba(16,20,27,0.96)] p-4 shadow-[0_24px_56px_rgba(0,0,0,0.65)] backdrop-blur-[16px]"
       aria-label="Mishap detail"
     >
       <div className="flex items-start justify-between gap-2">
-        <h2 className="m-0 text-[1.05rem] font-semibold text-[#f5f5f5]">
-          {event.launch_tag} · {event.vehicle ?? "Unknown vehicle"}
-        </h2>
-        <Badge tone={event.investigation_url ? "nominal" : "neutral"}>{event.investigation_url ? "Report" : "No report"}</Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="m-0 text-[1.05rem] font-semibold text-[#f5f5f5]">
+            {event.launch_tag} · {event.vehicle ?? "Unknown vehicle"}
+          </h2>
+          <Badge tone={event.investigation_url ? "nominal" : "neutral"}>{event.investigation_url ? "Report" : "No report"}</Badge>
+        </div>
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[rgba(245,245,245,0.14)] bg-transparent text-[#94a3b8] hover:border-[rgba(245,245,245,0.28)] hover:text-[#f5f5f5]"
+          aria-label="Close mishap detail"
+          onClick={onClose}
+        >
+          <X size={14} />
+        </button>
       </div>
       <p className="mt-1 mb-3 font-mono text-[12px] tabular-nums text-[#94a3b8]">
         {missing(event.date)} · {humanizeToken(String(event.atlas_regime))} · GCAT {missing(event.gcat_launch_code)} /{" "}

@@ -21,13 +21,14 @@ Read this skill before designing, refactoring, or adding any UI surface under `s
    - Layer 3: Click-to-inspect **floating overlay drawer** on the right edge with deep metrics, source citations, and cross-module links.
 3. **Zero layout shifts on interaction**:
    - Clicking a node, table row, filter popover, or info icon MUST **never** resize, reflow, or jump the main visualization canvas or surrounding grid.
-   - Detail inspectors for full-bleed visuals MUST be **floating right-hand overlay drawers** (`position: absolute` / `fixed` over the right edge of the canvas with backdrop blur, `overscroll-behavior: contain`, and an explicit close `×` button + `Escape` key handler).
-   - Split-pane inspectors on scrolling tables MUST be **sticky** (`position: sticky`) beside a bounded scrollable table so no empty black void ever appears.
-4. **Full-interconnection graph UX (RPL `/lab/graph`)**:
-   - Render the **entire graph at once** in WebGL (`sigma` + `graphology`) — never force users through confusing 1-hop / 2-hop drill-down resets on click.
+   - Detail inspectors for full-bleed visuals and tables MUST be **floating right-hand overlay drawers** (`position: absolute` / `fixed` over the right edge with backdrop blur, `overscroll-behavior: contain`, and an explicit close `×` button + `Escape` key handler) so tables span 100% width with zero dead vertical black void.
+   - **Zero dead vertical space / balanced pane heights**: Never cap a sidebar list (`max-h-[460px]`) or chart (`16.5rem`) beside a taller column so it leaves an empty black void underneath. Make side-by-side panes stretch to match (`flex-1` charts, `lg:max-h-[calc(100dvh-5rem)]` sticky rails).
+4. **Full-interconnection graph UX (`/lab/graph` — Launch Reliability Graph)**:
+   - Never use `"Reliability Physics Library"`, `"RPL"`, or `"ART"` in user-facing UI or chat text — use `"Launch Reliability Graph"` (nav tab: `"Reliability Graph"`).
+   - Render a fast connected top-hub neighborhood (`sigma` + `graphology`) with real-time live search injection and an optional full-network toggle.
    - Clicking a node highlights its connections and opens the floating right-hand inspector drawer without changing the graph layout.
    - Dragging a single node moves **only that node** — neighboring nodes stay still.
-   - Provide a **Color Scheme toggle** (`Louvain Communities` via `graphology-communities-louvain` + `d3.hsl`/`d3.randomLcg` vs. `Entity Domain`) and **Layout toggle** (`Galaxy / ForceAtlas2` vs. `Circle`, cached in `localStorage`).
+   - Provide a **Color Scheme toggle** (`Clusters` vs. `Categories`) paired with a live bottom legend bar (showing top named clusters or active categories) and an info tooltip.
 5. **Engineering-first language (zero software/algorithm jargon)**:
    - Never expose implementation or graph-algorithm jargon to aerospace engineers: no `"WebGL"`, `"Louvain"`, `"Graphology"`, `"ForceAtlas2"`, `"D3"`, `"React Query"`, `"Brandes"`, `"BFS"`, or internal design slogans like `"Peel the onion"` in visible UI text.
    - Use clear engineering nouns: `"Rocket Family"` (not `"Family"`), `"Launch Site"` (not `"Site"`), `"Vehicle Variant"` (not `"Vehicle"`), `"Telemetry Flight"`, `"Booster Serial"`, `"Clusters"`, `"Categories"`, and normalized `"Bridge Score (0–100)"` (not raw unbounded `"Betweenness"`).
