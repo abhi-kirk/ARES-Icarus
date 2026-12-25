@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ChartView } from "../ChartView";
 import { pathForSceneId } from "../catalog";
 import {
@@ -13,8 +14,6 @@ import {
   NASA_STD_5012_URL,
   PRIOR_PRESETS,
   priorById,
-  PROGRAM_HISTORIES,
-  programById,
   programCounts,
   requiredTests,
   seriesReliability,
@@ -24,6 +23,19 @@ import {
   type ProgramHistory,
   type QualSubsystem,
 } from "../lab/demrel";
+
+const EMPTY_PROGRAMS: ProgramHistory[] = [
+  { id: "falcon9", name: "Falcon 9", shortName: "Falcon 9", flights: [], sourceNote: "", scopeNote: "" },
+  { id: "starship", name: "Starship IFT-1 through Flight 16", shortName: "Starship", flights: [], sourceNote: "", scopeNote: "" },
+  { id: "electron", name: "Electron", shortName: "Electron", flights: [], sourceNote: "", scopeNote: "" },
+];
+
+async function fetchDemRelHistories(): Promise<ProgramHistory[]> {
+  const response = await fetch("/data/demrel_history.json");
+  if (!response.ok) return EMPTY_PROGRAMS;
+  const data = (await response.json()) as unknown;
+  return Array.isArray(data) && data.length > 0 ? (data as ProgramHistory[]) : EMPTY_PROGRAMS;
+}
 import { bayesianPosteriorOption, growthCurveOption, testSizingOption } from "../lab/demrelCharts";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
@@ -83,8 +95,14 @@ export function DemRelPlannerPage() {
     Object.fromEntries(DEFAULT_QUAL_SUBSYSTEMS.map((row) => [row.id, row.defaultCompleted])),
   );
 
+  const historyQuery = useQuery({
+    queryKey: ["demrel-histories"],
+    queryFn: fetchDemRelHistories,
+  });
+  const programs = historyQuery.data ?? EMPTY_PROGRAMS;
+
   const prior = priorById(priorId);
-  const program = programById(programId);
+  const program = programs.find((item) => item.id === programId) ?? programs[0];
   const counts = programCounts(program.flights);
   const nZero = requiredTests(reliability, confidence, 0);
   const nOne = requiredTests(reliability, confidence, 1);
@@ -439,7 +457,7 @@ export function DemRelPlannerPage() {
             ariaLabel="Rocket program"
             compact
             value={programId}
-            options={PROGRAM_HISTORIES.map((item) => ({
+            options={programs.map((item) => ({
               value: item.id,
               label: `${item.shortName} (${item.flights.length})`,
             }))}
