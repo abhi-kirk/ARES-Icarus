@@ -1,6 +1,48 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { Info, X } from "lucide-react";
+
+export function useDrawerFocus(open: boolean, drawerRef: RefObject<HTMLElement | null>) {
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      if (!wasOpenRef.current) {
+        previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }
+      wasOpenRef.current = true;
+      const frame = window.requestAnimationFrame(() => {
+        const drawer = drawerRef.current;
+        if (!drawer) return;
+        const focusTarget =
+          drawer.querySelector<HTMLElement>(
+            "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+          ) ?? drawer;
+        focusTarget.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    if (!wasOpenRef.current) return;
+    wasOpenRef.current = false;
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (prev && prev.isConnected) {
+      prev.focus({ preventScroll: true });
+    }
+  }, [open, drawerRef]);
+
+  useEffect(() => {
+    return () => {
+      if (!wasOpenRef.current) return;
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+}
 
 export type LabTone = "neutral" | "accent" | "nominal" | "warn" | "critical";
 

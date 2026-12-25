@@ -298,6 +298,10 @@ export function LabDataGrid<T extends object>({
             if (!event.data || !onRowClick) return;
             const target = (event.event?.target ?? null) as HTMLElement | null;
             if (target && target.closest("button, a, input, select, textarea")) return;
+            const cell = target?.closest<HTMLElement>(".ag-cell");
+            if (cell && document.activeElement !== cell) {
+              cell.focus({ preventScroll: true });
+            }
             onRowClick(event.data);
           }}
         />

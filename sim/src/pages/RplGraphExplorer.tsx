@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as Popover from "@radix-ui/react-popover";
 import { ArrowRight, Compass, ExternalLink, Filter, Route, Search, X } from "lucide-react";
@@ -28,7 +28,7 @@ import {
   type RplColorScheme,
 } from "../lab/RplSigmaCanvas";
 import { fetchLabDataset } from "../lab/fetchDataset";
-import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
+import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl, useDrawerFocus } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
 import { follow } from "../route";
@@ -211,6 +211,8 @@ export function RplGraphExplorerPage() {
   );
 
   const selectedNode = selectedId ? (graph.nodeById.get(selectedId) ?? null) : null;
+  const drawerRef = useRef<HTMLElement>(null);
+  useDrawerFocus(Boolean(selectedNode), drawerRef);
   const hits = useMemo(() => (query.trim() ? searchRplNodes(graph, query, 8) : []), [graph, query]);
 
   const path = useMemo(() => {
@@ -513,6 +515,9 @@ export function RplGraphExplorerPage() {
 
           {/* Floating Right-Hand Overlay Inspector Drawer (zero layout shift!) */}
           <aside
+            ref={drawerRef}
+            role={selectedNode ? "dialog" : undefined}
+            tabIndex={selectedNode ? -1 : undefined}
             className={selectedNode ? "rpl-inspect rpl-drawer is-open" : "rpl-inspect rpl-drawer"}
             aria-label="Node inspector"
             aria-hidden={!selectedNode}

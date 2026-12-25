@@ -34,10 +34,10 @@ import {
   type SurvivalStudyFile,
 } from "../lab/survivalStudy";
 import { fetchLabDataset } from "../lab/fetchDataset";
-import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider } from "../lab/ui";
+import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider, useDrawerFocus } from "../lab/ui";
 
 const SELECT =
-  "h-9 w-full rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]";
+  "h-9 w-full rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]";
 
 async function fetchFleetHealth(): Promise<FleetHealthFile | null> {
   const data = await fetchLabDataset("fleet_health.json");
@@ -209,6 +209,8 @@ function BoosterDrawer({
   exponent: number;
   onClose: () => void;
 }) {
+  const drawerRef = useRef<HTMLElement>(null);
+  useDrawerFocus(true, drawerRef);
   const damage = minerDamage(
     flights.map((flight) => flight.s),
     exponent,
@@ -216,6 +218,9 @@ function BoosterDrawer({
   const ocrCount = flights.filter((flight) => flight.ocr_high).length;
   return (
     <aside
+      ref={drawerRef}
+      role="dialog"
+      tabIndex={-1}
       className="fixed right-4 top-16 z-40 max-h-[calc(100dvh-5rem)] w-[min(420px,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.18)] bg-[rgba(16,20,27,0.96)] p-4 shadow-[0_24px_56px_rgba(0,0,0,0.65)] backdrop-blur-[16px]"
       aria-label="Booster detail"
     >

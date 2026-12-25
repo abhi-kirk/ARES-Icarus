@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { ChartView } from "../ChartView";
@@ -20,7 +20,7 @@ import {
 } from "../lab/failureTypes";
 import { fetchLabDataset } from "../lab/fetchDataset";
 import { BASIC_EVENTS } from "../lab/rocketTreeData";
-import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
+import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl, useDrawerFocus } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
 import { follow } from "../route";
@@ -374,7 +374,7 @@ export function FailureAtlasPage() {
             <label className="flex min-w-[180px] flex-1 flex-col gap-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Search</span>
               <input
-                className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
+                className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
                 value={filters.query}
                 onChange={(event) => patch({ query: event.target.value })}
                 aria-label="Search mishaps"
@@ -479,7 +479,7 @@ function FilterSelect({
     <label className="flex min-w-[132px] flex-col gap-1">
       <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">{label}</span>
       <select
-        className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
+        className="h-9 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-label={label}
@@ -528,9 +528,14 @@ function MishapCard({
   forensic: ForensicLessonRecord | null;
   onClose: () => void;
 }) {
+  const drawerRef = useRef<HTMLElement>(null);
+  useDrawerFocus(true, drawerRef);
   const report = forensic?.source_url || event.investigation_url || event.source_url;
   return (
     <aside
+      ref={drawerRef}
+      role="dialog"
+      tabIndex={-1}
       className="atlas-detail fixed right-4 top-16 z-40 w-[min(450px,calc(100vw-2rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.18)] bg-[rgba(16,20,27,0.96)] p-4 shadow-[0_24px_56px_rgba(0,0,0,0.65)] backdrop-blur-[16px]"
       aria-label="Mishap detail"
     >

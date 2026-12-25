@@ -108,6 +108,11 @@ export function App() {
 
   return (
     <div className={interior ? "site" : "site is-cover"}>
+      {lab || faults || reuse ? (
+        <a className="skip-link" href="#reading-main">
+          Skip to content
+        </a>
+      ) : null}
       <TopBar
         showAsk={dynamics || lab}
         current={lab ? "lab" : faults || reuse || simulator ? "simulator" : dynamics ? "dynamics" : ""}

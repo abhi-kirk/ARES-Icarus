@@ -38,6 +38,7 @@ import {
   LabShell,
   LabSlider,
   SegmentedControl,
+  useDrawerFocus,
   type LabGridColumn,
   type LabTone,
 } from "../lab/ui";
@@ -686,6 +687,8 @@ function MitigationDrawer({
   onToggleForceFailed: () => void;
   onClose: () => void;
 }) {
+  const drawerRef = useRef<HTMLElement>(null);
+  useDrawerFocus(true, drawerRef);
   const s = override?.severity ?? row.severity;
   const o = override?.occurrence ?? row.occurrence;
   const d = override?.detection ?? row.detection;
@@ -699,6 +702,9 @@ function MitigationDrawer({
 
   return (
     <aside
+      ref={drawerRef}
+      role="dialog"
+      tabIndex={-1}
       className="fixed right-4 top-16 z-40 max-h-[calc(100dvh-5rem)] w-[min(440px,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.18)] bg-[rgba(16,20,27,0.96)] p-4 shadow-[0_24px_56px_rgba(0,0,0,0.65)] backdrop-blur-[16px]"
       aria-label="What-If Mitigation Drawer"
     >

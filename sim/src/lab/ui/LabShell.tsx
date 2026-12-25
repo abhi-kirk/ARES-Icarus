@@ -67,7 +67,7 @@ export function LabShell({
         </div>
       </nav>
 
-      <main className="ls-main" id="reading-main">
+      <main className="ls-main" id="reading-main" tabIndex={-1}>
         <header className="ls-head">
           <div className="ls-head-copy">
             <div className="ls-title-row">
