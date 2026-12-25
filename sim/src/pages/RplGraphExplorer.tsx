@@ -211,6 +211,7 @@ export function RplGraphExplorerPage() {
   );
 
   const selectedNode = selectedId ? (graph.nodeById.get(selectedId) ?? null) : null;
+  const stageRef = useRef<HTMLElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   useDrawerFocus(Boolean(selectedNode), drawerRef);
   const hits = useMemo(() => (query.trim() ? searchRplNodes(graph, query, 8) : []), [graph, query]);
@@ -275,12 +276,16 @@ export function RplGraphExplorerPage() {
     });
   }
 
-  function focusAndFly(id: string) {
+  function focusAndFly(id: string, scrollToStage = false) {
     if (!graph.nodeById.has(id)) return;
     injectNodes([id]);
     setSelectedId(id);
     setFlyTo((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
     setQuery("");
+    if (scrollToStage) {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      stageRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    }
   }
 
   function applyPreset(from: string, to: string) {
@@ -349,6 +354,7 @@ export function RplGraphExplorerPage() {
     >
       {/* Full-width zero-layout-shift network stage; clicking a node opens floating right overlay drawer */}
       <section
+        ref={stageRef}
         className={isExpanded ? "rpl-stage-full is-expanded" : "rpl-stage-full"}
         aria-label="Interactive Launch Reliability Graph"
       >
@@ -656,6 +662,14 @@ export function RplGraphExplorerPage() {
                     </button>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  className="rpl-drawer-close"
+                  aria-label="Close path finder"
+                  onClick={() => setShowPath(false)}
+                >
+                  <X size={14} strokeWidth={1.8} />
+                </button>
               </div>
               {path ? (
                 <div className="rpl-path-chain" role="status">
@@ -709,7 +723,7 @@ export function RplGraphExplorerPage() {
           ariaLabel="Key cross-domain hubs"
           getRowId={(row) => row.id}
           selectedRowId={selectedId}
-          onRowClick={(row) => focusAndFly(row.id)}
+          onRowClick={(row) => focusAndFly(row.id, true)}
         />
       </section>
     </LabShell>

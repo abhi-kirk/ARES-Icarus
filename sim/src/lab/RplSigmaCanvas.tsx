@@ -40,6 +40,10 @@ export type RplColorScheme = "community" | "domain";
 
 export const TOP_RENDER_LIMIT = 1600;
 
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function makeCommunityPalette(communityIds: number[]): Map<number, string> {
   const rng = d3.randomLcg(0.4219);
   const map = new Map<number, string>();
@@ -719,25 +723,38 @@ vec4 layer_nodeBorder() {
     if (!renderer || !graphology.hasNode(flyToId.id)) return;
     const pos = renderer.getNodeDisplayData(flyToId.id);
     if (!pos) return;
-    void renderer.getCamera().animate({ x: pos.x, y: pos.y, ratio: 0.28 }, { duration: 280 });
+    void renderer
+      .getCamera()
+      .animate({ x: pos.x, y: pos.y, ratio: 0.28 }, { duration: prefersReducedMotion() ? 0 : 280 });
   }, [flyToId, graphology, injectedIds]);
+
+  const activeCategoryLegend = useMemo(() => {
+    const counts = new Map<RplNodeKind, number>();
+    for (const node of rplGraph.nodes) {
+      if (!allowedKinds.has(node.kind)) continue;
+      counts.set(node.kind, (counts.get(node.kind) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([kind, count]) => ({ kind, count }));
+  }, [rplGraph.nodes, allowedKinds]);
 
   function zoomIn() {
     const camera = sigmaRef.current?.getCamera();
     if (!camera) return;
-    void camera.zoomIn({ factor: 1.4, duration: 150 });
+    void camera.zoomIn({ factor: 1.4, duration: prefersReducedMotion() ? 0 : 150 });
   }
 
   function zoomOut() {
     const camera = sigmaRef.current?.getCamera();
     if (!camera) return;
-    void camera.zoomOut({ factor: 1.4, duration: 150 });
+    void camera.zoomOut({ factor: 1.4, duration: prefersReducedMotion() ? 0 : 150 });
   }
 
   function resetCamera() {
     const camera = sigmaRef.current?.getCamera();
     if (!camera) return;
-    void camera.reset({ duration: 200 });
+    void camera.reset({ duration: prefersReducedMotion() ? 0 : 200 });
   }
 
   return (
@@ -784,14 +801,23 @@ vec4 layer_nodeBorder() {
         ) : (
           <>
             <span className="rpl-legend-title">Categories</span>
-            {(["launch", "vehicle", "flight", "family", "site", "mishap", "subsystem", "material"] as RplNodeKind[])
-              .filter((kind) => allowedKinds.has(kind))
-              .map((kind) => (
-                <span key={kind} className="rpl-legend-item">
-                  <span className="rpl-dot" style={{ background: RPL_KIND_COLORS[kind] }} aria-hidden="true" />
-                  <span>{humanizeToken(kind)}</span>
-                </span>
-              ))}
+            {activeCategoryLegend.slice(0, 8).map(({ kind }) => (
+              <span key={kind} className="rpl-legend-item">
+                <span className="rpl-dot" style={{ background: RPL_KIND_COLORS[kind] }} aria-hidden="true" />
+                <span>{humanizeToken(kind)}</span>
+              </span>
+            ))}
+            {activeCategoryLegend.length > 8 ? (
+              <span
+                className="rpl-legend-item text-[#94a3b8]"
+                title={activeCategoryLegend
+                  .slice(8)
+                  .map(({ kind }) => humanizeToken(kind))
+                  .join(", ")}
+              >
+                +{activeCategoryLegend.length - 8} more
+              </span>
+            ) : null}
           </>
         )}
       </div>
