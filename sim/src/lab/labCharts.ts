@@ -399,12 +399,416 @@ function overlayOption(flights: OverlayFlight[], kind: "alt" | "speed"): ECharts
   };
 }
 
+export function isaDensityKgM3(altM: number): number {
+  if (!Number.isFinite(altM)) return 0;
+  const h = Math.max(0, altM);
+  if (h > 180_000) return 0;
+  // US Standard Atmosphere 1976 piecewise geopotential layers (0–86 km) + exponential tail
+  const g0 = 9.80665;
+  const R = 287.05287;
+  const layers: Array<[number, number, number, number]> = [
+    [0, 288.15, 1.225, -0.0065],
+    [11_000, 216.65, 0.363918, 0],
+    [20_000, 216.65, 0.088035, 0.001],
+    [32_000, 228.65, 0.013225, 0.0028],
+    [47_000, 270.65, 0.0014275, 0],
+    [51_000, 270.65, 0.0008616, -0.0028],
+    [71_000, 214.65, 0.0000642, -0.002],
+  ];
+  if (h >= 86_000) {
+    const rho86 = 6.958e-6;
+    return rho86 * Math.exp(-(h - 86_000) / 5_800);
+  }
+  let idx = 0;
+  for (let i = layers.length - 1; i >= 0; i -= 1) {
+    if (h >= layers[i][0]) {
+      idx = i;
+      break;
+    }
+  }
+  const [hb, Tb, rhob, L] = layers[idx];
+  const dh = h - hb;
+  if (L === 0) {
+    return rhob * Math.exp((-g0 * dh) / (R * Tb));
+  }
+  const T = Tb + L * dh;
+  return rhob * (T / Tb) ** (-g0 / (R * L) - 1);
+}
+
+export function formatMissionTime(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "—";
+  const abs = Math.abs(seconds);
+  const sign = seconds < 0 ? "-" : "+";
+  if (abs < 3600) return `T${sign}${abs.toFixed(1)} s`;
+  const totalSec = Math.round(abs);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `T${sign}${hrs}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+}
+
 export function overlayAltitudeOption(flights: OverlayFlight[]): EChartsOption {
   return overlayOption(flights, "alt");
 }
 
 export function overlaySpeedOption(flights: OverlayFlight[]): EChartsOption {
   return overlayOption(flights, "speed");
+}
+
+export function overlayDynamicPressureOption(flights: OverlayFlight[]): EChartsOption {
+  const window = overlayWindow(flights);
+  const series = flights.map((item, index) => {
+    const color = OVERLAY_COLORS[index % OVERLAY_COLORS.length];
+    const data: Array<[number, number | null]> = item.flight.series
+      .filter((row) => row.t_s >= window.min && row.t_s <= window.max)
+      .map((row) => {
+        if (
+          row.booster_alt_m === null ||
+          row.booster_speed_mps === null ||
+          !Number.isFinite(row.booster_alt_m) ||
+          !Number.isFinite(row.booster_speed_mps)
+        ) {
+          return [row.t_s, null];
+        }
+        const rho = isaDensityKgM3(row.booster_alt_m);
+        const qKpa = (0.5 * rho * row.booster_speed_mps * row.booster_speed_mps) / 1000;
+        if (!Number.isFinite(qKpa) || qKpa > 350) return [row.t_s, null];
+        return [row.t_s, Number(qKpa.toFixed(2))];
+      });
+    return {
+      name: item.label,
+      type: "line" as const,
+      showSymbol: false,
+      connectNulls: false,
+      data,
+      color,
+      lineStyle: { color, width: 2 },
+      markArea: index === 0 ? { silent: true, data: overlayGaps(flights) } : undefined,
+    };
+  });
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    legend: {
+      type: "scroll",
+      bottom: 0,
+      left: "center",
+      width: "94%",
+      textStyle: { color: MUTED, fontFamily: "Barlow, sans-serif", fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
+    },
+    grid: { left: 56, right: 24, top: 22, bottom: 54 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+      formatter: (params) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const firstVal = rows[0]?.value;
+        const t = Array.isArray(firstVal) ? Number(firstVal[0]) : 0;
+        const lines = [`T+ ${t.toFixed(0)} s`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? row.value[1] : row.value;
+          const name = escapeHtml(String(row.seriesName ?? ""));
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+            lines.push(`${row.marker ?? ""}${name}: gap`);
+          } else {
+            lines.push(`${row.marker ?? ""}${name}: ${Number(val).toFixed(1)} kPa`);
+          }
+        }
+        return lines.join("<br/>");
+      },
+    },
+    xAxis: {
+      type: "value",
+      min: window.min,
+      max: window.max,
+      name: "t (s)",
+      nameLocation: "middle",
+      nameGap: 18,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      name: "q (kPa)",
+      min: 0,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series,
+  };
+}
+
+export function overlayAxialAccelOption(flights: OverlayFlight[]): EChartsOption {
+  const window = overlayWindow(flights);
+  const g0 = 9.80665;
+  const series = flights.map((item, index) => {
+    const color = OVERLAY_COLORS[index % OVERLAY_COLORS.length];
+    const rows = item.flight.series.filter((row) => row.t_s >= window.min && row.t_s <= window.max);
+    const data: Array<[number, number | null]> = rows.map((row, i) => {
+      const prev = i > 0 ? rows[i - 1] : null;
+      const next = i < rows.length - 1 ? rows[i + 1] : null;
+      const vPrev = prev?.booster_speed_mps;
+      const vNext = next?.booster_speed_mps;
+      const vCur = row.booster_speed_mps;
+      let dvdt: number | null = null;
+      if (
+        prev &&
+        next &&
+        vPrev !== null &&
+        vPrev !== undefined &&
+        vNext !== null &&
+        vNext !== undefined &&
+        Number.isFinite(vPrev) &&
+        Number.isFinite(vNext)
+      ) {
+        const dt = next.t_s - prev.t_s;
+        if (dt >= 0.5 && dt <= 4.5) dvdt = (vNext - vPrev) / dt;
+      } else if (
+        prev &&
+        vPrev !== null &&
+        vPrev !== undefined &&
+        vCur !== null &&
+        vCur !== undefined &&
+        Number.isFinite(vPrev) &&
+        Number.isFinite(vCur)
+      ) {
+        const dt = row.t_s - prev.t_s;
+        if (dt >= 0.5 && dt <= 2.5) dvdt = (vCur - vPrev) / dt;
+      }
+      if (dvdt === null || !Number.isFinite(dvdt)) return [row.t_s, null];
+      const accelG = dvdt / g0;
+      if (Math.abs(accelG) > 14) return [row.t_s, null];
+      return [row.t_s, Number(accelG.toFixed(2))];
+    });
+    return {
+      name: item.label,
+      type: "line" as const,
+      showSymbol: false,
+      connectNulls: false,
+      data,
+      color,
+      lineStyle: { color, width: 2 },
+      markArea: index === 0 ? { silent: true, data: overlayGaps(flights) } : undefined,
+    };
+  });
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    legend: {
+      type: "scroll",
+      bottom: 0,
+      left: "center",
+      width: "94%",
+      textStyle: { color: MUTED, fontFamily: "Barlow, sans-serif", fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
+    },
+    grid: { left: 56, right: 24, top: 22, bottom: 54 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+      formatter: (params) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const firstVal = rows[0]?.value;
+        const t = Array.isArray(firstVal) ? Number(firstVal[0]) : 0;
+        const lines = [`T+ ${t.toFixed(0)} s`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? row.value[1] : row.value;
+          const name = escapeHtml(String(row.seriesName ?? ""));
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+            lines.push(`${row.marker ?? ""}${name}: gap`);
+          } else {
+            const num = Number(val);
+            lines.push(`${row.marker ?? ""}${name}: ${num >= 0 ? "+" : ""}${num.toFixed(2)} g`);
+          }
+        }
+        return lines.join("<br/>");
+      },
+    },
+    xAxis: {
+      type: "value",
+      min: window.min,
+      max: window.max,
+      name: "t (s)",
+      nameLocation: "middle",
+      nameGap: 18,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      name: "dv/dt (g)",
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series,
+  };
+}
+
+export function overlayAltSpeedEnvelopeOption(flights: OverlayFlight[]): EChartsOption {
+  let maxSpeed = 2400;
+  let maxAltKm = 120;
+  for (const item of flights) {
+    for (const row of item.flight.series) {
+      if (row.booster_speed_mps !== null && Number.isFinite(row.booster_speed_mps)) {
+        maxSpeed = Math.max(maxSpeed, Math.min(3500, row.booster_speed_mps));
+      }
+      if (row.booster_alt_m !== null && Number.isFinite(row.booster_alt_m)) {
+        maxAltKm = Math.max(maxAltKm, Math.min(260, row.booster_alt_m / 1000));
+      }
+    }
+  }
+  const xMax = roundedAxisMax(maxSpeed + 100);
+  const yMax = roundedAxisMax(maxAltKm + 10);
+
+  const isoQLevels = [20, 40, 80, 120];
+  const isoSeries: Record<string, unknown>[] = isoQLevels.map((qKpa) => {
+    const pts: Array<[number, number]> = [];
+    for (let hKm = 0; hKm <= Math.min(yMax, 50); hKm += 1) {
+      const rho = isaDensityKgM3(hKm * 1000);
+      if (rho <= 1e-8) break;
+      const v = Math.sqrt((2 * qKpa * 1000) / rho);
+      if (v > xMax) break;
+      pts.push([Number(v.toFixed(1)), hKm]);
+    }
+    return {
+      name: `q = ${qKpa} kPa`,
+      type: "line",
+      showSymbol: false,
+      silent: true,
+      data: pts,
+      lineStyle: { color: "rgba(148, 163, 184, 0.35)", width: 1, type: "dashed" },
+      endLabel: {
+        show: pts.length > 2,
+        formatter: `${qKpa} kPa`,
+        color: MUTED,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 9,
+      },
+      tooltip: { show: false },
+    };
+  });
+
+  const flightSeries: Record<string, unknown>[] = flights.map((item, index) => {
+    const color = OVERLAY_COLORS[index % OVERLAY_COLORS.length];
+    const data: Array<[number, number] | [null, null]> = [];
+    for (const row of item.flight.series) {
+      if (
+        row.booster_alt_m === null ||
+        row.booster_speed_mps === null ||
+        !Number.isFinite(row.booster_alt_m) ||
+        !Number.isFinite(row.booster_speed_mps)
+      ) {
+        data.push([null, null]);
+      } else {
+        data.push([Number(row.booster_speed_mps.toFixed(1)), Number((row.booster_alt_m / 1000).toFixed(2))]);
+      }
+    }
+    return {
+      name: item.label,
+      type: "line",
+      showSymbol: false,
+      connectNulls: false,
+      data,
+      color,
+      lineStyle: { color, width: 2 },
+    };
+  });
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    legend: {
+      type: "scroll",
+      bottom: 0,
+      left: "center",
+      width: "94%",
+      data: flights.map((f) => f.label),
+      textStyle: { color: MUTED, fontFamily: "Barlow, sans-serif", fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
+    },
+    grid: { left: 56, right: 44, top: 22, bottom: 54 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "item",
+      confine: true,
+      formatter: (params) => {
+        const item = params as { marker?: string; seriesName?: string; value?: unknown };
+        const val = item.value;
+        if (!Array.isArray(val) || val.length < 2) return "";
+        const v = Number(val[0]);
+        const hKm = Number(val[1]);
+        if (!Number.isFinite(v) || !Number.isFinite(hKm)) return "";
+        const qKpa = (0.5 * isaDensityKgM3(hKm * 1000) * v * v) / 1000;
+        return [
+          `${item.marker ?? ""}${escapeHtml(String(item.seriesName ?? ""))}`,
+          `Speed: ${v.toFixed(0)} m/s`,
+          `Altitude: ${hKm.toFixed(1)} km`,
+          `Dynamic pressure q: ${qKpa.toFixed(1)} kPa`,
+        ].join("<br/>");
+      },
+    },
+    xAxis: {
+      type: "value",
+      min: 0,
+      max: xMax,
+      name: "Speed (m/s)",
+      nameLocation: "middle",
+      nameGap: 18,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: yMax,
+      name: "Alt (km)",
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series: [...isoSeries, ...flightSeries],
+  };
 }
 
 function finiteOrNull(value: number | null | undefined): number | null {
@@ -770,6 +1174,110 @@ export function starshipSpeedOption(
   return starshipOption(flight, stage, "speed", window);
 }
 
+export function starshipOverlayOption(
+  flights: OverlayFlight[],
+  stage: StarshipStage,
+  kind: "alt" | "speed",
+): EChartsOption {
+  const unit = kind === "alt" ? "km" : "m/s";
+  const times: number[] = [];
+  for (const item of flights) {
+    for (const row of firstPassSeries(item.flight)) {
+      const v = starshipValue(row, stage, kind);
+      if (v !== null && Number.isFinite(v)) times.push(row.t_s);
+    }
+  }
+  const min = times.length ? Math.max(0, Math.min(...times)) : 0;
+  const max = Math.max(roundedAxisMax((times.length ? Math.max(...times) : 450) + 8), min + 1);
+
+  const series = flights.map((item, index) => {
+    const color = OVERLAY_COLORS[index % OVERLAY_COLORS.length];
+    const data = firstPassSeries(item.flight)
+      .filter((row) => row.t_s >= min && row.t_s <= max)
+      .map((row) => {
+        const val = starshipValue(row, stage, kind);
+        if (val === null || !Number.isFinite(val)) return [row.t_s, null];
+        return [row.t_s, kind === "alt" ? val / 1000 : val];
+      });
+    return {
+      name: item.label,
+      type: "line" as const,
+      showSymbol: false,
+      connectNulls: false,
+      data,
+      color,
+      lineStyle: { color, width: 2 },
+    };
+  });
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    legend: {
+      type: "scroll",
+      bottom: 0,
+      left: "center",
+      width: "94%",
+      textStyle: { color: MUTED, fontFamily: "Barlow, sans-serif", fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
+    },
+    grid: { left: 54, right: 24, top: 20, bottom: 54 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+      formatter: (params) => {
+        const rows = (Array.isArray(params) ? params : [params]) as Array<{
+          marker?: string;
+          seriesName?: string;
+          value?: unknown;
+        }>;
+        const firstVal = rows[0]?.value;
+        const t = Array.isArray(firstVal) ? Number(firstVal[0]) : 0;
+        const lines = [`T+ ${t.toFixed(0)} s`];
+        for (const row of rows) {
+          const val = Array.isArray(row.value) ? row.value[1] : row.value;
+          const name = escapeHtml(String(row.seriesName ?? ""));
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+            lines.push(`${row.marker ?? ""}${name}: gap`);
+          } else {
+            const shown = kind === "alt" ? Number(val).toFixed(1) : Number(val).toFixed(0);
+            lines.push(`${row.marker ?? ""}${name}: ${shown} ${unit}`);
+          }
+        }
+        return lines.join("<br/>");
+      },
+    },
+    xAxis: {
+      type: "value",
+      min,
+      max,
+      name: "t (s)",
+      nameLocation: "middle",
+      nameGap: 18,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      name: unit,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series,
+  };
+}
+
 export function falconCloudOption(flights: FalconFlight[], filter: LandingFilter): EChartsOption {
   const visible = flights.filter((flight) => {
     if (flight.booster_touchdown_t_s === null || flight.booster_max_alt_m === null) return false;
@@ -787,6 +1295,7 @@ export function falconCloudOption(flights: FalconFlight[], filter: LandingFilter
         name: group === "other" ? "Other" : group,
         type: "scatter" as const,
         symbolSize: 8,
+        cursor: "pointer",
         itemStyle: { color: landingColor(group === "other" ? "other" : group), opacity: 0.82 },
         data: rows.map((flight) => ({
           value: [flight.booster_touchdown_t_s, (flight.booster_max_alt_m as number) / 1000],

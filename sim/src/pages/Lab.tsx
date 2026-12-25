@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ChartView } from "../ChartView";
 import {
   falconCloudOption,
+  formatMissionTime,
+  overlayAltSpeedEnvelopeOption,
   overlayAltitudeOption,
+  overlayAxialAccelOption,
+  overlayDynamicPressureOption,
   overlaySpeedOption,
   peakAscent,
   starshipAltitudeOption,
+  starshipOverlayOption,
   starshipSpeedOption,
   trackDurationS,
   vehicleOverlayAltitudeOption,
@@ -263,10 +268,12 @@ export function LabPage() {
   const [missionClass, setMissionClass] = useState("all");
   const [showOcr, setShowOcr] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [starshipId, setStarshipId] = useState("");
+  const [falconChannel, setFalconChannel] = useState<"alt_speed" | "q" | "accel" | "envelope">("alt_speed");
+  const [starshipIds, setStarshipIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<LandingFilter>("all");
   const [otherVehicle, setOtherVehicle] = useState<OtherVehicleFilter>("all");
   const [multiIds, setMultiIds] = useState<string[]>([]);
+  const pendingCloudFlightRef = useRef<string | null>(null);
 
   const catalog = catalogState.status === "ready" ? catalogState.catalog : null;
   const falconFlights = useMemo(() => catalog?.flights.filter(isFalconSeries) ?? [], [catalog]);
@@ -338,7 +345,7 @@ export function LabPage() {
         );
         if (starMatch) {
           setTab("starship");
-          setStarshipId(starMatch.flight_id);
+          setStarshipIds([starMatch.flight_id]);
         }
       }
     }
@@ -348,8 +355,9 @@ export function LabPage() {
       if (target) {
         if (target.vehicle === "starship" || target.kind === "starship") {
           setTab("starship");
-          setStarshipId(target.flight_id);
+          setStarshipIds([target.flight_id]);
         } else if (isFalconSeries(target) && target.booster_serial) {
+          pendingCloudFlightRef.current = target.flight_id;
           setTab("falcon");
           setSerial(target.booster_serial);
         }
@@ -373,6 +381,12 @@ export function LabPage() {
   }, [falconFlights, serial, landingType, outcome, missionClass, showOcr]);
 
   useEffect(() => {
+    const pending = pendingCloudFlightRef.current;
+    if (pending && filteredFalcon.some((f) => f.flight_id === pending)) {
+      pendingCloudFlightRef.current = null;
+      setSelectedIds([pending]);
+      return;
+    }
     setSelectedIds(earlyMidLatest(filteredFalcon));
   }, [serial, landingType, outcome, missionClass, showOcr, filteredFalcon.length]);
 
@@ -394,19 +408,50 @@ export function LabPage() {
   }, [selectedIds, seriesQueries]);
 
   useEffect(() => {
-    if (!starshipId && starshipFlights[0]) setStarshipId(starshipFlights[0].flight_id);
-  }, [starshipFlights, starshipId]);
+    if (starshipIds.length === 0 && starshipFlights[0]) {
+      setStarshipIds([starshipFlights[starshipFlights.length - 1].flight_id]);
+    }
+  }, [starshipFlights, starshipIds.length]);
 
-  const starshipQuery = useQuery({
-    queryKey: ["lab-series", starshipId],
-    queryFn: () => loadSeries<FleetFlight>(starshipId),
-    enabled: Boolean(starshipId),
+  const starshipQueries = useQueries({
+    queries: starshipIds.map((id) => ({
+      queryKey: ["lab-series", id],
+      queryFn: () => loadSeries<FleetFlight>(id),
+    })),
   });
-  const starship: SeriesState<FleetFlight> = !starshipId
-    ? { status: "idle" }
-    : starshipQuery.isLoading
-      ? { status: "loading" }
-      : (starshipQuery.data ?? { status: "error", message: "The series for this flight could not be read." });
+  const starshipSeriesById = useMemo(() => {
+    const out: Record<string, SeriesState<FleetFlight>> = {};
+    starshipIds.forEach((id, index) => {
+      const q = starshipQueries[index];
+      if (!q || q.isLoading || q.isFetching) out[id] = { status: "loading" };
+      else out[id] = q.data ?? { status: "error", message: "The series for this flight could not be read." };
+    });
+    return out;
+  }, [starshipIds, starshipQueries]);
+  const starshipOverlayFlights: OverlayFlight[] = useMemo(
+    () =>
+      starshipIds
+        .map((id) => {
+          const catalogFlight = starshipFlights.find((f) => f.flight_id === id);
+          const state = starshipSeriesById[id];
+          if (!catalogFlight || !state || state.status !== "ready" || !isFleetFlight(state.data)) return null;
+          return { flight_id: id, label: catalogFlight.mission, flight: state.data };
+        })
+        .filter((item): item is OverlayFlight => item !== null),
+    [starshipFlights, starshipIds, starshipSeriesById],
+  );
+  const starshipLoading = starshipIds.some((id) => {
+    const st = starshipSeriesById[id];
+    return !st || st.status === "loading" || st.status === "idle";
+  });
+  const starshipProblem = starshipIds
+    .map((id) => starshipSeriesById[id])
+    .find((st) => st && st.status !== "ready" && st.status !== "loading" && st.status !== "idle");
+  const singleStarship = starshipIds.length === 1 ? starshipSeriesById[starshipIds[0]] ?? { status: "idle" as const } : null;
+  const starshipReady =
+    singleStarship && singleStarship.status === "ready" && isFleetFlight(singleStarship.data)
+      ? singleStarship.data
+      : null;
 
   const cloudQuery = useQuery({
     queryKey: ["lab-series", cloudFlight?.flight_id ?? "cloud"],
@@ -448,8 +493,19 @@ export function LabPage() {
     () => (overlayFlights.length ? overlaySpeedOption(overlayFlights) : null),
     [overlayFlights],
   );
+  const qOption = useMemo(
+    () => (overlayFlights.length ? overlayDynamicPressureOption(overlayFlights) : null),
+    [overlayFlights],
+  );
+  const accelOption = useMemo(
+    () => (overlayFlights.length ? overlayAxialAccelOption(overlayFlights) : null),
+    [overlayFlights],
+  );
+  const envelopeOption = useMemo(
+    () => (overlayFlights.length ? overlayAltSpeedEnvelopeOption(overlayFlights) : null),
+    [overlayFlights],
+  );
 
-  const starshipReady = starship.status === "ready" && isFleetFlight(starship.data) ? starship.data : null;
   const starshipReturnRows = starshipReady?.series.filter((row) => row.t_s >= 70000) ?? [];
   const starshipReturn = starshipReturnRows.length > 0;
   const starshipReturnWindow = starshipReturn
@@ -583,10 +639,7 @@ export function LabPage() {
         headerName: "Track duration",
         minWidth: 140,
         cellClass: "ls-num",
-        valueGetter: (params) =>
-          params.data?.duration_s !== null && params.data?.duration_s !== undefined
-            ? `${params.data.duration_s.toFixed(1)} s`
-            : "—",
+        valueGetter: (params) => formatMissionTime(params.data?.duration_s),
       },
     ],
     [],
@@ -607,6 +660,19 @@ export function LabPage() {
         .filter((flight): flight is CatalogFlight => flight !== null),
     [falconFlights, selectedIds],
   );
+  const crewOnlyNotices = useMemo(() => {
+    return comparisonRows
+      .filter((row) => {
+        const flags = row.meta?.flags ?? [];
+        const hasFlag = flags.some((f) => f.toUpperCase().includes("CREW_GAUGES"));
+        const ov = overlayFlights.find((item) => item.flight_id === row.flight_id);
+        const noBoosterSamples =
+          ov !== undefined &&
+          ov.flight.series.every((s) => s.booster_alt_m === null && s.booster_speed_mps === null);
+        return hasFlag || noBoosterSamples;
+      })
+      .map((row) => row.mission);
+  }, [comparisonRows, overlayFlights]);
   const comparisonColumns = useMemo<LabGridColumn<CatalogFlight>[]>(
     () => [
       {
@@ -691,6 +757,30 @@ export function LabPage() {
       if (current.length >= 4) return current;
       return [...current, id];
     });
+  }
+
+  function toggleStarshipFlight(id: string) {
+    setStarshipIds((current) => {
+      if (current.includes(id)) {
+        if (current.length <= 1) return current;
+        return current.filter((item) => item !== id);
+      }
+      if (current.length >= 4) return current;
+      return [...current, id];
+    });
+  }
+
+  function openCloudFlight(params: unknown) {
+    const item = params as { data?: { flight?: FalconFlight } };
+    const flight = item?.data?.flight;
+    if (!flight?.booster_serial) return;
+    pendingCloudFlightRef.current = flight.flight_id;
+    setLandingType("all");
+    setOutcome("all");
+    setMissionClass("all");
+    setShowOcr(true);
+    setSerial(flight.booster_serial);
+    setTab("falcon");
   }
 
   function toggleMultiFlight(id: string) {
@@ -925,6 +1015,40 @@ export function LabPage() {
                 </div>
               </aside>
               <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(245,245,245,0.1)] bg-[#10141b] px-3 py-2">
+                  <SegmentedControl
+                    ariaLabel="Telemetry channel view"
+                    compact
+                    value={falconChannel}
+                    options={[
+                      { value: "alt_speed", label: "Alt & Speed" },
+                      { value: "q", label: "Dynamic Pressure q (kPa)" },
+                      { value: "accel", label: "Axial Accel (g)" },
+                      { value: "envelope", label: "Alt vs. Speed Envelope" },
+                    ]}
+                    onChange={setFalconChannel}
+                  />
+                  <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-[#94a3b8]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-3.5 rounded-[2px] border border-[rgba(226,164,58,0.45)] bg-[rgba(226,164,58,0.18)]" />
+                      Webcast telemetry blackout
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block h-2.5 w-2.5 rotate-45 border-[1.5px] border-[#5cb8e4] bg-transparent" />
+                      OCR jump &gt; 5 km or 100 m/s
+                    </span>
+                  </div>
+                </div>
+                {crewOnlyNotices.length > 0 ? (
+                  <div
+                    className="rounded-[10px] border border-[rgba(226,164,58,0.38)] bg-[rgba(226,164,58,0.09)] px-3 py-2 text-[12.5px] leading-snug text-[#f5f5f5]"
+                    role="status"
+                  >
+                    <strong className="text-[#e2a43a]">Booster telemetry blank on {crewOnlyNotices.join(", ")}:</strong>{" "}
+                    The SpaceX webcast tracked Dragon capsule gauges instead of the first-stage booster, so booster
+                    altitude and speed remain intentionally empty.
+                  </div>
+                ) : null}
                 {filteredFalcon.length === 0 ? (
                   <p className="lab-empty" role="status">
                     No flights of this booster match the current filters.
@@ -935,7 +1059,7 @@ export function LabPage() {
                 ) : null}
                 {overlayLoading ? <p className="lab-empty">Loading selected flights</p> : null}
                 {overlayProblem ? <SeriesNote state={overlayProblem} noun="selected flight" /> : null}
-                {altOption && speedOption ? (
+                {falconChannel === "alt_speed" && altOption && speedOption ? (
                   <>
                     <div className="lab-chart mt-0 flex-1 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
                       <p className="lab-chart-label">Booster altitude (km)</p>
@@ -946,6 +1070,24 @@ export function LabPage() {
                       <ChartView option={speedOption} />
                     </div>
                   </>
+                ) : null}
+                {falconChannel === "q" && qOption ? (
+                  <div className="lab-chart mt-0 min-h-[420px] flex-1 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]" style={{ minHeight: 420 }}>
+                    <p className="lab-chart-label">Derived dynamic pressure q = ½ ρ(h) v² (kPa, US Standard Atmosphere)</p>
+                    <ChartView option={qOption} />
+                  </div>
+                ) : null}
+                {falconChannel === "accel" && accelOption ? (
+                  <div className="lab-chart mt-0 min-h-[420px] flex-1 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]" style={{ minHeight: 420 }}>
+                    <p className="lab-chart-label">Derived longitudinal acceleration dv/dt (g)</p>
+                    <ChartView option={accelOption} />
+                  </div>
+                ) : null}
+                {falconChannel === "envelope" && envelopeOption ? (
+                  <div className="lab-chart mt-0 min-h-[420px] flex-1 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]" style={{ minHeight: 420 }}>
+                    <p className="lab-chart-label">Altitude vs. speed flight envelope (iso-q contours: 20, 40, 80, 120 kPa)</p>
+                    <ChartView option={envelopeOption} />
+                  </div>
                 ) : null}
               </div>
             </div>
@@ -965,9 +1107,21 @@ export function LabPage() {
 
       {tab === "starship" ? (
         <section className="lab-panel" aria-labelledby="starship-title">
-          <h2 id="starship-title" className="mb-3 text-[1.02rem] font-semibold text-[#f5f5f5]">
-            Starship
-          </h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="starship-title" className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">
+              Starship
+            </h2>
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-[#94a3b8]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-3.5 rounded-[2px] border border-[rgba(226,164,58,0.45)] bg-[rgba(226,164,58,0.18)]" />
+                Webcast telemetry blackout
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rotate-45 border-[1.5px] border-[#e2a43a] bg-transparent" />
+                OCR jump &gt; 5 km or 100 m/s
+              </span>
+            </div>
+          </div>
           {catalogState.status === "ready" && starshipFlights.length === 0 ? (
             <p className="lab-empty" role="status">
               No Starship flights are in this catalog view.
@@ -975,33 +1129,52 @@ export function LabPage() {
           ) : null}
           {starshipFlights.length > 0 ? (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
-              <aside className="flex flex-col gap-1 self-start rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-3 lg:sticky lg:top-14 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:overscroll-contain">
-                {starshipFlights.map((flight) => (
-                  <button
-                    key={flight.flight_id}
-                    type="button"
-                    className={
-                      starshipId === flight.flight_id
-                        ? "flex items-center justify-between gap-2 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2.5 py-2 text-left text-[12px] font-medium text-[#f5f5f5]"
-                        : "flex items-center justify-between gap-2 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 py-2 text-left text-[12px] text-[#cbd5e1] hover:border-[rgba(245,245,245,0.22)]"
-                    }
-                    onClick={() => setStarshipId(flight.flight_id)}
-                  >
-                    <span>{flight.mission}</span>
-                    {flight.booster_serial ? (
-                      <span className="font-mono text-[10px] text-[#94a3b8]">{flight.booster_serial}</span>
-                    ) : null}
-                  </button>
-                ))}
+              <aside className="flex flex-col gap-1.5 self-start rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-3 lg:sticky lg:top-14 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:overscroll-contain">
+                <div className="mb-1 flex items-center justify-between font-mono text-[10.5px] tabular-nums text-[#94a3b8]">
+                  <span>Selected {starshipIds.length} of 4</span>
+                  {starshipIds.length > 1 ? (
+                    <button
+                      type="button"
+                      className="text-[#5cb8e4] hover:underline"
+                      onClick={() => setStarshipIds([starshipIds[0]])}
+                    >
+                      Single view
+                    </button>
+                  ) : null}
+                </div>
+                {starshipFlights.map((flight) => {
+                  const checked = starshipIds.includes(flight.flight_id);
+                  const disabled = !checked && starshipIds.length >= 4;
+                  return (
+                    <button
+                      key={flight.flight_id}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={checked}
+                      className={
+                        checked
+                          ? "flex items-center justify-between gap-2 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2.5 py-2 text-left text-[12px] font-medium text-[#f5f5f5]"
+                          : "flex items-center justify-between gap-2 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2.5 py-2 text-left text-[12px] text-[#cbd5e1] hover:border-[rgba(245,245,245,0.22)] disabled:opacity-45"
+                      }
+                      onClick={() => toggleStarshipFlight(flight.flight_id)}
+                    >
+                      <span>{flight.mission}</span>
+                      {flight.booster_serial ? (
+                        <span className="font-mono text-[10px] text-[#94a3b8]">{flight.booster_serial}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </aside>
               <div className="min-w-0">
-                {starshipId ? <SeriesNote state={starship} noun="Starship series" /> : null}
-                {starship.status === "ready" && !starshipReady ? (
+                {starshipLoading ? <p className="lab-empty">Loading Starship telemetry</p> : null}
+                {starshipProblem ? <SeriesNote state={starshipProblem} noun="Starship series" /> : null}
+                {starshipIds.length === 1 && singleStarship?.status === "ready" && !starshipReady ? (
                   <p className="lab-empty" role="status">
                     The series payload for this Starship flight is missing the samples.
                   </p>
                 ) : null}
-                {starshipReady ? (
+                {starshipIds.length === 1 && starshipReady ? (
                   <>
                     <div className="mb-2 flex flex-wrap gap-1.5">
                       {starshipReady.booster_serial ? <Badge>{starshipReady.booster_serial}</Badge> : null}
@@ -1011,7 +1184,7 @@ export function LabPage() {
                       {starshipReady.landing_outcome && !/^(none|null|—)$/i.test(starshipReady.landing_outcome.trim()) ? (
                         <Badge>{humanizeToken(starshipReady.landing_outcome)}</Badge>
                       ) : null}
-                      {starshipReady.t_end_s ? <Badge>t end {starshipReady.t_end_s.toFixed(1)} s</Badge> : null}
+                      {starshipReady.t_end_s ? <Badge>t end {formatMissionTime(starshipReady.t_end_s)}</Badge> : null}
                       {starshipReady.flight_id.toLowerCase().includes("flight-14") ||
                       starshipReady.flight_id.toLowerCase().includes("flight-15") ||
                       starshipReady.note ? (
@@ -1038,6 +1211,26 @@ export function LabPage() {
                     ) : null}
                   </>
                 ) : null}
+                {starshipIds.length > 1 && starshipOverlayFlights.length > 0 ? (
+                  <div className="flex flex-col gap-3">
+                    <div className="lab-chart mt-0 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+                      <p className="lab-chart-label">Super Heavy booster altitude overlay (km)</p>
+                      <ChartView option={starshipOverlayOption(starshipOverlayFlights, "booster", "alt")} />
+                    </div>
+                    <div className="lab-chart mt-0 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+                      <p className="lab-chart-label">Super Heavy booster speed overlay (m/s)</p>
+                      <ChartView option={starshipOverlayOption(starshipOverlayFlights, "booster", "speed")} />
+                    </div>
+                    <div className="lab-chart mt-0 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+                      <p className="lab-chart-label">Ship ascent altitude overlay (km)</p>
+                      <ChartView option={starshipOverlayOption(starshipOverlayFlights, "ship", "alt")} />
+                    </div>
+                    <div className="lab-chart mt-0 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
+                      <p className="lab-chart-label">Ship ascent speed overlay (m/s)</p>
+                      <ChartView option={starshipOverlayOption(starshipOverlayFlights, "ship", "speed")} />
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -1052,7 +1245,7 @@ export function LabPage() {
             </h2>
             {falconReady ? (
               <p className="m-0 font-mono text-[12px] tabular-nums text-[#94a3b8]">
-                n = {falconReady.n_flights} tracked boosters, {plotted} with both touchdown time and peak altitude
+                n = {falconReady.n_flights} tracked boosters, {plotted} plotted · click any dot to inspect its trace
               </p>
             ) : null}
           </div>
@@ -1092,7 +1285,7 @@ export function LabPage() {
                 />
               </div>
               <div className="lab-chart is-cloud mt-3 overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
-                <ChartView option={falconCloudOption(falconReady.flights, filter)} />
+                <ChartView option={falconCloudOption(falconReady.flights, filter)} onSelect={openCloudFlight} />
               </div>
             </>
           ) : null}
@@ -1100,9 +1293,46 @@ export function LabPage() {
       ) : null}
 
       {tab === "icarus" ? (
-        <section className="lab-panel lab-wait" aria-labelledby="icarus-i-wait-title">
-          <h2 id="icarus-i-wait-title">Icarus-I Flight 2</h2>
-          <p>Coming Soon</p>
+        <section
+          className="lab-panel rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-5"
+          aria-labelledby="icarus-i-wait-title"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="icarus-i-wait-title" className="m-0 text-[1.1rem] font-semibold text-[#f5f5f5]">
+                Icarus-I Flight 2 · Instrumentation &amp; Correlation Readiness
+              </h2>
+              <p className="mb-0 mt-1 text-[13px] text-[#94a3b8]">
+                Awaiting post-flight telemetry ingest from the onboard Blue Raven 6-DOF flight computer.
+              </p>
+            </div>
+            <Badge tone="warn" dot>
+              Pre-flight staged
+            </Badge>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="rounded-[10px] border border-[rgba(245,245,245,0.09)] bg-[#0b0e14] p-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#5cb8e4]">Inertial &amp; Baro Channels</div>
+              <p className="mb-0 mt-1.5 text-[12.5px] leading-relaxed text-[#cbd5e1]">
+                500 Hz 3-axis accelerometer (±400 g axial, ±32 g lateral), 3-axis MEMS rate gyro, and dual-port
+                barometric altitude for ascent drag and apogee correlation.
+              </p>
+            </div>
+            <div className="rounded-[10px] border border-[rgba(245,245,245,0.09)] bg-[#0b0e14] p-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#e2a43a]">Attitude &amp; Events</div>
+              <p className="mb-0 mt-1.5 text-[12.5px] leading-relaxed text-[#cbd5e1]">
+                Onboard quaternion tilt history, rail-exit velocity, motor burnout detection, drogue/main deployment
+                g-spikes, and touchdown impact signature.
+              </p>
+            </div>
+            <div className="rounded-[10px] border border-[rgba(245,245,245,0.09)] bg-[#0b0e14] p-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#34d399]">Model Correlation Goal</div>
+              <p className="mb-0 mt-1.5 text-[12.5px] leading-relaxed text-[#cbd5e1]">
+                Overlay measured ascent acceleration, dynamic pressure, and descent profile directly against the
+                Icarus-S 6-DOF C++ trajectory solver to close aerodynamic drag and thrust residuals.
+              </p>
+            </div>
+          </div>
         </section>
       ) : null}
 

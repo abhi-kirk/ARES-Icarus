@@ -5,10 +5,16 @@ import {
   crsSpeedOption,
   falconCloudOption,
   faultLoadOption,
+  formatMissionTime,
+  isaDensityKgM3,
+  overlayAltSpeedEnvelopeOption,
   overlayAltitudeOption,
+  overlayAxialAccelOption,
+  overlayDynamicPressureOption,
   overlaySpeedOption,
   peakAscent,
   starshipAltitudeOption,
+  starshipOverlayOption,
   starshipSpeedOption,
   vehicleOverlayAltitudeOption,
   vehicleOverlaySpeedOption,
@@ -210,6 +216,23 @@ describe("overlayAltitudeOption and overlaySpeedOption", () => {
     const altLine = seriesOf(alt).find((item) => item.type === "line");
     const mark = altLine?.markArea as { data: unknown[] };
     assert.equal(mark.data.length > 0, true);
+  });
+
+  test("builds derived dynamic pressure, axial accel, alt-speed envelope, and Starship overlays", () => {
+    assert.ok(Math.abs(isaDensityKgM3(0) - 1.225) < 1e-4);
+    assert.ok(isaDensityKgM3(11_000) < isaDensityKgM3(0) && isaDensityKgM3(50_000) < isaDensityKgM3(11_000));
+    assert.equal(formatMissionTime(900.6), "T+900.6 s");
+    assert.equal(formatMissionTime(81200.9), "T+22h 33m 21s");
+
+    const q = overlayDynamicPressureOption(flights);
+    const accel = overlayAxialAccelOption(flights);
+    const env = overlayAltSpeedEnvelopeOption(flights);
+    const starOv = starshipOverlayOption(flights, "booster", "alt");
+    for (const opt of [q, accel, env, starOv]) {
+      assert.ok(seriesOf(opt).length >= 2);
+    }
+    // Envelope has 4 iso-q reference curves + 2 flight curves
+    assert.equal(seriesOf(env).length, 6);
   });
 });
 
