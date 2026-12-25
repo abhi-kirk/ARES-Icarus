@@ -84,4 +84,34 @@ describe("fleet health charts", () => {
     const highDamage = (high.series as Array<{ data: number[] }>)[2].data;
     assert.ok(highDamage[1] > lowDamage[1]);
   });
+
+  test("wear sensitivity supports censored KM and uncensored modes with projection markLines", () => {
+    const fleet = [
+      { ...booster("B1067", 37), censored: true },
+      { ...booster("B1058", 19), censored: false },
+      { ...booster("B1049", 8), censored: false },
+    ];
+    const km = fleetWearOption(fleet, 2.2, {
+      mode: "km",
+      selectedSerial: "B1058",
+      selectedFlights: 19,
+      projection: {
+        eta: 22.5,
+        medianLife: 19,
+        b10Life: 8.1,
+        leaderFlights: 37,
+        leaderMargin: -18,
+        selectedFlights: 19,
+        selectedRemaining: 0,
+      },
+    });
+    const uncensored = fleetWearOption(fleet, 2.2, { mode: "empirical" });
+    assert.equal(chartHasNaN(km), false);
+    assert.equal(chartHasNaN(uncensored), false);
+    const kmSeries = km.series as Array<{ name?: string; markLine?: { data?: unknown[] } }>;
+    assert.equal(kmSeries[0].name, "Kaplan-Meier (censored)");
+    assert.equal(kmSeries[1].markLine?.data?.length, 3);
+    const uncSeries = uncensored.series as Array<{ name?: string }>;
+    assert.equal(uncSeries[0].name, "Fleet depth (uncensored)");
+  });
 });

@@ -106,6 +106,14 @@ export function falconBoosters(file: FleetHealthFile): FleetBooster[] {
   return file.boosters.filter((booster) => booster.vehicle === "falcon9");
 }
 
+export function vehicleFlights(file: FleetHealthFile, vehicle: FleetVehicle): FleetFlight[] {
+  return file.flights.filter((flight) => flight.vehicle === vehicle);
+}
+
+export function vehicleBoosters(file: FleetHealthFile, vehicle: FleetVehicle): FleetBooster[] {
+  return file.boosters.filter((booster) => booster.vehicle === vehicle);
+}
+
 export function flightsForSerial(flights: FleetFlight[], serial: string): FleetFlight[] {
   return flights.filter((flight) => flight.serial === serial).sort((a, b) => a.flight_n - b.flight_n);
 }

@@ -4,10 +4,12 @@ import {
   empiricalReuseSurvival,
   fitWeibullEta,
   isFiniteNumber,
+  kaplanMeierReuse,
   regimeValues,
   weibullSurvival,
   type FleetBooster,
   type FleetFlight,
+  type LifeProjection,
 } from "./fleetHealth";
 
 const SKY = "#5cb8e4";
@@ -155,14 +157,86 @@ export function boosterLoadOption(flights: FleetFlight[], exponent: number): ECh
   };
 }
 
-export function fleetWearOption(boosters: FleetBooster[], beta: number): EChartsOption {
-  const empirical = empiricalReuseSurvival(boosters);
+export type WearCurveMode = "km" | "empirical";
+
+export type FleetWearOptions = {
+  mode?: WearCurveMode;
+  projection?: LifeProjection | null;
+  selectedFlights?: number | null;
+  selectedSerial?: string | null;
+};
+
+export function fleetWearOption(
+  boosters: FleetBooster[],
+  beta: number,
+  options: FleetWearOptions = {},
+): EChartsOption {
+  const mode: WearCurveMode = options.mode ?? "km";
+  const empirical = mode === "km" ? kaplanMeierReuse(boosters) : empiricalReuseSurvival(boosters);
   const eta = fitWeibullEta(boosters, beta);
   const maxN = Math.max(empirical.length, 1);
   const weibull: Array<[number, number]> = [];
   for (let n = 1; n <= maxN; n += 1) {
     weibull.push([n, finite(weibullSurvival(n, beta, eta))]);
   }
+  const empiricalName =
+    mode === "km" ? "Kaplan-Meier (censored)" : "Fleet depth (uncensored)";
+
+  const markLines: Array<Record<string, unknown>> = [];
+  const proj = options.projection;
+  if (proj && isFiniteNumber(proj.b10Life) && proj.b10Life >= 1 && proj.b10Life <= maxN) {
+    markLines.push({
+      xAxis: Number(proj.b10Life.toFixed(2)),
+      lineStyle: { color: AMBER, type: "dashed", width: 1 },
+      label: {
+        formatter: `B10 ${proj.b10Life.toFixed(1)}`,
+        color: AMBER,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 10,
+        position: "end",
+        distance: 4,
+        rotate: 0,
+      },
+    });
+  }
+  if (proj && isFiniteNumber(proj.medianLife) && proj.medianLife >= 1 && proj.medianLife <= maxN) {
+    markLines.push({
+      xAxis: Number(proj.medianLife.toFixed(2)),
+      lineStyle: { color: SKY, type: "dashed", width: 1 },
+      label: {
+        formatter: `B50 ${proj.medianLife.toFixed(1)}`,
+        color: SKY,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 10,
+        position: "end",
+        distance: 4,
+        rotate: 0,
+      },
+    });
+  }
+  if (
+    isFiniteNumber(options.selectedFlights) &&
+    options.selectedFlights >= 1 &&
+    options.selectedFlights <= maxN &&
+    options.selectedSerial
+  ) {
+    const nearRight = options.selectedFlights > maxN * 0.78;
+    markLines.push({
+      xAxis: options.selectedFlights,
+      lineStyle: { color: NOMINAL, type: "dotted", width: 1.5 },
+      label: {
+        formatter: `${options.selectedSerial} (${options.selectedFlights})`,
+        color: NOMINAL,
+        fontFamily: "Fragment Mono, monospace",
+        fontSize: 10,
+        position: "end",
+        distance: 4,
+        rotate: 0,
+        align: nearRight ? "right" : "center",
+      },
+    });
+  }
+
   return {
     backgroundColor: "transparent",
     tooltip: {
@@ -187,10 +261,13 @@ export function fleetWearOption(boosters: FleetBooster[], beta: number): ECharts
       },
     },
     legend: {
+      type: "scroll",
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
     },
-    grid: { left: 48, right: 20, top: 18, bottom: 52 },
+    grid: { left: 48, right: 20, top: 34, bottom: 52 },
     xAxis: {
       type: "value",
       name: "Flights",
@@ -202,7 +279,7 @@ export function fleetWearOption(boosters: FleetBooster[], beta: number): ECharts
     },
     yAxis: {
       type: "value",
-      name: "Share still flying",
+      name: mode === "km" ? "Survival S(n)" : "Share reached",
       min: 0,
       max: 1,
       axisLabel: AXIS_LABEL,
@@ -211,20 +288,31 @@ export function fleetWearOption(boosters: FleetBooster[], beta: number): ECharts
     },
     series: [
       {
-        name: "Empirical reuse survival",
+        name: empiricalName,
         type: "line",
+        step: mode === "km" ? "end" : false,
         showSymbol: empirical.length <= 20,
         data: empirical.map((point) => [point.n, finite(point.survival)]),
         lineStyle: { color: SKY, width: 2 },
         itemStyle: { color: SKY },
       },
       {
-        name: "Weibull wear-out",
+        name: `Weibull sensitivity (β = ${beta.toFixed(2)})`,
         type: "line",
         showSymbol: false,
         data: weibull,
         lineStyle: { color: AMBER, width: 2 },
         itemStyle: { color: AMBER },
+        ...(markLines.length > 0
+          ? {
+              markLine: {
+                silent: true,
+                symbol: "none",
+                animation: false,
+                data: markLines,
+              },
+            }
+          : {}),
       },
     ],
   };
