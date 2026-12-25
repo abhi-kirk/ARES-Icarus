@@ -758,9 +758,20 @@ export function isRplFullFile(value: unknown): value is RplFullFile {
 }
 
 export function hydrateRplGraph(file: RplFullFile): RplGraph {
-  const nodeById = new Map(file.nodes.map((node) => [node.id, node]));
+  const standardSummaryById = new Map(
+    RPL_STANDARDS.map((st) => [st.id, `${st.title}. ${st.scope}`]),
+  );
+  const nodes = file.nodes.map((node) => {
+    if (node.kind !== "standard") return node;
+    const full = standardSummaryById.get(node.id);
+    if (full && full.length > (node.summary?.length ?? 0)) {
+      return { ...node, summary: full };
+    }
+    return node;
+  });
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const graph: RplGraph = {
-    nodes: file.nodes,
+    nodes,
     edges: file.edges,
     nodeById,
     hubs: file.topHubs,

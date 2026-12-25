@@ -146,6 +146,7 @@ export function RplSigmaCanvas({
   selectedId,
   flyToId,
   injectedIds,
+  isolatedNodeIds = null,
   showAllNodes,
   colorScheme,
   allowedKinds,
@@ -161,6 +162,7 @@ export function RplSigmaCanvas({
   selectedId: string | null;
   flyToId: { id: string; seq: number } | null;
   injectedIds: string[];
+  isolatedNodeIds?: Set<string> | null;
   showAllNodes: boolean;
   colorScheme: RplColorScheme;
   allowedKinds: Set<RplNodeKind>;
@@ -182,6 +184,7 @@ export function RplSigmaCanvas({
   const activeNeighborsRef = useRef<Set<string>>(new Set());
   const allowedKindsRef = useRef<Set<RplNodeKind>>(allowedKinds);
   const filterActiveRef = useRef<boolean>(allowedKinds.size < totalKindCount);
+  const isolatedSetRef = useRef<Set<string> | null>(isolatedNodeIds);
   const pathSetRef = useRef<Set<string>>(new Set(pathNodeIds));
   const pathEdgesRef = useRef<Set<string>>(new Set());
 
@@ -189,6 +192,7 @@ export function RplSigmaCanvas({
   colorSchemeRef.current = colorScheme;
   allowedKindsRef.current = allowedKinds;
   filterActiveRef.current = allowedKinds.size < totalKindCount;
+  isolatedSetRef.current = isolatedNodeIds;
 
   const fullAdj = useMemo(() => {
     const adj = new Map<string, Array<{ otherId: string; kind: string }>>();
@@ -507,6 +511,7 @@ vec4 layer_nodeBorder() {
       },
       nodeReducer: (node, data) => {
         const filterOn = filterActiveRef.current;
+        const isolatedSet = isolatedSetRef.current;
         const pathSet = pathSetRef.current;
         const activeId = hoveredIdRef.current ?? selectedIdRef.current;
 
@@ -519,7 +524,12 @@ vec4 layer_nodeBorder() {
           labelBackgroundPadding: 3,
         };
 
-        if (!filterOn && !activeId && pathSet.size === 0) {
+        if (isolatedSet && !isolatedSet.has(node)) {
+          res.visibility = "hidden";
+          return res;
+        }
+
+        if (!filterOn && !activeId && pathSet.size === 0 && !isolatedSet) {
           return res;
         }
 
@@ -565,7 +575,14 @@ vec4 layer_nodeBorder() {
             res.backdropCornerRadius = 6;
           } else if (activeNeighborsRef.current.has(node)) {
             res.zIndex = 2;
-            res.labelVisibility = activeNeighborsRef.current.size <= 14 ? "visible" : "auto";
+            res.labelVisibility =
+              activeNeighborsRef.current.size <= 14 || (isolatedSet !== null && isolatedSet.size <= 35)
+                ? "visible"
+                : "auto";
+          } else if (isolatedSet && isolatedSet.has(node)) {
+            res.zIndex = 1;
+            res.opacity = 0.78;
+            res.labelVisibility = isolatedSet.size <= 30 ? "visible" : "auto";
           } else {
             res.color = "#181e28";
             res.opacity = 0.16;
@@ -578,15 +595,21 @@ vec4 layer_nodeBorder() {
       },
       edgeReducer: (edge, data) => {
         const filterOn = filterActiveRef.current;
+        const isolatedSet = isolatedSetRef.current;
         const pathEdges = pathEdgesRef.current;
         const activeId = hoveredIdRef.current ?? selectedIdRef.current;
 
-        if (!filterOn && !activeId && pathEdges.size === 0) {
+        if (!filterOn && !activeId && pathEdges.size === 0 && !isolatedSet) {
           return data;
         }
 
         const res: Partial<EdgeDisplayData> = { ...data };
         const [source, target] = graphology.extremities(edge);
+
+        if (isolatedSet && (!isolatedSet.has(source) || !isolatedSet.has(target))) {
+          res.visibility = "hidden";
+          return res;
+        }
 
         if (filterOn) {
           const sk = graphology.getNodeAttribute(source, "kind") as RplNodeKind;
@@ -611,6 +634,11 @@ vec4 layer_nodeBorder() {
             res.size = 1.8;
             res.opacity = 0.95;
             res.zIndex = 2;
+          } else if (isolatedSet) {
+            res.color = "rgba(148, 163, 184, 0.24)";
+            res.size = 0.85;
+            res.opacity = 0.65;
+            res.zIndex = 1;
           } else {
             res.color = "rgba(148, 163, 184, 0.04)";
             res.size = 0.35;
@@ -702,7 +730,7 @@ vec4 layer_nodeBorder() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphology, rplGraph]);
 
-  // Refresh WebGL shaders when selection, filters, or path change
+  // Refresh WebGL shaders when selection, filters, isolation, or path change
   useEffect(() => {
     const pSet = new Set(pathNodeIds);
     const pEdges = new Set<string>();
@@ -714,7 +742,7 @@ vec4 layer_nodeBorder() {
     syncActiveNeighbors();
     sigmaRef.current?.refresh({ skipIndexation: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, allowedKinds, pathNodeIds, injectedIds]);
+  }, [selectedId, allowedKinds, isolatedNodeIds, pathNodeIds, injectedIds]);
 
   // Smooth camera pan ONLY when explicitly requested (search hit / Risk Hub click)
   useEffect(() => {

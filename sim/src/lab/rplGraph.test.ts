@@ -129,6 +129,7 @@ describe("rpl graph", () => {
     assert.equal(std ? nodeHrefFor(std) : null, "/lab/materials?standard=NASA-STD-5012");
     assert.equal(ev ? nodeHrefFor(ev) : null, "/lab/systems?event=copvStrut");
     assert.equal(prog ? nodeHrefFor(prog) : null, "/lab/demrel?program=falcon9");
+    assert.ok(std?.summary.endsWith("qualify an engine structurally."));
   });
 });
 

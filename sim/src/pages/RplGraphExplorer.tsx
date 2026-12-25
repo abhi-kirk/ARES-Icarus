@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowRight, Compass, ExternalLink, Filter, Route, Search, X } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Compass, ExternalLink, Filter, Route, Search, X } from "lucide-react";
 import { pathForSceneId } from "../catalog";
 import {
   graphCounts,
@@ -9,6 +9,7 @@ import {
   incidentEdges,
   isRplFullFile,
   kindCounts,
+  neighborhood,
   nodeHrefFor,
   rankRiskHubs,
   resolveRplId,
@@ -87,6 +88,9 @@ export function RplGraphExplorerPage() {
   const graph = fullGraph ?? RPL_GRAPH;
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [egoDepth, setEgoDepth] = useState<"0" | "1" | "2">("0");
+  const [expandedEdgeKinds, setExpandedEdgeKinds] = useState<Record<string, boolean>>({});
+  const [showAllInKind, setShowAllInKind] = useState<Record<string, boolean>>({});
   const [flyTo, setFlyTo] = useState<{ id: string; seq: number } | null>(null);
   const [injectedIds, setInjectedIds] = useState<string[]>([]);
   const [showAllNodes, setShowAllNodes] = useState(false);
@@ -97,6 +101,7 @@ export function RplGraphExplorerPage() {
   const [kinds, setKinds] = useState<RplNodeKind[]>([...RPL_FULL_KINDS]);
   const [fromQuery, setFromQuery] = useState("COPV");
   const [toQuery, setToQuery] = useState("Falcon 9 CRS-7");
+  const [activePathField, setActivePathField] = useState<"from" | "to" | null>(null);
   const [showPath, setShowPath] = useState(false);
   const [hubKind, setHubKind] = useState<RplNodeKind | "all">("all");
 
@@ -104,8 +109,12 @@ export function RplGraphExplorerPage() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        if (selectedId) setSelectedId(null);
-        else if (isExpanded) setIsExpanded(false);
+        if (selectedId) {
+          setSelectedId(null);
+          setEgoDepth("0");
+        } else if (isExpanded) {
+          setIsExpanded(false);
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -215,6 +224,35 @@ export function RplGraphExplorerPage() {
   const drawerRef = useRef<HTMLElement>(null);
   useDrawerFocus(Boolean(selectedNode), drawerRef);
   const hits = useMemo(() => (query.trim() ? searchRplNodes(graph, query, 8) : []), [graph, query]);
+  const fromHits = useMemo(
+    () => (showPath && activePathField === "from" && fromQuery.trim() ? searchRplNodes(graph, fromQuery, 6) : []),
+    [graph, showPath, activePathField, fromQuery],
+  );
+  const toHits = useMemo(
+    () => (showPath && activePathField === "to" && toQuery.trim() ? searchRplNodes(graph, toQuery, 6) : []),
+    [graph, showPath, activePathField, toQuery],
+  );
+
+  const egoNeighborhood = useMemo(() => {
+    if (!selectedId || egoDepth === "0") return null;
+    return neighborhood(graph, selectedId, egoDepth === "1" ? 1 : 2, 240);
+  }, [graph, selectedId, egoDepth]);
+
+  const isolatedNodeIds = useMemo(() => {
+    if (!egoNeighborhood) return null;
+    return new Set(egoNeighborhood.nodes.map((node) => node.id));
+  }, [egoNeighborhood]);
+
+  useEffect(() => {
+    if (egoNeighborhood && egoNeighborhood.nodes.length > 0) {
+      injectNodes(egoNeighborhood.nodes.map((node) => node.id));
+    }
+  }, [egoNeighborhood]);
+
+  useEffect(() => {
+    setExpandedEdgeKinds({});
+    setShowAllInKind({});
+  }, [selectedId]);
 
   const path = useMemo(() => {
     if (!showPath) return null;
@@ -248,6 +286,18 @@ export function RplGraphExplorerPage() {
     return [...out, ...inc];
   }, [selectedNode, graph]);
 
+  const incidentGroups = useMemo(() => {
+    const map = new Map<RplNodeKind, typeof incident>();
+    for (const item of incident) {
+      const list = map.get(item.other.kind);
+      if (list) list.push(item);
+      else map.set(item.other.kind, [item]);
+    }
+    return [...map.entries()]
+      .map(([kind, items]) => ({ kind, items }))
+      .sort((a, b) => b.items.length - a.items.length || a.kind.localeCompare(b.kind));
+  }, [incident]);
+
   const selectedHref = selectedNode ? nodeHref(selectedNode) : null;
 
   function toggleKind(kind: RplNodeKind) {
@@ -260,6 +310,7 @@ export function RplGraphExplorerPage() {
 
   const clearSelection = useCallback(() => {
     setSelectedId(null);
+    setEgoDepth("0");
   }, []);
 
   function injectNodes(ids: string[]) {
@@ -492,6 +543,20 @@ export function RplGraphExplorerPage() {
               <Route size={13} strokeWidth={1.8} aria-hidden="true" />
               <span>Path finder</span>
             </button>
+
+            {isolatedNodeIds && selectedNode ? (
+              <button
+                type="button"
+                className="rpl-hud-btn is-active"
+                onClick={() => setEgoDepth("0")}
+                aria-label="Exit ego-network isolation"
+              >
+                <span>
+                  {egoDepth}-hop: {selectedNode.label} ({isolatedNodeIds.size})
+                </span>
+                <X size={12} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -506,6 +571,7 @@ export function RplGraphExplorerPage() {
               selectedId={selectedId}
               flyToId={flyTo}
               injectedIds={injectedIds}
+              isolatedNodeIds={isolatedNodeIds}
               showAllNodes={showAllNodes}
               colorScheme={colorScheme}
               allowedKinds={allowedKinds}
@@ -546,7 +612,10 @@ export function RplGraphExplorerPage() {
                     type="button"
                     className="rpl-drawer-close"
                     aria-label="Close inspector"
-                    onClick={() => setSelectedId(null)}
+                    onClick={() => {
+                      setSelectedId(null);
+                      setEgoDepth("0");
+                    }}
                   >
                     <X size={15} strokeWidth={1.8} />
                   </button>
@@ -570,6 +639,29 @@ export function RplGraphExplorerPage() {
                     <span>Direct links</span>
                     <strong>{formatCount(incident.length)}</strong>
                   </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">
+                    Ego-network focus
+                  </span>
+                  <SegmentedControl
+                    ariaLabel="Ego-network isolation depth"
+                    compact
+                    value={egoDepth}
+                    options={[
+                      { value: "0", label: "Full network" },
+                      { value: "1", label: "Isolate 1-hop" },
+                      { value: "2", label: "Isolate 2-hop" },
+                    ]}
+                    onChange={setEgoDepth}
+                  />
+                  {egoNeighborhood ? (
+                    <span className="font-mono text-[10.5px] tabular-nums text-[#94a3b8]">
+                      Showing {formatCount(egoNeighborhood.nodes.length)} connected entities
+                      {egoNeighborhood.capped ? ` (top 240 of ${formatCount(egoNeighborhood.totalNodes ?? 0)})` : ""}
+                    </span>
+                  ) : null}
                 </div>
 
                 {selectedHref || selectedNode.sourceUrl ? (
@@ -601,31 +693,94 @@ export function RplGraphExplorerPage() {
                 <div className="rpl-inspect-edges">
                   <div className="rpl-edges-head">
                     <h3>Connected entities</h3>
-                    <span>{formatCount(incident.length)}</span>
+                    <span>
+                      {formatCount(incident.length)} across {incidentGroups.length}{" "}
+                      {incidentGroups.length === 1 ? "category" : "categories"}
+                    </span>
                   </div>
-                  <ul className="rpl-edge-list">
-                    {incident.slice(0, 40).map((item, idx) => {
-                      const other = item.other;
+                  <div className="flex flex-col gap-1.5">
+                    {incidentGroups.map((group, groupIdx) => {
+                      const isOpen =
+                        expandedEdgeKinds[group.kind] ?? (incidentGroups.length <= 3 || groupIdx < 2);
+                      const showingAll = showAllInKind[group.kind] === true;
+                      const visibleItems = showingAll ? group.items : group.items.slice(0, 8);
                       return (
-                        <li key={`${item.edge.from}-${item.edge.to}-${item.edge.kind}-${idx}`}>
-                          <button type="button" className="rpl-edge-row" onClick={() => focusAndFly(other.id)}>
-                            <span
-                              className="rpl-dot"
-                              style={{ background: RPL_KIND_COLORS[other.kind] ?? "#94a3b8" }}
-                              aria-hidden="true"
-                            />
-                            <span className="rpl-edge-main">
-                              <strong>{other.label}</strong>
-                              <small>
-                                {item.direction === "out" ? "→" : "←"} {humanizeToken(item.edge.kind)} ·{" "}
-                                {humanizeToken(other.kind)}
-                              </small>
+                        <div
+                          key={group.kind}
+                          className="rounded-lg border border-[rgba(245,245,245,0.09)] bg-[rgba(11,14,20,0.75)]"
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={isOpen}
+                            onClick={() =>
+                              setExpandedEdgeKinds((prev) => ({ ...prev, [group.kind]: !isOpen }))
+                            }
+                            className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[12px] text-[#e2e8f0] hover:bg-[rgba(245,245,245,0.04)]"
+                          >
+                            <span className="flex items-center gap-1.5 font-medium">
+                              {isOpen ? (
+                                <ChevronDown size={13} className="text-[#94a3b8]" aria-hidden="true" />
+                              ) : (
+                                <ChevronRight size={13} className="text-[#94a3b8]" aria-hidden="true" />
+                              )}
+                              <span
+                                className="rpl-dot"
+                                style={{ background: RPL_KIND_COLORS[group.kind] ?? "#94a3b8" }}
+                                aria-hidden="true"
+                              />
+                              <span>{humanizeToken(group.kind)}</span>
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums text-[#94a3b8]">
+                              {formatCount(group.items.length)}
                             </span>
                           </button>
-                        </li>
+                          {isOpen ? (
+                            <div className="border-t border-[rgba(245,245,245,0.07)] px-1.5 py-1">
+                              <ul className="rpl-edge-list">
+                                {visibleItems.map((item, idx) => {
+                                  const other = item.other;
+                                  return (
+                                    <li key={`${item.edge.from}-${item.edge.to}-${item.edge.kind}-${idx}`}>
+                                      <button
+                                        type="button"
+                                        className="rpl-edge-row"
+                                        onClick={() => focusAndFly(other.id)}
+                                      >
+                                        <span
+                                          className="rpl-dot"
+                                          style={{ background: RPL_KIND_COLORS[other.kind] ?? "#94a3b8" }}
+                                          aria-hidden="true"
+                                        />
+                                        <span className="rpl-edge-main">
+                                          <strong>{other.label}</strong>
+                                          <small>
+                                            {item.direction === "out" ? "→" : "←"} {humanizeToken(item.edge.kind)}
+                                          </small>
+                                        </span>
+                                      </button>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                              {group.items.length > 8 ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setShowAllInKind((prev) => ({ ...prev, [group.kind]: !showingAll }))
+                                  }
+                                  className="mt-1 w-full rounded px-2 py-1 font-mono text-[10.5px] text-[#5cb8e4] hover:bg-[rgba(92,184,228,0.1)]"
+                                >
+                                  {showingAll
+                                    ? "Show fewer"
+                                    : `Show all ${formatCount(group.items.length)} ${humanizeToken(group.kind).toLowerCase()}`}
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
                       );
                     })}
-                  </ul>
+                  </div>
                 </div>
               </>
             ) : null}
@@ -635,21 +790,97 @@ export function RplGraphExplorerPage() {
           {showPath ? (
             <div className="rpl-path-overlay" aria-label="Shortest path finder">
               <div className="rpl-path-inputs">
-                <input
-                  type="text"
-                  value={fromQuery}
-                  aria-label="Path start node"
-                  placeholder="From node…"
-                  onChange={(event) => setFromQuery(event.target.value)}
-                />
+                <div className="relative min-w-[140px] flex-1">
+                  <input
+                    type="text"
+                    className="w-full"
+                    value={fromQuery}
+                    aria-label="Path start node"
+                    placeholder="From node…"
+                    onFocus={() => setActivePathField("from")}
+                    onBlur={() => setActivePathField((cur) => (cur === "from" ? null : cur))}
+                    onChange={(event) => {
+                      setFromQuery(event.target.value);
+                      setActivePathField("from");
+                    }}
+                  />
+                  {fromHits.length > 0 ? (
+                    <ul
+                      className="rpl-search-menu"
+                      role="listbox"
+                      aria-label="Matching start nodes"
+                      onMouseDown={(event) => event.preventDefault()}
+                    >
+                      {fromHits.map((hit) => (
+                        <li key={hit.node.id}>
+                          <button
+                            type="button"
+                            className="rpl-search-hit"
+                            onClick={() => {
+                              setFromQuery(hit.node.label);
+                              setActivePathField(null);
+                              injectNodes([hit.node.id]);
+                            }}
+                          >
+                            <span
+                              className="rpl-dot"
+                              style={{ background: RPL_KIND_COLORS[hit.node.kind] ?? "#94a3b8" }}
+                              aria-hidden="true"
+                            />
+                            <span className="rpl-hit-label">{hit.node.label}</span>
+                            <span className="rpl-hit-kind">{humanizeToken(hit.node.kind)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
                 <ArrowRight size={14} className="rpl-path-arrow" aria-hidden="true" />
-                <input
-                  type="text"
-                  value={toQuery}
-                  aria-label="Path end node"
-                  placeholder="To node…"
-                  onChange={(event) => setToQuery(event.target.value)}
-                />
+                <div className="relative min-w-[140px] flex-1">
+                  <input
+                    type="text"
+                    className="w-full"
+                    value={toQuery}
+                    aria-label="Path end node"
+                    placeholder="To node…"
+                    onFocus={() => setActivePathField("to")}
+                    onBlur={() => setActivePathField((cur) => (cur === "to" ? null : cur))}
+                    onChange={(event) => {
+                      setToQuery(event.target.value);
+                      setActivePathField("to");
+                    }}
+                  />
+                  {toHits.length > 0 ? (
+                    <ul
+                      className="rpl-search-menu"
+                      role="listbox"
+                      aria-label="Matching end nodes"
+                      onMouseDown={(event) => event.preventDefault()}
+                    >
+                      {toHits.map((hit) => (
+                        <li key={hit.node.id}>
+                          <button
+                            type="button"
+                            className="rpl-search-hit"
+                            onClick={() => {
+                              setToQuery(hit.node.label);
+                              setActivePathField(null);
+                              injectNodes([hit.node.id]);
+                            }}
+                          >
+                            <span
+                              className="rpl-dot"
+                              style={{ background: RPL_KIND_COLORS[hit.node.kind] ?? "#94a3b8" }}
+                              aria-hidden="true"
+                            />
+                            <span className="rpl-hit-label">{hit.node.label}</span>
+                            <span className="rpl-hit-kind">{humanizeToken(hit.node.kind)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
                 <div className="rpl-path-presets">
                   {PATH_PRESETS.map((preset) => (
                     <button

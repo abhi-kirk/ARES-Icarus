@@ -74,7 +74,10 @@ function clip(text, max) {
     .replace(/\s+/g, " ")
     .trim();
   if (clean.length <= max) return clean;
-  return `${clean.slice(0, max - 1).trimEnd()}…`;
+  const cut = clean.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  const safe = space > max * 0.65 ? cut.slice(0, space) : cut;
+  return `${safe.replace(/[,;:\s]+$/, "")}…`;
 }
 
 function assertFiniteDeep(value, trail) {
@@ -728,7 +731,7 @@ async function buildFullGraph(materialsFile, standardsFile) {
       id: standard.id,
       kind: "standard",
       label: standard.id,
-      summary: `${standard.title}. ${standard.scope}`.slice(0, 220),
+      summary: clip(`${standard.title}. ${standard.scope}`, 420),
       aliases: [standard.id, standard.title],
       href: "/lab/materials",
       sourceUrl: standard.sources?.[0]?.url ?? null,
@@ -1050,7 +1053,7 @@ async function main() {
     id: standard.id,
     title: standard.title,
     body: standard.issuing_body,
-    scope: clip(standard.scope, 160),
+    scope: clip(standard.scope, 360),
     sourceUrl: httpsUrl(standard.sources?.[0]?.url, `${standard.id}.source`),
   }));
 
