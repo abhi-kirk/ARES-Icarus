@@ -1,6 +1,37 @@
 import { useEffect, useRef } from "react";
-import * as echarts from "echarts";
+import * as echarts from "echarts/core";
+import { BarChart, BoxplotChart, HeatmapChart, LineChart, ScatterChart } from "echarts/charts";
+import {
+  DataZoomComponent,
+  GridComponent,
+  LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  TitleComponent,
+  TooltipComponent,
+  VisualMapComponent,
+} from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
+
+echarts.use([
+  LineChart,
+  BarChart,
+  ScatterChart,
+  HeatmapChart,
+  BoxplotChart,
+  GridComponent,
+  TitleComponent,
+  TooltipComponent,
+  LegendComponent,
+  MarkLineComponent,
+  MarkAreaComponent,
+  MarkPointComponent,
+  VisualMapComponent,
+  DataZoomComponent,
+  CanvasRenderer,
+]);
 
 export function ChartView({
   option,
@@ -27,11 +58,16 @@ export function ChartView({
     if (!host.current) return;
     const instance = echarts.init(host.current);
     chart.current = instance;
-    const resize = () => instance.resize();
+    let resizeFrame: number | null = null;
+    const resize = () => {
+      if (resizeFrame !== null) return;
+      resizeFrame = window.requestAnimationFrame(() => {
+        resizeFrame = null;
+        chart.current?.resize();
+      });
+    };
     const observer = new ResizeObserver(resize);
     observer.observe(host.current);
-    const parent = host.current.parentElement;
-    if (parent) observer.observe(parent);
 
     const zr = instance.getZr();
     let dragging = false;
@@ -68,6 +104,7 @@ export function ChartView({
     instance.on("click", picked);
 
     return () => {
+      if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       instance.off("click", picked);
       zr.off("mousedown", down);
       zr.off("mousemove", move);

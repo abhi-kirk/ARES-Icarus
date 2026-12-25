@@ -423,7 +423,19 @@ function canonicalId(rawId, type, name) {
 function addFullNode(nodes, seen, node) {
   if (seen.has(node.id)) return;
   seen.add(node.id);
-  nodes.push(node);
+  const idLower = String(node.id).toLowerCase();
+  const labelLower = String(node.label ?? "").toLowerCase();
+  const uniqueAliases = [];
+  const seenAlias = new Set([idLower, labelLower]);
+  for (const raw of node.aliases ?? []) {
+    const clean = String(raw ?? "").trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seenAlias.has(key)) continue;
+    seenAlias.add(key);
+    uniqueAliases.push(clean);
+  }
+  nodes.push({ ...node, aliases: uniqueAliases });
 }
 
 function addFullEdge(edges, seen, from, to, kind) {

@@ -1,7 +1,16 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import {
-  AllCommunityModule,
+  CellStyleModule,
+  ClientSideRowModelModule,
+  ColumnAutoSizeModule,
+  CsvExportModule,
   ModuleRegistry,
+  NumberFilterModule,
+  QuickFilterModule,
+  RowAutoHeightModule,
+  RowStyleModule,
+  TextFilterModule,
+  ValidationModule,
   themeQuartz,
   type ColDef,
   type GetRowIdParams,
@@ -14,7 +23,19 @@ let communityModulesRegistered = false;
 
 function ensureCommunityModules() {
   if (communityModulesRegistered) return;
-  ModuleRegistry.registerModules([AllCommunityModule]);
+  const modules = [
+    ClientSideRowModelModule,
+    TextFilterModule,
+    NumberFilterModule,
+    QuickFilterModule,
+    CsvExportModule,
+    ColumnAutoSizeModule,
+    RowAutoHeightModule,
+    RowStyleModule,
+    CellStyleModule,
+  ];
+  if (import.meta.env?.DEV) modules.push(ValidationModule);
+  ModuleRegistry.registerModules(modules);
   communityModulesRegistered = true;
 }
 

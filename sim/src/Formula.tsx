@@ -2,6 +2,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 import katex from "katex";
+import "katex/dist/katex.min.css";
 
 export function Formula({ tex }: { tex: string }) {
   const host = useRef<HTMLDivElement>(null);

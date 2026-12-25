@@ -223,10 +223,21 @@ export function mountLabRoutes<E extends LabBindings>(
       return Response.json({ error: "The series object is missing." }, { status: 404, headers: NO_STORE });
     }
 
+    const etag = objectEtag(object);
+    const cacheControl = row.visibility === "private" ? "private, no-cache" : "public, max-age=86400";
+    if (etagMatches(c.req.header("if-none-match") ?? null, etag)) {
+      await object.body.cancel?.().catch(() => {});
+      const headers = new Headers({ "Cache-Control": cacheControl, ETag: etag! });
+      if (row.visibility === "private") headers.set("Vary", "Cookie, Cf-Access-Jwt-Assertion");
+      return new Response(null, { status: 304, headers });
+    }
+
     const headers = new Headers({
       "content-type": "application/json",
-      "Cache-Control": "no-store",
+      "Cache-Control": cacheControl,
     });
+    if (etag) headers.set("ETag", etag);
+    if (row.visibility === "private") headers.set("Vary", "Cookie, Cf-Access-Jwt-Assertion");
     return new Response(object.body, { status: 200, headers });
   });
 }

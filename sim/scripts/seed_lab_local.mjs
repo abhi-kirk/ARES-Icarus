@@ -348,6 +348,7 @@ for (const name of DATASET_FILES) {
 await writeFile(SEED_SQL, `DELETE FROM flights;\n${seedRows.join("\n")}\n`);
 
 runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", "migrations/0001_lab_flights.sql"]);
+runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", "migrations/0002_lab_flights_indexes.sql"]);
 runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", SEED_SQL]);
 
 let uploaded = 0;

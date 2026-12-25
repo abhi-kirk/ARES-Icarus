@@ -181,10 +181,37 @@ export function useFlightStream() {
       keep(list);
     }
 
+    let flushFrame: number | null = null;
+    let dirty = false;
+
+    function flushLive() {
+      if (flushFrame !== null) {
+        window.cancelAnimationFrame(flushFrame);
+        flushFrame = null;
+      }
+      if (!dirty) return;
+      dirty = false;
+      adopt(gathered.slice());
+    }
+
+    function scheduleAdopt() {
+      dirty = true;
+      if (flushFrame !== null) return;
+      flushFrame = window.requestAnimationFrame(() => {
+        flushFrame = null;
+        if (ticket !== generation.current || !dirty) return;
+        dirty = false;
+        adopt(gathered.slice());
+      });
+    }
+
     try {
       while (true) {
         const chunk = await reader.read();
-        if (ticket !== generation.current) return { samples: gathered, error: null };
+        if (ticket !== generation.current) {
+          if (flushFrame !== null) window.cancelAnimationFrame(flushFrame);
+          return { samples: gathered, error: null };
+        }
         if (chunk.done) break;
         buffer += decoder.decode(chunk.value, { stream: true });
         const lines = buffer.split("\n");
@@ -201,6 +228,7 @@ export function useFlightStream() {
             continue;
           }
           if (status === "busy" || status === "failed") {
+            if (flushFrame !== null) window.cancelAnimationFrame(flushFrame);
             return {
               samples: gathered,
               error: status === "busy" ? allowanceCopy.burnBusy : "This computer cannot start a new flight.",
@@ -211,9 +239,14 @@ export function useFlightStream() {
           gathered.push(sample);
           added = true;
         }
-        if (added) adopt(gathered.slice());
+        if (added) {
+          if (!started) flushLive();
+          else scheduleAdopt();
+        }
       }
+      flushLive();
     } catch {
+      if (flushFrame !== null) window.cancelAnimationFrame(flushFrame);
       if (ticket !== generation.current) return { samples: gathered, error: null };
       if (gathered.length === 0) {
         return { samples: [], error: "This computer cannot start a new flight." };

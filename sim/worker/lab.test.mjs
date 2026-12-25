@@ -114,7 +114,7 @@ function memoryR2(objects) {
     async get(key) {
       const body = objects.get(key);
       if (body === undefined) return null;
-      return { body: new Response(body).body };
+      return { body: new Response(body).body, httpEtag: `"etag-${key}"` };
     },
   };
 }
@@ -457,7 +457,7 @@ describe("/api/lab", () => {
     assert.equal(response.status, 403);
   });
 
-  test("authenticated caller sees both rows and private series is no-store", async () => {
+  test("authenticated caller sees both rows and private series revalidates with ETag/304", async () => {
     const { pair, jwk } = await makeRsa();
     const issuer = `${TEAM}-api`;
     const token = await signJwt(pair.privateKey, { kid: "kid-api", claims: claims({ iss: issuer }) });
@@ -489,9 +489,17 @@ describe("/api/lab", () => {
       headers: { "Cf-Access-Jwt-Assertion": token },
     });
     assert.equal(series.status, 200);
-    assert.equal(series.headers.get("Cache-Control"), "no-store");
+    assert.equal(series.headers.get("Cache-Control"), "private, no-cache");
+    assert.equal(series.headers.get("Vary"), "Cookie, Cf-Access-Jwt-Assertion");
+    const etag = series.headers.get("ETag");
+    assert.ok(etag);
     const payload = await series.json();
     assert.equal(payload.flight_id, "private-series");
+
+    const notModified = await app.request("/api/lab/flights/private-series/series", {
+      headers: { "Cf-Access-Jwt-Assertion": token, "If-None-Match": etag },
+    });
+    assert.equal(notModified.status, 304);
   });
 
   test("missing flight and missing object return 404", async () => {
