@@ -144,7 +144,7 @@ describe("full rpl graph", () => {
       assert.equal(graph.nodeById.has(edge.from) && graph.nodeById.has(edge.to), true);
     }
     const core = coreSubgraph(graph);
-    assert.ok(core.nodes.length >= 100 && core.nodes.length <= 140);
+    assert.ok(core.nodes.length >= 100 && core.nodes.length <= 250);
   });
 
   test("caps focused neighborhoods and keeps BFS on the full graph", () => {

@@ -20,10 +20,11 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SIM_DIR = path.resolve(SCRIPT_DIR, "..");
 const REPO_DIR = path.resolve(SIM_DIR, "..");
 const OUT_PATH = path.join(SIM_DIR, "src", "lab", "rplData.ts");
-const MAX_BYTES = 35 * 1024;
+const MAX_BYTES = 65 * 1024;
 
 const INVESTIGATIONS_PATH = path.join(REPO_DIR, ".cache", "launch-failures", "investigations.json");
 const PRIMARY_PATH = path.join(REPO_DIR, ".cache", "launch-failures", "primary_investigations_2000_2026.json");
+const HISTORICAL_PRIMARY_PATH = path.join(REPO_DIR, ".cache", "launch-failures", "primary_investigations_historical.json");
 const MATERIALS_PATH = path.join(REPO_DIR, ".cache", "materials-dossier", "materials.json");
 const STANDARDS_PATH = path.join(REPO_DIR, ".cache", "materials-dossier", "qual_standards.json");
 const HISTORY_PATH = path.join(SIM_DIR, "src", "lab", "demrelHistory.ts");
@@ -958,14 +959,19 @@ async function buildFullGraph(materialsFile, standardsFile) {
 
 async function main() {
   const investigations = readJson(INVESTIGATIONS_PATH);
-  const primary = readJson(PRIMARY_PATH);
+  const modernPrimary = readJson(PRIMARY_PATH);
+  const historicalPrimary = fs.existsSync(HISTORICAL_PRIMARY_PATH) ? readJson(HISTORICAL_PRIMARY_PATH) : [];
+  const primary = [
+    ...(Array.isArray(modernPrimary) ? modernPrimary : []),
+    ...(Array.isArray(historicalPrimary) ? historicalPrimary : []),
+  ];
   const materialsFile = readJson(MATERIALS_PATH);
   const standardsFile = readJson(STANDARDS_PATH);
-  if (!Array.isArray(investigations) || investigations.length !== 48) {
-    throw new Error(`Expected 48 investigations, found ${investigations?.length}`);
+  if (!Array.isArray(investigations) || investigations.length < 48) {
+    throw new Error(`Expected at least 48 investigations, found ${investigations?.length}`);
   }
-  if (!Array.isArray(primary) || primary.length !== 31) {
-    throw new Error(`Expected 31 primary investigations, found ${primary?.length}`);
+  if (primary.length < 31) {
+    throw new Error(`Expected at least 31 primary investigations, found ${primary.length}`);
   }
   if (!Array.isArray(materialsFile.materials) || materialsFile.materials.length !== 12) {
     throw new Error(`Expected 12 materials, found ${materialsFile.materials?.length}`);
