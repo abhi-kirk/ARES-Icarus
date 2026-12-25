@@ -27,6 +27,7 @@ const RplGraphExplorerPage = lazy(() =>
 );
 const FaultMatrixPage = lazy(() => import("./pages/FaultMatrix").then((mod) => ({ default: mod.FaultMatrixPage })));
 const ReuseExplorerPage = lazy(() => import("./pages/ReuseExplorer").then((mod) => ({ default: mod.ReuseExplorerPage })));
+const LabChatDock = lazy(() => import("./chat/LabChatDock").then((mod) => ({ default: mod.LabChatDock })));
 
 function RouteFallback() {
   return (
@@ -91,10 +92,24 @@ export function App() {
   const stage = dynamics || simulator;
   const interior = stage || lab || faults || reuse;
 
+  const labPage = fleet
+    ? "fleet"
+    : atlas
+      ? "failures"
+      : systems
+        ? "systems"
+        : demrel
+          ? "demrel"
+          : materials
+            ? "materials"
+            : graph
+              ? "graph"
+              : "lab";
+
   return (
     <div className={interior ? "site" : "site is-cover"}>
       <TopBar
-        dynamics={dynamics}
+        showAsk={dynamics || lab}
         current={lab ? "lab" : faults || reuse || simulator ? "simulator" : dynamics ? "dynamics" : ""}
         asking={asking}
         onAsk={() => setAsking((open) => !open)}
@@ -130,6 +145,11 @@ export function App() {
           )}
         </Suspense>
       </ErrorBoundary>
+      {lab && asking ? (
+        <Suspense fallback={null}>
+          <LabChatDock open={asking} onClose={() => setAsking(false)} page={labPage} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

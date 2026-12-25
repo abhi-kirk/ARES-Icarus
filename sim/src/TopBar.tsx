@@ -26,12 +26,12 @@ function BrandMark() {
 }
 
 export function TopBar({
-  dynamics,
+  showAsk,
   current,
   asking,
   onAsk,
 }: {
-  dynamics: boolean;
+  showAsk: boolean;
   current: string;
   asking: boolean;
   onAsk: () => void;
@@ -118,7 +118,7 @@ export function TopBar({
       <div className="bar-end">
         <About />
         <Feedback />
-        {dynamics ? (
+        {showAsk ? (
           <button type="button" className="ask" data-ask-toggle aria-pressed={asking} onClick={onAsk}>
             Ask
           </button>

@@ -1,5 +1,6 @@
 import type { LevelId } from "./levels";
 import type { LessonContext } from "../lessonContext";
+import type { GroundedLink, LabGroundingSummary, LabPageId } from "../lab/labChatContext";
 
 export type QuestionRequest = {
   op: "question";
@@ -25,15 +26,32 @@ export type GradeVerdict = "right" | "partial" | "wrong";
 
 export type GradeResponse = { verdict: GradeVerdict; note: string };
 
-export type ChatRequest = {
+export type ChatHistoryTurn = {
+  role: "user" | "assistant";
+  text: string;
+};
+
+export type DynamicsChatRequest = {
+  mode?: "dynamics";
   text: string;
   t: number;
   context: LessonContext;
   question?: string;
 };
 
+export type LabChatRequest = {
+  mode: "lab";
+  page: LabPageId;
+  text: string;
+  history?: ChatHistoryTurn[];
+};
+
+export type ChatRequest = DynamicsChatRequest | LabChatRequest;
+
 export type ChatReply = {
   text: string;
   t?: number | null;
   chart?: { title: string; y: string[]; x?: string | null } | null;
+  grounded?: LabGroundingSummary;
+  links?: GroundedLink[];
 };

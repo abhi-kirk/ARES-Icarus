@@ -73,7 +73,14 @@ async function send(path: string, body: unknown, signal?: AbortSignal): Promise<
 
 type ChatStreamEvent =
   | { partial: string }
-  | { done: true; text: string; t?: number | null; chart?: ChatReply["chart"] }
+  | {
+      done: true;
+      text: string;
+      t?: number | null;
+      chart?: ChatReply["chart"];
+      grounded?: ChatReply["grounded"];
+      links?: ChatReply["links"];
+    }
   | { error: string };
 
 function parseSseBlock(block: string): ChatStreamEvent | null {
@@ -131,7 +138,13 @@ export async function postChatStream(
         onPartial(evt.partial);
       }
       if (evt && "done" in evt && evt.done) {
-        final = { text: evt.text, t: evt.t ?? null, chart: evt.chart ?? null };
+        final = {
+          text: evt.text,
+          t: evt.t ?? null,
+          chart: evt.chart ?? null,
+          grounded: evt.grounded,
+          links: evt.links,
+        };
       }
       split = buffer.indexOf("\n\n");
     }

@@ -638,4 +638,64 @@ describe("/api/chat Launch Reliability Graph grounding", () => {
     assert.equal(chat.status, 200);
     assert.equal(grounded.includes("Launch Reliability Graph context"), false);
   });
+
+  test("mode=lab uses Lab Reliability Engineer prompt, multi-turn history, D1 booster counts, and returns grounded metadata", async () => {
+    const { env } = baseEnv();
+    env.LAB_DB = {
+      prepare() {
+        return {
+          bind() {
+            return {
+              async all() {
+                return {
+                  results: [
+                    { mission: "Starlink Group 10-99", launch_utc: "2026-11-20T00:00:00Z", landing_type: "ASDS" },
+                    { mission: "Crew-4", launch_utc: "2022-04-27T00:00:00Z", landing_type: "ASDS" },
+                  ],
+                };
+              },
+            };
+          },
+        };
+      },
+    };
+    const cookie = await sessionCookie();
+    let sentInstructions = "";
+    let sentUser = "";
+    mockFetch(async (url, init) => {
+      assert.match(url, /api\.x\.ai\/v1\/responses/);
+      const payload = JSON.parse(String(init?.body ?? "{}"));
+      sentInstructions = String(payload.instructions ?? "");
+      sentUser = String(payload.input?.[0]?.content ?? "");
+      const sse = 'data: {"delta":"{\\"text\\":\\"COPV strut failure on CRS-7 links directly to NASA-STD-5019A.\\"}"}\n\n';
+      return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+    });
+
+    const chat = await app.request(
+      "/api/chat",
+      jsonRequest(
+        "/api/chat",
+        {
+          mode: "lab",
+          page: "systems",
+          text: "How does COPV connect to CRS-7, DFMEA RPN, booster B1067, and NASA-STD-5019A?",
+          history: [{ role: "user", text: "Show top tank failure modes." }],
+        },
+        { Cookie: cookie },
+      ),
+      env,
+    );
+    assert.equal(chat.status, 200);
+    const body = await chat.text();
+    assert.match(body, /COPV strut failure on CRS-7/);
+    assert.match(body, /"grounded":/);
+    assert.match(body, /Launch Reliability Graph/);
+    assert.match(sentInstructions, /Icarus-S Lab/);
+    assert.equal(sentInstructions.includes("You are in Rocket Dynamics now"), false);
+    assert.equal(sentInstructions.includes("Reliability Physics Library"), false);
+    assert.match(sentUser, /Shortest cross-domain graph paths:/);
+    assert.match(sentUser, /RPN=/);
+    assert.match(sentUser, /Booster B1067: 2 flights/);
+    assert.match(sentUser, /Recent conversation:/);
+  });
 });

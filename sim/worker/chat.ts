@@ -1,10 +1,13 @@
 import { Hono } from "hono";
-import { handleChat, handleTutor } from "../src/tutor/handle";
+import { handleChat, handleTutor, type LabChatDeps } from "../src/tutor/handle";
 import { browserCookie, browserId, mintSession, readSession, sessionCookie, sessionToken } from "../src/tutor/session";
 import { allowance, allowanceCopy } from "../src/allowance";
 import type { Kind } from "../src/tutor/admit";
 import { readFeedback } from "../src/tutor/feedback";
 import { turnstilePasses } from "../src/tutor/siteverify";
+import { isFleetHealthFile, type FleetHealthFile } from "../src/lab/fleetHealth";
+import { extractBoosterSerials, type D1VehicleSummary } from "../src/lab/labChatContext";
+import { hydrateRplGraph, isRplFullFile, type RplGraph } from "../src/lab/rplGraph";
 import { Gate } from "./gate";
 import { mountLabRoutes, type LabBucket, type LabDatabase } from "./lab.ts";
 import { errorDetail, logError, logInfo, requestIdFrom } from "./logger.ts";
@@ -143,7 +146,17 @@ app.post("/api/chat", async (c) => {
   const limited = await admit(c.env, "chat", session.sid, clientIp(c.req.raw), allowanceCopy.askResting);
   if (limited.response) return limited.response;
   countCall(c.env, "chat");
-  return handleChat(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY);
+  let labDeps: LabChatDeps | undefined;
+  try {
+    const parsed = JSON.parse(text) as { mode?: unknown; text?: unknown; page?: unknown };
+    if (parsed.mode === "lab") {
+      const queryText = typeof parsed.text === "string" ? parsed.text : "";
+      labDeps = await loadLabChatDeps(c.env, queryText);
+    }
+  } catch {
+    // handleChat validates JSON
+  }
+  return handleChat(jsonRequest(c.req.raw, text), c.env.GROK_API_KEY, labDeps);
 });
 
 // The flight program runs on its own machine. This host checks the session,
@@ -479,6 +492,104 @@ function releaseOnClose(body: ReadableStream<Uint8Array>, done: () => Promise<vo
       await finish();
     },
   });
+}
+
+// Isolate-level cache for full Launch Reliability Graph and Fleet Health loaded from R2
+let cachedFullGraph: { bucket: LabBucket; graph: RplGraph | null } | null = null;
+let cachedFleetHealth: { bucket: LabBucket; data: FleetHealthFile | null } | null = null;
+
+async function readR2Json(bucket: LabBucket, key: string): Promise<unknown | null> {
+  try {
+    const obj = await bucket.get(key);
+    if (!obj?.body) return null;
+    return (await new Response(obj.body).json()) as unknown;
+  } catch (error) {
+    logError("chat.lab.r2_read_error", { key, detail: errorDetail(error) });
+    return null;
+  }
+}
+
+async function loadLabChatDeps(env: Env, queryText: string): Promise<LabChatDeps> {
+  let graph: RplGraph | null = null;
+  let fleetHealth: FleetHealthFile | null = null;
+
+  if (env.LAB_R2) {
+    if (cachedFullGraph && cachedFullGraph.bucket === env.LAB_R2) {
+      graph = cachedFullGraph.graph;
+    } else {
+      const payload = await readR2Json(env.LAB_R2, "datasets/rpl_full.json");
+      graph = payload && isRplFullFile(payload) ? hydrateRplGraph(payload) : null;
+      cachedFullGraph = { bucket: env.LAB_R2, graph };
+    }
+
+    if (cachedFleetHealth && cachedFleetHealth.bucket === env.LAB_R2) {
+      fleetHealth = cachedFleetHealth.data;
+    } else {
+      const payload = await readR2Json(env.LAB_R2, "datasets/fleet_health.json");
+      fleetHealth = payload && isFleetHealthFile(payload) ? payload : null;
+      cachedFleetHealth = { bucket: env.LAB_R2, data: fleetHealth };
+    }
+  }
+
+  const d1Summaries: D1VehicleSummary[] = [];
+  if (env.LAB_DB) {
+    const serials = extractBoosterSerials(queryText);
+    for (const serial of serials.slice(0, 3)) {
+      try {
+        const res = await env.LAB_DB.prepare(
+          "SELECT mission, launch_utc, landing_type FROM flights WHERE booster_serial = ? ORDER BY launch_utc DESC",
+        )
+          .bind(serial)
+          .all<{ mission?: string; launch_utc?: string; landing_type?: string }>();
+        const rows = res.results ?? [];
+        if (rows.length > 0) {
+          const asds = rows.filter((r) => r.landing_type === "ASDS").length;
+          const rtls = rows.filter((r) => r.landing_type === "RTLS").length;
+          d1Summaries.push({
+            label: `Booster ${serial}`,
+            serial,
+            flights: rows.length,
+            asds,
+            rtls,
+            latestMission: rows[0]?.mission,
+            latestUtc: rows[0]?.launch_utc,
+          });
+        }
+      } catch (error) {
+        logError("chat.lab.d1_serial_error", { serial, detail: errorDetail(error) });
+      }
+    }
+
+    const vehicleChecks: Array<{ rx: RegExp; key: string; label: string }> = [
+      { rx: /\bstarship\b|\bift[- ]?\d+\b/i, key: "starship", label: "Starship" },
+      { rx: /\belectron\b/i, key: "electron", label: "Electron" },
+      { rx: /\bnew\s*glenn\b/i, key: "newglenn", label: "New Glenn" },
+      { rx: /\bnew\s*shepard\b/i, key: "newshepard", label: "New Shepard" },
+    ];
+    for (const check of vehicleChecks) {
+      if (!check.rx.test(queryText)) continue;
+      try {
+        const res = await env.LAB_DB.prepare(
+          "SELECT mission, launch_utc FROM flights WHERE vehicle = ? ORDER BY launch_utc DESC",
+        )
+          .bind(check.key)
+          .all<{ mission?: string; launch_utc?: string }>();
+        const rows = res.results ?? [];
+        if (rows.length > 0) {
+          d1Summaries.push({
+            label: check.label,
+            flights: rows.length,
+            latestMission: rows[0]?.mission,
+            latestUtc: rows[0]?.launch_utc,
+          });
+        }
+      } catch (error) {
+        logError("chat.lab.d1_vehicle_error", { vehicle: check.key, detail: errorDetail(error) });
+      }
+    }
+  }
+
+  return { graph, fleetHealth, d1Summaries };
 }
 
 export { Gate };

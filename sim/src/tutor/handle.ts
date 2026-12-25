@@ -2,13 +2,57 @@ import { chatDisplayFromPartial, parseChatReply } from "./chatParse";
 import { grokStreamDeltas, grokText, missingKey, readJson } from "./grok";
 import { levelById } from "./levels";
 import { renderLessonContext } from "../lessonContext";
-import { formatRplContext, RPL_GRAPH } from "../lab/rplGraph";
+import {
+  buildLabChatContext,
+  type D1VehicleSummary,
+  type LabPageId,
+} from "../lab/labChatContext";
+import type { FleetHealthFile } from "../lab/fleetHealth";
+import { formatRplContext, RPL_GRAPH, type RplGraph } from "../lab/rplGraph";
 import { gradeByNumber } from "./numberGrade";
-import { buildChatInstructions, buildChatUserMessage, GRADE_INSTRUCTIONS, QUESTION_INSTRUCTIONS } from "./prompts";
-import type { ChatRequest, GradeResponse, QuestionResponse, TutorRequest } from "./types";
+import {
+  buildChatInstructions,
+  buildChatUserMessage,
+  buildLabChatInstructions,
+  buildLabChatUserMessage,
+  GRADE_INSTRUCTIONS,
+  QUESTION_INSTRUCTIONS,
+} from "./prompts";
+import type { ChatHistoryTurn, ChatRequest, GradeResponse, LabChatRequest, QuestionResponse, TutorRequest } from "./types";
 
 /** Room for model, notation sheet, and one thread without cutting mid-equation. */
 const CONTEXT_CHARS = 4800;
+const LAB_HISTORY_TURNS = 6;
+const LAB_HISTORY_TURN_CHARS = 360;
+
+export type LabChatDeps = {
+  graph?: RplGraph | null;
+  fleetHealth?: FleetHealthFile | null;
+  d1Summaries?: D1VehicleSummary[];
+};
+
+const VALID_LAB_PAGES = new Set<LabPageId>(["lab", "fleet", "failures", "systems", "demrel", "materials", "graph"]);
+
+function sanitizeLabPage(raw: unknown): LabPageId {
+  return typeof raw === "string" && VALID_LAB_PAGES.has(raw as LabPageId) ? (raw as LabPageId) : "graph";
+}
+
+function sanitizeHistory(raw: unknown): ChatHistoryTurn[] {
+  if (!Array.isArray(raw)) return [];
+  const clean: ChatHistoryTurn[] = [];
+  for (const item of raw.slice(-LAB_HISTORY_TURNS)) {
+    if (!item || typeof item !== "object") continue;
+    const role = (item as { role?: unknown }).role;
+    const text = (item as { text?: unknown }).text;
+    if ((role !== "user" && role !== "assistant") || typeof text !== "string" || !text.trim()) continue;
+    clean.push({ role, text: clip(text, LAB_HISTORY_TURN_CHARS) });
+  }
+  return clean;
+}
+
+function formatHistory(turns: ChatHistoryTurn[]): string {
+  return turns.map((turn) => `${turn.role === "user" ? "Engineer" : "Icarus"}: ${turn.text}`).join("\n");
+}
 
 async function question(key: string, level: NonNullable<ReturnType<typeof levelById>>, body: TutorRequest): Promise<Response> {
   if (body.op !== "question") return Response.json({ error: "Unknown request" }, { status: 400 });
@@ -68,22 +112,56 @@ export async function handleTutor(request: Request, key: string | undefined): Pr
   return Response.json({ error: "Unknown request" }, { status: 400 });
 }
 
-export async function handleChat(request: Request, key: string | undefined): Promise<Response> {
+function isLabRequest(body: ChatRequest): body is LabChatRequest {
+  return body.mode === "lab";
+}
+
+export async function handleChat(
+  request: Request,
+  key: string | undefined,
+  labDeps?: LabChatDeps,
+): Promise<Response> {
   if (!key) return missingKey();
   const body = (await request.json()) as ChatRequest;
-  const card = body.question?.trim() ? clip(body.question, 500) : "None yet.";
-  const instructions = buildChatInstructions();
   const readerMessage = clip(body.text ?? "", 800);
-  const userBase = buildChatUserMessage({
-    context: clip(renderLessonContext(body.context), CONTEXT_CHARS),
-    time: body.t ?? 0,
-    cardQuestion: card,
-    readerMessage,
-  });
-  const rplContext = formatRplContext(RPL_GRAPH, readerMessage, 1400);
-  const user = rplContext
-    ? `${userBase}\n\nLaunch Reliability Graph context:\n${rplContext}`
-    : userBase;
+
+  let instructions: string;
+  let user: string;
+  let groundedSummary: ReturnType<typeof buildLabChatContext>["summary"] | undefined;
+
+  if (isLabRequest(body)) {
+    const page = sanitizeLabPage(body.page);
+    const history = sanitizeHistory(body.history);
+    const graph = labDeps?.graph ?? RPL_GRAPH;
+    const built = buildLabChatContext({
+      query: readerMessage,
+      history,
+      page,
+      graph,
+      fleetHealth: labDeps?.fleetHealth ?? null,
+      d1Summaries: labDeps?.d1Summaries,
+    });
+    groundedSummary = built.summary;
+    instructions = buildLabChatInstructions();
+    user = buildLabChatUserMessage({
+      groundedContext: built.contextText,
+      history: formatHistory(history),
+      readerMessage,
+    });
+  } else {
+    const card = body.question?.trim() ? clip(body.question, 500) : "None yet.";
+    instructions = buildChatInstructions();
+    const userBase = buildChatUserMessage({
+      context: clip(renderLessonContext(body.context), CONTEXT_CHARS),
+      time: body.t ?? 0,
+      cardQuestion: card,
+      readerMessage,
+    });
+    const rplContext = formatRplContext(RPL_GRAPH, readerMessage, 1400);
+    user = rplContext
+      ? `${userBase}\n\nLaunch Reliability Graph context:\n${rplContext}`
+      : userBase;
+  }
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -96,7 +174,10 @@ export async function handleChat(request: Request, key: string | undefined): Pro
           controller.enqueue(enc.encode(`data: ${JSON.stringify({ partial })}\n\n`));
         }
         const reply = parseChatReply(raw);
-        controller.enqueue(enc.encode(`data: ${JSON.stringify({ done: true, ...reply })}\n\n`));
+        const donePayload = groundedSummary
+          ? { done: true, ...reply, grounded: groundedSummary, links: groundedSummary.links }
+          : { done: true, ...reply };
+        controller.enqueue(enc.encode(`data: ${JSON.stringify(donePayload)}\n\n`));
         controller.close();
       } catch {
         controller.enqueue(enc.encode(`data: ${JSON.stringify({ error: "Grok request failed" })}\n\n`));

@@ -1,4 +1,5 @@
 import type { ChartAsk } from "../localChat";
+import type { GroundedLink, LabGroundingSummary } from "../lab/labChatContext";
 
 export type StoredMessage = {
   role: "user" | "assistant";
@@ -6,6 +7,8 @@ export type StoredMessage = {
   chart?: ChartAsk;
   failed?: boolean;
   actions?: { time?: number; chart?: ChartAsk };
+  grounded?: LabGroundingSummary;
+  links?: GroundedLink[];
 };
 
 const PREFIX = "icarus-ask:";
