@@ -59,6 +59,7 @@ export function FailureSunburst({
   const svgRef = useRef<SVGSVGElement>(null);
   const onFocusRef = useRef(onFocus);
   const focusKeyRef = useRef(focusKey);
+  const zoomByKeyRef = useRef<((key: string) => void) | null>(null);
   onFocusRef.current = onFocus;
   focusKeyRef.current = focusKey;
   const [size, setSize] = useState({ width: 420, height: 400 });
@@ -220,6 +221,7 @@ export function FailureSunburst({
 
     path.on("click", (event, node) => {
       event.stopPropagation();
+      setHover(null);
       zoomTo(node, true);
     });
     path
@@ -249,9 +251,19 @@ export function FailureSunburst({
       });
 
     center.on("click", () => {
+      setHover(null);
       if (focus.parent) zoomTo(focus.parent, true);
       else onFocusRef.current(null);
     });
+
+    zoomByKeyRef.current = (key: string) => {
+      if (!key || key === "root") {
+        if (focus !== root) zoomTo(root, false);
+        return;
+      }
+      const match = descendants.find((node) => node.data.key === key);
+      if (match && focus !== match) zoomTo(match, false);
+    };
 
     const wanted = focusKeyRef.current;
     if (wanted && wanted !== "root") {
@@ -260,9 +272,14 @@ export function FailureSunburst({
     }
 
     return () => {
+      zoomByKeyRef.current = null;
       svg.selectAll("*").remove();
     };
   }, [tree, size, includeUnknown]);
+
+  useEffect(() => {
+    zoomByKeyRef.current?.(focusKey);
+  }, [focusKey]);
 
   return (
     <div ref={hostRef} className="relative flex h-full min-h-[360px] w-full flex-col overflow-hidden">
@@ -276,7 +293,7 @@ export function FailureSunburst({
         {hover ? (
           <div
             className="pointer-events-none absolute z-20 rounded-md border border-[rgba(245,245,245,0.22)] bg-[rgba(16,20,27,0.92)] px-2.5 py-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.45)] backdrop-blur-[14px]"
-            style={{ left: hover.x, top: hover.y }}
+            style={{ left: Math.min(hover.x, Math.max(8, size.width - 190)), top: Math.max(8, hover.y) }}
             role="status"
           >
             <strong className="block text-[12px] font-semibold text-[#f5f5f5]">{hover.name}</strong>

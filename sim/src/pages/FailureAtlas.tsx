@@ -12,6 +12,7 @@ import {
   filterAtlasEvents,
   isFailureAtlasFile,
   uniqueSorted,
+  type AtlasConfidenceFilter,
   type AtlasFilters,
   type AtlasRegimeFilter,
   type FailureAtlasEvent,
@@ -154,16 +155,42 @@ export function FailureAtlasPage() {
     setFilters((current) => ({ ...current, ...next }));
   }
 
+  function applyFocusKey(nextKey: string) {
+    setFocusKey(nextKey);
+    if (!nextKey || nextKey === "root") {
+      patch({ cycle: "all", subsystem: "all", family: "all", regime: "all" });
+      return;
+    }
+    const next: Partial<AtlasFilters> = { cycle: "all", subsystem: "all", family: "all", regime: "all" };
+    for (const seg of nextKey.split("|")) {
+      if (seg.startsWith("regime:")) {
+        const val = seg.slice("regime:".length);
+        if (val === "orbital" || val === "recovery" || val === "pad" || val === "suborbital") {
+          next.regime = val;
+        }
+      } else if (seg.startsWith("cycle:")) {
+        next.cycle = seg.slice("cycle:".length);
+      } else if (seg.startsWith("subsystem:")) {
+        next.subsystem = seg.slice("subsystem:".length);
+      } else if (seg.startsWith("family:")) {
+        next.family = seg.slice("family:".length);
+      }
+    }
+    patch(next);
+  }
+
   function onSunburstFocus(node: SunburstNode | null) {
     if (!node || node.kind === "root") {
-      setFocusKey("root");
-      patch({ cycle: "all", subsystem: "all", family: "all" });
+      applyFocusKey("root");
       return;
     }
     setFocusKey(node.key);
     const path = sunburstPathFilters(node);
     const nextRegime =
-      path.regime === "orbital" || path.regime === "recovery" || path.regime === "pad"
+      path.regime === "orbital" ||
+      path.regime === "recovery" ||
+      path.regime === "pad" ||
+      path.regime === "suborbital"
         ? path.regime
         : filters.regime;
     patch({
@@ -172,6 +199,22 @@ export function FailureAtlasPage() {
       family: path.family ?? "all",
       regime: nextRegime,
     });
+  }
+
+  const hasActiveFilters =
+    focusKey !== "root" ||
+    filters.query.trim() !== "" ||
+    filters.family !== "all" ||
+    filters.regime !== "all" ||
+    filters.subsystem !== "all" ||
+    filters.cycle !== "all" ||
+    filters.hasReport !== DEFAULT_ATLAS_FILTERS.hasReport ||
+    filters.includeUnknown !== DEFAULT_ATLAS_FILTERS.includeUnknown ||
+    filters.confidence !== DEFAULT_ATLAS_FILTERS.confidence;
+
+  function clearAllFilters() {
+    setFocusKey("root");
+    setFilters(DEFAULT_ATLAS_FILTERS);
   }
 
   const loading = query.isLoading;
@@ -215,7 +258,7 @@ export function FailureAtlasPage() {
             <KpiTile
               label="Filtered view"
               value={filtered.length.toLocaleString("en-US")}
-              sub={filters.includeUnknown ? "Unknown included" : "Unknown hidden"}
+              sub={`${filters.confidence === "all" ? "All conf" : "High/Med conf"} · ${filters.includeUnknown ? "Unknown incl." : "Unknown hidden"}`}
               tone="warn"
             />
           </>
@@ -260,10 +303,7 @@ export function FailureAtlasPage() {
                       onClick={() => {
                         const parts = focusKey.split("|");
                         const parentKey = parts.length > 1 ? parts.slice(0, -1).join("|") : "root";
-                        setFocusKey(parentKey);
-                        if (parentKey === "root") {
-                          patch({ cycle: "all", subsystem: "all", family: "all", regime: "all" });
-                        }
+                        applyFocusKey(parentKey);
                       }}
                     >
                       ← Zoom out
@@ -273,10 +313,7 @@ export function FailureAtlasPage() {
                     <button
                       type="button"
                       className="rounded-md border border-[rgba(245,245,245,0.16)] bg-transparent px-2 py-1 font-mono text-[11px] text-[#cbd5e1] transition hover:text-[#f5f5f5]"
-                      onClick={() => {
-                        setFocusKey("root");
-                        patch({ cycle: "all", subsystem: "all", family: "all", regime: "all" });
-                      }}
+                      onClick={() => applyFocusKey("root")}
                     >
                       Reset
                     </button>
@@ -308,10 +345,7 @@ export function FailureAtlasPage() {
                 <button
                   type="button"
                   className={focusKey === "root" ? "text-[#f5f5f5]" : "text-[#5cb8e4] hover:underline"}
-                  onClick={() => {
-                    setFocusKey("root");
-                    patch({ cycle: "all", subsystem: "all", family: "all", regime: "all" });
-                  }}
+                  onClick={() => applyFocusKey("root")}
                 >
                   All failures
                 </button>
@@ -329,7 +363,7 @@ export function FailureAtlasPage() {
                             <button
                               type="button"
                               className={isLast ? "text-[#f5f5f5]" : "text-[#5cb8e4] hover:underline"}
-                              onClick={() => setFocusKey(segKey)}
+                              onClick={() => applyFocusKey(segKey)}
                             >
                               {humanizeToken(label)}
                             </button>
@@ -396,6 +430,7 @@ export function FailureAtlasPage() {
                 { value: "orbital", label: "Orbital" },
                 { value: "recovery", label: "Recovery" },
                 { value: "pad", label: "Pad" },
+                { value: "suborbital", label: "Suborbital" },
               ]}
             />
             <FilterSelect
@@ -420,16 +455,32 @@ export function FailureAtlasPage() {
                   .map((cycle) => ({ value: cycle, label: humanizeToken(cycle) })),
               ]}
             />
+            <FilterSelect
+              label="Confidence"
+              value={filters.confidence}
+              onChange={(value) => {
+                patch({ confidence: value as AtlasConfidenceFilter });
+                setFocusKey("root");
+              }}
+              options={[
+                { value: "high_medium", label: "High & Medium" },
+                { value: "all", label: "All (incl. Low)" },
+              ]}
+            />
             <Toggle
               label="Has official report"
               pressed={filters.hasReport}
               onPressed={(pressed) => patch({ hasReport: pressed })}
             />
-            <Toggle
-              label="Include unknown"
-              pressed={filters.includeUnknown}
-              onPressed={(pressed) => patch({ includeUnknown: pressed })}
-            />
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                className="h-9 rounded-md border border-[rgba(245,245,245,0.2)] bg-transparent px-2.5 text-[12px] text-[#cbd5e1] hover:border-[rgba(245,245,245,0.35)] hover:text-[#f5f5f5]"
+                onClick={clearAllFilters}
+              >
+                Clear filters
+              </button>
+            ) : null}
           </section>
 
           {filtered.length === 0 ? (

@@ -1,5 +1,5 @@
 export type AtlasRegime = "orbital" | "recovery" | "pad" | "suborbital";
-export type AtlasRegimeFilter = "all" | "orbital" | "recovery" | "pad";
+export type AtlasRegimeFilter = "all" | "orbital" | "recovery" | "pad" | "suborbital";
 export type AtlasConfidence = "high" | "medium" | "low";
 export type AtlasConfidenceFilter = "high_medium" | "all";
 
