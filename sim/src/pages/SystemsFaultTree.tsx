@@ -106,7 +106,7 @@ function subsystemTone(subsystem: DfmeaSubsystem): LabTone {
 
 export function SystemsFaultTreePage() {
   const faultTreeRef = useRef<HTMLElement | null>(null);
-  const [selectedId, setSelectedId] = useState(BASIC_EVENTS[0]?.id ?? "lov");
+  const [selectedId, setSelectedId] = useState("lov");
   const [beta, setBeta] = useState(DEFAULT_CCF_BETA);
   const [probabilities, setProbabilities] = useState<Record<string, number>>({});
   const [injections, setInjections] = useState<Record<string, InjectionMode>>({});
@@ -389,6 +389,14 @@ export function SystemsFaultTreePage() {
     [],
   );
 
+  function focusSubsystemBranch(gateId: string) {
+    const allGates = collectGateIds(ROCKET_TREE).filter((id) => id !== "lov");
+    const targetNode = findNode(ROCKET_TREE, gateId);
+    const openIds = new Set(targetNode ? collectGateIds(targetNode) : [gateId]);
+    setCollapsed(Object.fromEntries(allGates.map((id) => [id, !openIds.has(id)])));
+    setSelectedId(gateId);
+  }
+
   function resetLab() {
     setBeta(DEFAULT_CCF_BETA);
     setProbabilities({});
@@ -396,7 +404,7 @@ export function SystemsFaultTreePage() {
     setDfmeaOverrides({});
     setActiveDfmeaId(null);
     setCollapsed(Object.fromEntries(collectGateIds(ROCKET_TREE).filter((id) => id !== "lov").map((id) => [id, true])));
-    setSelectedId(BASIC_EVENTS[0]?.id ?? "lov");
+    setSelectedId("lov");
   }
 
   return (
@@ -496,6 +504,31 @@ export function SystemsFaultTreePage() {
               Collapse gates
             </button>
           </div>
+          {ROCKET_TREE.kind === "gate" ? (
+            <div
+              className="z-10 flex flex-wrap items-center gap-1.5 border-b border-[rgba(245,245,245,0.08)] bg-[rgba(12,16,23,0.85)] px-2.5 py-1.5"
+              aria-label="Focus subsystem branch"
+            >
+              <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Focus branch:</span>
+              {ROCKET_TREE.children.map((child) => {
+                const isFocused = collapsed[child.id] === false && selectedId === child.id;
+                return (
+                  <button
+                    key={child.id}
+                    type="button"
+                    className={
+                      isFocused
+                        ? "rounded-full border border-[rgba(92,184,228,0.5)] bg-[rgba(92,184,228,0.16)] px-2.5 py-0.5 font-mono text-[11px] text-[#e0f2fe]"
+                        : "rounded-full border border-[rgba(245,245,245,0.14)] bg-[#161b24] px-2.5 py-0.5 font-mono text-[11px] text-[#cbd5e1] hover:border-[rgba(245,245,245,0.28)] hover:text-[#f5f5f5]"
+                    }
+                    onClick={() => focusSubsystemBranch(child.id)}
+                  >
+                    {child.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           <div className="h-[440px] min-h-[400px] flex-1 md:h-[680px] md:min-h-[520px]">
             <FaultTreeCanvas
               tree={ROCKET_TREE}
@@ -516,9 +549,12 @@ export function SystemsFaultTreePage() {
           analysis={analysis}
           probabilities={probabilities}
           injections={injections}
+          collapsed={collapsed}
           beta={beta}
           onProbability={(id, value) => setProbabilities((current) => ({ ...current, [id]: value }))}
           onInjection={setInjection}
+          onToggleGate={(id) => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}
+          onSelectChild={(id) => focusBasicEvent(id, false)}
           onBeta={setBeta}
         />
       </section>
@@ -875,18 +911,24 @@ function Inspector({
   analysis,
   probabilities,
   injections,
+  collapsed,
   beta,
   onProbability,
   onInjection,
+  onToggleGate,
+  onSelectChild,
   onBeta,
 }: {
   node: FaultNode | null;
   analysis: FaultTreeAnalysis;
   probabilities: Record<string, number>;
   injections: Record<string, InjectionMode>;
+  collapsed: Record<string, boolean>;
   beta: number;
   onProbability: (id: string, value: number) => void;
   onInjection: (id: string, mode: InjectionMode) => void;
+  onToggleGate: (id: string) => void;
+  onSelectChild: (id: string) => void;
   onBeta: (value: number) => void;
 }) {
   if (!node) {
@@ -899,6 +941,13 @@ function Inspector({
 
   if (node.kind === "gate") {
     const p = analysis.nodeProbability[node.id] ?? analysis.nodeProbability[`${node.id}-ccf`] ?? 0;
+    const isCollapsed = collapsed[node.id] === true;
+    const childRows = node.children
+      .map((child) => ({
+        child,
+        p: analysis.nodeProbability[child.id] ?? analysis.nodeProbability[`${child.id}-ccf`] ?? (child.kind === "basic" ? child.p : 0),
+      }))
+      .sort((a, b) => b.p - a.p);
     return (
       <aside
         className="sticky top-14 flex max-h-[calc(100dvh-5rem)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4"
@@ -908,7 +957,18 @@ function Inspector({
           <h2 className="m-0 text-[1.05rem] font-semibold text-[#f5f5f5]">{node.name}</h2>
           <Badge tone="accent">{gateBadge({ gate: node.gate, k: node.k, childCount: node.children.length })}</Badge>
         </div>
-        <p className="m-0 font-mono text-[12px] tabular-nums text-[#94a3b8]">P = {formatProbability(p)}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="m-0 font-mono text-[12px] tabular-nums text-[#94a3b8]">P = {formatProbability(p)}</p>
+          {node.id !== "lov" ? (
+            <button
+              type="button"
+              className="rounded-md border border-[rgba(92,184,228,0.4)] bg-[rgba(92,184,228,0.12)] px-2.5 py-1 font-mono text-[11px] text-[#e0f2fe] hover:bg-[rgba(92,184,228,0.2)]"
+              onClick={() => onToggleGate(node.id)}
+            >
+              {isCollapsed ? `Expand (+${node.children.length})` : "Collapse branch"}
+            </button>
+          ) : null}
+        </div>
         <p className="m-0 text-[13px] leading-relaxed text-[#cbd5e1]">{node.role}</p>
         {node.ccfGroup ? (
           <LabSlider
@@ -922,6 +982,37 @@ function Inspector({
             onChange={onBeta}
           />
         ) : null}
+        <div className="border-t border-[rgba(245,245,245,0.1)] pt-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">
+              Direct children ({childRows.length})
+            </span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Live P</span>
+          </div>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {childRows.map(({ child, p: childP }) => (
+              <li key={child.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-2 rounded-md border border-[rgba(245,245,245,0.1)] bg-[#161b24] px-2.5 py-2 text-left hover:border-[rgba(92,184,228,0.45)]"
+                  onClick={() => onSelectChild(child.id)}
+                >
+                  <div className="min-w-0">
+                    <span className="block truncate text-[12.5px] font-medium text-[#f5f5f5]">{child.name}</span>
+                    <span className="font-mono text-[10px] text-[#94a3b8]">
+                      {child.kind === "gate"
+                        ? `${gateBadge({ gate: child.gate, k: child.k, childCount: child.children.length })} · ${child.children.length} items`
+                        : "Basic event"}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#5cb8e4]">
+                    {formatProbability(childP)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       </aside>
     );
   }

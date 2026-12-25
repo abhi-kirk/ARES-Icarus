@@ -12,10 +12,11 @@ import {
 
 type LaidOut = d3.HierarchyPointNode<FaultTreeDatum>;
 
-const NODE_W = 176;
-const NODE_H = 36;
-const GATE_W = 196;
-const GATE_H = 42;
+const NODE_W = 184;
+const NODE_H = 38;
+const GATE_W = 224;
+const GATE_H = 44;
+const MIN_FIT_SCALE = 0.68;
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -210,7 +211,7 @@ export function FaultTreeCanvas({
           .attr("font-family", "Barlow, sans-serif")
           .attr("font-size", 12)
           .attr("font-weight", 600)
-          .text(datumNode.name.length > 20 ? `${datumNode.name.slice(0, 19)}…` : datumNode.name);
+          .text(datumNode.name.length > 22 ? `${datumNode.name.slice(0, 21)}…` : datumNode.name);
 
         g.append("text")
           .attr("x", -w / 2 + 30)
@@ -218,7 +219,33 @@ export function FaultTreeCanvas({
           .attr("fill", "#94a3b8")
           .attr("font-family", "Fragment Mono, monospace")
           .attr("font-size", 9.5)
-          .text(`${gateBadge(datumNode)} · ${formatProbability(datumNode.p)}${datumNode.collapsed ? " · shut" : ""}`);
+          .text(`${gateBadge(datumNode)} · ${formatProbability(datumNode.p)}`);
+
+        if ((datumNode.childCount ?? 0) > 0) {
+          const toggle = g
+            .append("g")
+            .attr("class", "ft-toggle-hit")
+            .attr("transform", `translate(${w / 2 - 20},0)`)
+            .style("cursor", "pointer");
+          toggle
+            .append("rect")
+            .attr("x", -14)
+            .attr("y", -10)
+            .attr("width", 28)
+            .attr("height", 20)
+            .attr("rx", 6)
+            .attr("fill", datumNode.collapsed ? "rgba(92,184,228,0.16)" : "rgba(245,245,245,0.06)")
+            .attr("stroke", datumNode.collapsed ? "rgba(92,184,228,0.55)" : "rgba(245,245,245,0.2)");
+          toggle
+            .append("text")
+            .attr("text-anchor", "middle")
+            .attr("y", 3.5)
+            .attr("fill", datumNode.collapsed ? "#bae6fd" : "#cbd5e1")
+            .attr("font-family", "Fragment Mono, monospace")
+            .attr("font-size", 9.5)
+            .attr("font-weight", 600)
+            .text(datumNode.collapsed ? `+${datumNode.childCount}` : "−");
+        }
       } else {
         const w = NODE_W;
         const h = NODE_H;
@@ -296,14 +323,19 @@ export function FaultTreeCanvas({
       .on("mouseleave", () => setHover(null))
       .on("click", (event, node) => {
         event.stopPropagation();
+        setHover(null);
         const target = event.target as Element | null;
         if (target?.closest(".ft-force-hit") && node.data.kind === "basic") {
           onForce(node.data.id);
           onSelect(node.data.id);
           return;
         }
+        if (target?.closest(".ft-toggle-hit") && node.data.kind === "gate") {
+          onToggle(node.data.id);
+          onSelect(node.data.id);
+          return;
+        }
         onSelect(node.data.id);
-        if (node.data.kind === "gate") onToggle(node.data.id);
       });
 
     const zoom = d3
@@ -317,6 +349,21 @@ export function FaultTreeCanvas({
     svg.on("dblclick.zoom", null);
     zoomRef.current = zoom;
 
+    const computeFitTransform = (bounds: DOMRect, width: number, height: number, maxScale: number) => {
+      const rawScale = 0.9 / Math.max(bounds.width / width, bounds.height / height);
+      const clamped = Math.max(MIN_FIT_SCALE, Math.min(maxScale, rawScale));
+      let tx = width / 2 - clamped * (bounds.x + bounds.width / 2);
+      let ty = height / 2 - clamped * (bounds.y + bounds.height / 2);
+      if (rawScale < MIN_FIT_SCALE) {
+        if (orientation === "ltr") {
+          tx = 28 - clamped * bounds.x;
+        } else {
+          ty = 28 - clamped * bounds.y;
+        }
+      }
+      return d3.zoomIdentity.translate(tx, ty).scale(clamped);
+    };
+
     const fit = () => {
       const host = hostRef.current;
       const rootNode = rootG.node();
@@ -325,10 +372,7 @@ export function FaultTreeCanvas({
       const height = host.clientHeight || size.height;
       const bounds = rootNode.getBBox();
       if (!(bounds.width > 0 && bounds.height > 0 && width > 0 && height > 0)) return;
-      const scale = Math.min(1.35, 0.9 / Math.max(bounds.width / width, bounds.height / height));
-      const tx = width / 2 - scale * (bounds.x + bounds.width / 2);
-      const ty = height / 2 - scale * (bounds.y + bounds.height / 2);
-      const next = d3.zoomIdentity.translate(tx, ty).scale(Math.max(0.18, scale));
+      const next = computeFitTransform(bounds, width, height, 1.25);
       svg.call(zoom.transform, next);
       fittedRef.current = true;
     };
@@ -371,13 +415,18 @@ export function FaultTreeCanvas({
     if (!rootNode || !zoom) return;
     const bounds = rootNode.getBBox();
     if (!(bounds.width > 0 && bounds.height > 0)) return;
-    const scale = Math.min(1.15, 0.92 / Math.max(bounds.width / size.width, bounds.height / size.height));
-    const tx = size.width / 2 - scale * (bounds.x + bounds.width / 2);
-    const ty = size.height / 2 - scale * (bounds.y + bounds.height / 2);
+    const rawScale = 0.92 / Math.max(bounds.width / size.width, bounds.height / size.height);
+    const scale = Math.max(MIN_FIT_SCALE, Math.min(1.15, rawScale));
+    let tx = size.width / 2 - scale * (bounds.x + bounds.width / 2);
+    let ty = size.height / 2 - scale * (bounds.y + bounds.height / 2);
+    if (rawScale < MIN_FIT_SCALE) {
+      if (orientation === "ltr") tx = 28 - scale * bounds.x;
+      else ty = 28 - scale * bounds.y;
+    }
     svg
       .transition()
       .duration(prefersReducedMotion() ? 0 : 220)
-      .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(Math.max(0.22, scale)));
+      .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
     fittedRef.current = true;
   }
 
