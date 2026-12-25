@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { shortName, type MaterialRecord } from "./materialsTypes";
+import {
+  categoryLabel,
+  cryoStrengthGain,
+  shortName,
+  type MaterialRecord,
+  type MaterialReliabilityProps,
+} from "./materialsTypes";
+import { humanizeToken } from "./ui";
 
 const ZONES = [
   { id: "lh2", label: "LH2", x: 20, color: "rgba(92, 184, 228, 0.16)" },
@@ -17,25 +24,35 @@ const CATEGORY_COLOR: Record<string, string> = {
   thermal_protection_seals: "#34d399",
 };
 
-function tempSpan(material: MaterialRecord): { min: number; max: number } | null {
+function tempSpan(material: MaterialRecord): { min: number; max: number; singlePoint: boolean } | null {
   const temps = material.temperature_curve.map((point) => point.temp_k).filter((value) => Number.isFinite(value));
   if (temps.length === 0) return null;
-  return { min: Math.min(...temps), max: Math.max(...temps) };
+  const min = Math.min(...temps);
+  const max = Math.max(...temps);
+  return { min, max, singlePoint: Math.abs(max - min) < 0.5 };
 }
 
 export function MaterialsEnvelope({
   materials,
   selectedId,
+  reliabilityById,
   onSelect,
 }: {
   materials: MaterialRecord[];
   selectedId: string | null;
+  reliabilityById?: Record<string, MaterialReliabilityProps>;
   onSelect: (id: string) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 720, height: 280 });
-  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [hover, setHover] = useState<{
+    material: MaterialRecord;
+    span: { min: number; max: number; singlePoint: boolean };
+    x: number;
+    y: number;
+  } | null>(null);
+  const hoverId = hover?.material.id ?? null;
 
   const rows = useMemo(
     () =>
@@ -44,7 +61,10 @@ export function MaterialsEnvelope({
           const span = tempSpan(material);
           return span ? { material, span } : null;
         })
-        .filter((row): row is { material: MaterialRecord; span: { min: number; max: number } } => row !== null),
+        .filter(
+          (row): row is { material: MaterialRecord; span: { min: number; max: number; singlePoint: boolean } } =>
+            row !== null,
+        ),
     [materials],
   );
 
@@ -121,6 +141,15 @@ export function MaterialsEnvelope({
       .attr("class", "mat-env-row")
       .style("cursor", "pointer");
 
+    // Invisible full-row hit target so hovering/clicking anywhere on a row is responsive.
+    row
+      .append("rect")
+      .attr("x", -margin.left)
+      .attr("y", (item) => (y(item.material.id) ?? 0) - 2)
+      .attr("width", width)
+      .attr("height", y.bandwidth() + 4)
+      .attr("fill", "transparent");
+
     row
       .append("text")
       .attr("x", -10)
@@ -135,11 +164,13 @@ export function MaterialsEnvelope({
         return compact && name.length > 16 ? `${name.slice(0, 15)}…` : name;
       });
 
+    // Multi-point temperature span bars
     row
+      .filter((item) => !item.span.singlePoint)
       .append("rect")
       .attr("x", (item) => x(item.span.min))
       .attr("y", (item) => y(item.material.id) ?? 0)
-      .attr("width", (item) => Math.max(3, x(item.span.max) - x(item.span.min)))
+      .attr("width", (item) => Math.max(6, x(item.span.max) - x(item.span.min)))
       .attr("height", y.bandwidth())
       .attr("rx", 4)
       .attr("fill", (item) => CATEGORY_COLOR[item.material.category] ?? "#5cb8e4")
@@ -150,9 +181,37 @@ export function MaterialsEnvelope({
       .attr("stroke", (item) => (item.material.id === selectedId ? "#f5f5f5" : "transparent"))
       .attr("stroke-width", 1.2);
 
+    // Single-temperature point materials rendered as crisp diamond markers (r ≈ 5px)
+    const diamondPath = d3.symbol().type(d3.symbolDiamond).size(62)();
     row
-      .on("mouseenter", (_event, item) => setHoverId(item.material.id))
-      .on("mouseleave", () => setHoverId(null))
+      .filter((item) => item.span.singlePoint)
+      .append("path")
+      .attr("d", diamondPath)
+      .attr(
+        "transform",
+        (item) => `translate(${x(item.span.min)},${(y(item.material.id) ?? 0) + y.bandwidth() / 2})`,
+      )
+      .attr("fill", (item) => CATEGORY_COLOR[item.material.category] ?? "#5cb8e4")
+      .attr("fill-opacity", (item) => {
+        if (hoverId && item.material.id !== hoverId && item.material.id !== selectedId) return 0.3;
+        return item.material.id === selectedId ? 1 : 0.85;
+      })
+      .attr("stroke", (item) => (item.material.id === selectedId ? "#f5f5f5" : "#080a0e"))
+      .attr("stroke-width", 1.3);
+
+    row
+      .on("mousemove", (event: MouseEvent, item) => {
+        const host = hostRef.current;
+        if (!host) return;
+        const bounds = host.getBoundingClientRect();
+        setHover({
+          material: item.material,
+          span: item.span,
+          x: event.clientX - bounds.left,
+          y: event.clientY - bounds.top,
+        });
+      })
+      .on("mouseleave", () => setHover(null))
       .on("click", (_event, item) => onSelect(item.material.id));
 
     g.append("g")
@@ -160,12 +219,22 @@ export function MaterialsEnvelope({
       .call(
         d3
           .axisBottom(x)
-          .tickValues([4, 20, 112, 295, 800, 1200])
-          .tickFormat((value) => `${value}`),
+          .tickValues([20, 112, 295, 800, 1200])
+          .tickFormat((value) => `${value} K`),
       )
       .call((axis) => axis.selectAll("text").attr("fill", "#94a3b8").attr("font-family", "Fragment Mono, monospace").attr("font-size", 10))
       .call((axis) => axis.selectAll("line,path").attr("stroke", "rgba(245,245,245,0.18)"));
   }, [rows, size, selectedId, hoverId, onSelect]);
+
+  const hoverGain = hover ? cryoStrengthGain(hover.material) : null;
+  const hoverRel = hover && reliabilityById ? reliabilityById[hover.material.id] : undefined;
+  const tooltipWidth = 264;
+  const tooltipLeft = hover
+    ? hover.x + 14 + tooltipWidth > size.width
+      ? Math.max(8, hover.x - tooltipWidth - 14)
+      : hover.x + 14
+    : 0;
+  const tooltipTop = hover ? Math.min(Math.max(8, hover.y - 12), Math.max(8, size.height - 135)) : 0;
 
   return (
     <div ref={hostRef} className="relative w-full overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
@@ -176,6 +245,50 @@ export function MaterialsEnvelope({
         role="img"
         aria-label="Cryogenic to hot materials operating envelope"
       />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[rgba(245,245,245,0.08)] bg-[rgba(16,20,27,0.5)] px-3 py-1.5 font-mono text-[10.5px] text-[#94a3b8]">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2 w-4 rounded-[2px] bg-[#5cb8e4]" /> Tabulated T span
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#e2a43a]" /> Single-point data
+          </span>
+        </div>
+        <span>Hover for room/cryo stats · click to inspect below</span>
+      </div>
+      {hover ? (
+        <div
+          className="pointer-events-none absolute z-20 w-[264px] rounded-md border border-[rgba(245,245,245,0.22)] bg-[rgba(16,20,27,0.96)] px-2.5 py-2 font-mono text-[11px] tabular-nums text-[#e2e8f0] shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
+          style={{ left: tooltipLeft, top: tooltipTop }}
+        >
+          <div className="font-sans text-[12px] font-semibold text-[#f5f5f5]">{shortName(hover.material)}</div>
+          <div className="text-[#94a3b8]">{categoryLabel(hover.material.category)}</div>
+          <div className="mt-1">
+            {hover.span.singlePoint
+              ? `Single point: ${Math.round(hover.span.min)} K`
+              : `Span: ${Math.round(hover.span.min)}–${Math.round(hover.span.max)} K (${hover.material.temperature_curve.length} pts)`}
+          </div>
+          {hoverGain?.yield ? (
+            <div>
+              Yield: {hoverGain.yield.roomMpa.toFixed(0)} → {hoverGain.yield.cryoMpa.toFixed(0)} MPa (
+              {hoverGain.yield.ratio.toFixed(2)}×)
+            </div>
+          ) : null}
+          {hoverGain?.uts ? (
+            <div>
+              UTS: {hoverGain.uts.roomMpa.toFixed(0)} → {hoverGain.uts.cryoMpa.toFixed(0)} MPa (
+              {hoverGain.uts.ratio.toFixed(2)}×)
+            </div>
+          ) : null}
+          {hoverRel?.lox_compatibility || hoverRel?.hydrogen_embrittlement ? (
+            <div className="mt-0.5 text-[#94a3b8]">
+              {hoverRel.lox_compatibility ? `LOX: ${humanizeToken(hoverRel.lox_compatibility.rating)}` : ""}
+              {hoverRel.lox_compatibility && hoverRel.hydrogen_embrittlement ? " · " : ""}
+              {hoverRel.hydrogen_embrittlement ? `H₂: ${humanizeToken(hoverRel.hydrogen_embrittlement.susceptibility)}` : ""}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

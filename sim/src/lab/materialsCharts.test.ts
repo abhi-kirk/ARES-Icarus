@@ -19,12 +19,15 @@ describe("materials charts", { skip: !HAS_MATERIALS }, () => {
   test("strength and comparison builders stay finite for the default selection", () => {
     const strength = strengthVsTempOption(file.materials, "yield_mpa", [...DEFAULT_SELECTED_IDS]);
     const uts = strengthVsTempOption(file.materials, "uts_mpa", [...DEFAULT_SELECTED_IDS]);
+    const modulus = strengthVsTempOption(file.materials, "modulus_gpa", [...DEFAULT_SELECTED_IDS]);
     const bars = categoryCountOrComparisonOption(file.materials, "yield_mpa");
     const barsUts = categoryCountOrComparisonOption(file.materials, "uts_mpa");
-    for (const option of [strength, uts, bars, barsUts]) {
+    const barsMod = categoryCountOrComparisonOption(file.materials, "modulus_gpa");
+    for (const option of [strength, uts, modulus, bars, barsUts, barsMod]) {
       assert.equal(chartHasNaN(option), false);
       assert.ok(Array.isArray(option.series) && option.series.length >= 1);
     }
+    assert.equal((modulus.yAxis as { name?: string }).name, "Modulus E (GPa)");
     const series = strength.series as Array<{ connectNulls?: boolean; data: Array<[number, number]> }>;
     assert.equal(series.every((row) => row.connectNulls === false), true);
     assert.ok(series.some((row) => row.data.length > 0));

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChartView } from "../ChartView";
 import { MaterialsEnvelope } from "../lab/MaterialsEnvelope";
@@ -18,8 +18,11 @@ import {
   isMaterialsReliabilityPropsFile,
   isQualStandardsFile,
   loxTone,
+  materialsWithCryoComparison,
   qualFactorCount,
   shortName,
+  type HeeFilter,
+  type LoxFilter,
   type MaterialCategoryFilter,
   type MaterialRecord,
   type MaterialReliabilityProps,
@@ -96,15 +99,25 @@ export function MaterialsCatalogPage() {
   const load: LoadState = query.data ?? { status: "loading" };
   const [metric, setMetric] = useState<StrengthMetric>("yield_mpa");
   const [category, setCategory] = useState<MaterialCategoryFilter>("all");
+  const [loxFilter, setLoxFilter] = useState<LoxFilter>("all");
+  const [heeFilter, setHeeFilter] = useState<HeeFilter>("all");
   const [queryText, setQueryText] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([...DEFAULT_SELECTED_IDS]);
   const [inspectId, setInspectId] = useState<string>(DEFAULT_SELECTED_IDS[0]);
   const [standardId, setStandardId] = useState("all");
   const [standardQuery, setStandardQuery] = useState("");
+  const inspectorRef = useRef<HTMLElement>(null);
 
   const materials = useMemo(() => (load.status === "ready" ? load.materials.materials : []), [load]);
   const standards = useMemo(() => (load.status === "ready" ? load.standards.standards : []), [load]);
-  const visible = useMemo(() => filterMaterials(materials, category, queryText), [materials, category, queryText]);
+  const reliabilityById = useMemo(
+    () => (load.status === "ready" ? load.reliabilityById : {}),
+    [load],
+  );
+  const visible = useMemo(
+    () => filterMaterials(materials, category, queryText, { reliabilityById, loxFilter, heeFilter }),
+    [materials, category, queryText, reliabilityById, loxFilter, heeFilter],
+  );
   const chartIds = useMemo(
     () => selectedIds.filter((id) => visible.some((material) => material.id === id)),
     [selectedIds, visible],
@@ -113,18 +126,35 @@ export function MaterialsCatalogPage() {
     () => strengthVsTempOption(visible, metric, chartIds),
     [visible, metric, chartIds],
   );
+  const comparableCount = useMemo(
+    () => materialsWithCryoComparison(visible, metric).length,
+    [visible, metric],
+  );
   const comparisonOption = useMemo(
     () => categoryCountOrComparisonOption(visible, metric),
     [visible, metric],
   );
   const inspected =
     materials.find((material) => material.id === inspectId) ?? visible[0] ?? materials[0] ?? null;
-  const inspectedRel =
-    load.status === "ready" && inspected ? (load.reliabilityById[inspected.id] ?? null) : null;
+  const inspectedRel = inspected ? (reliabilityById[inspected.id] ?? null) : null;
+  const selectedStandard = useMemo(
+    () => (standardId === "all" ? null : (standards.find((s) => s.id === standardId) ?? null)),
+    [standards, standardId],
+  );
   const factorRows = useMemo(
     () => filterQualFactors(standards, standardId, standardQuery),
     [standards, standardId, standardQuery],
   );
+
+  function selectAndScrollToInspector(id: string) {
+    setInspectId(id);
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => {
+      inspectorRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    });
+  }
   const factorColumns = useMemo<LabGridColumn<QualFactorRow>[]>(
     () => [
       {
@@ -223,17 +253,34 @@ export function MaterialsCatalogPage() {
       {load.status === "ready" ? (
         <>
           <section aria-label="Cryogenic to hot operating envelope">
-            <div className="mb-2 flex items-center gap-1.5">
-              <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Operating envelope</h2>
-              <InfoTip label="About the operating envelope" title="Operating envelope">
-                <p>
-                  Each bar is the tabulated temperature span of one material, from 4 K to 1,200 K. Liquid hydrogen sits
-                  near 20 K, liquid oxygen near 90 K, liquid methane near 112 K, room temperature is marked at 295 K, and
-                  the hot section starts above 800 K. Click a bar to inspect that material.
-                </p>
-              </InfoTip>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Operating envelope</h2>
+                <InfoTip label="About the operating envelope" title="Operating envelope">
+                  <p>
+                    Each bar is the tabulated temperature span of one material, from 4 K to 1,200 K. Diamonds mark
+                    single-temperature tabulated entries. Liquid hydrogen sits near 20 K, liquid oxygen near 90 K,
+                    liquid methane near 112 K, room temperature is marked at 295 K, and the hot section starts above
+                    800 K. Click any row to jump straight to its full property sheet below.
+                  </p>
+                </InfoTip>
+              </div>
+              {inspected ? (
+                <button
+                  type="button"
+                  onClick={() => selectAndScrollToInspector(inspected.id)}
+                  className="rounded-md border border-[rgba(92,184,228,0.36)] bg-[rgba(92,184,228,0.1)] px-2.5 py-1 font-mono text-[11px] text-[#bfe3f7] hover:bg-[rgba(92,184,228,0.18)]"
+                >
+                  Inspecting: {shortName(inspected)} ↓
+                </button>
+              ) : null}
             </div>
-            <MaterialsEnvelope materials={visible} selectedId={inspected?.id ?? null} onSelect={setInspectId} />
+            <MaterialsEnvelope
+              materials={visible}
+              selectedId={inspected?.id ?? null}
+              reliabilityById={reliabilityById}
+              onSelect={selectAndScrollToInspector}
+            />
           </section>
 
           <section aria-label="Temperature and strength">
@@ -245,6 +292,7 @@ export function MaterialsCatalogPage() {
                 options={[
                   { value: "yield_mpa", label: "Yield (MPa)" },
                   { value: "uts_mpa", label: "UTS (MPa)" },
+                  { value: "modulus_gpa", label: "Modulus E (GPa)" },
                 ]}
                 onChange={setMetric}
               />
@@ -263,6 +311,47 @@ export function MaterialsCatalogPage() {
                 aria-label="Search materials by name, usage, or failure mode"
                 placeholder="Search materials"
               />
+            </div>
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <SegmentedControl
+                ariaLabel="LOX compatibility filter"
+                compact
+                value={loxFilter}
+                options={[
+                  { value: "all", label: "LOX: All" },
+                  { value: "compatible", label: "LOX-safe" },
+                  { value: "caution", label: "LOX caution" },
+                ]}
+                onChange={setLoxFilter}
+              />
+              <SegmentedControl
+                ariaLabel="Hydrogen embrittlement filter"
+                compact
+                value={heeFilter}
+                options={[
+                  { value: "all", label: "H₂: All" },
+                  { value: "low_risk", label: "H₂ resistant" },
+                  { value: "susceptible", label: "H₂ susceptible" },
+                ]}
+                onChange={setHeeFilter}
+              />
+              <span className="font-mono text-[11px] tabular-nums text-[#94a3b8]">
+                {visible.length} of {materials.length} materials shown
+              </span>
+              {category !== "all" || loxFilter !== "all" || heeFilter !== "all" || queryText.trim() !== "" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategory("all");
+                    setLoxFilter("all");
+                    setHeeFilter("all");
+                    setQueryText("");
+                  }}
+                  className="rounded-md border border-[rgba(245,245,245,0.18)] bg-transparent px-2 py-1 font-mono text-[11px] text-[#cbd5e1] hover:text-[#f5f5f5]"
+                >
+                  Clear screening
+                </button>
+              ) : null}
             </div>
             <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Materials on the charts">
               {visible.map((material) => {
@@ -286,21 +375,30 @@ export function MaterialsCatalogPage() {
             </div>
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               <div className="mat-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
-                <p className="mat-chart-label">{metric === "yield_mpa" ? "Yield" : "UTS"} versus temperature</p>
+                <p className="mat-chart-label">
+                  {metric === "yield_mpa" ? "Yield" : metric === "uts_mpa" ? "UTS" : "Modulus E"} versus temperature
+                </p>
                 <ChartView option={strengthOption} />
               </div>
               <div className="mat-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]">
                 <p className="mat-chart-label">
-                  Room temperature versus cryogenic {metric === "yield_mpa" ? "yield" : "UTS"}
+                  Room temperature versus cryogenic{" "}
+                  {metric === "yield_mpa" ? "yield" : metric === "uts_mpa" ? "UTS" : "modulus E"}
                 </p>
-                <ChartView option={comparisonOption} />
+                {comparableCount > 0 ? (
+                  <ChartView option={comparisonOption} />
+                ) : (
+                  <p className="m-4 text-[13px] text-[#94a3b8]">
+                    No materials in the current filter have both room-temperature and cryogenic values for this metric.
+                  </p>
+                )}
               </div>
             </div>
           </section>
 
-          <section aria-label="Material catalog">
+          <section ref={inspectorRef} className="scroll-mt-16" aria-label="Material catalog">
             <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
-              <div className="flex flex-col gap-1" role="list">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:flex lg:flex-col lg:gap-1" role="list">
                 {visible.map((material) => (
                   <button
                     key={material.id}
@@ -313,15 +411,15 @@ export function MaterialsCatalogPage() {
                     }
                     onClick={() => setInspectId(material.id)}
                   >
-                    <strong className="block text-[13px] text-[#f5f5f5]">{shortName(material)}</strong>
-                    <span className="text-[12px] text-[#94a3b8]">{categoryLabel(material.category)}</span>
+                    <strong className="block truncate text-[13px] text-[#f5f5f5]">{shortName(material)}</strong>
+                    <span className="block truncate text-[11.5px] text-[#94a3b8]">{categoryLabel(material.category)}</span>
                   </button>
                 ))}
               </div>
               {inspected ? (
-                <article className="mat-inspect sticky top-14 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="m-0 text-[1.05rem] font-semibold text-[#f5f5f5]">{inspected.name}</h3>
+                <article className="mat-inspect rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4 lg:sticky lg:top-14 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:overscroll-contain">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="m-0 min-w-0 text-[1.05rem] font-semibold text-[#f5f5f5]">{inspected.name}</h3>
                     <Badge>{categoryLabel(inspected.category)}</Badge>
                   </div>
                   <p className="mt-2 text-[13px] leading-relaxed text-[#cbd5e1]">{gainSentence(inspected)}</p>
@@ -333,7 +431,7 @@ export function MaterialsCatalogPage() {
                   </ul>
                   <h4 className="mb-1 mt-3 text-[12px] uppercase tracking-[0.06em] text-[#94a3b8]">Tabulated temperature points</h4>
                   <div className="ls-table-wrap">
-                    <table className="ls-table">
+                    <table className="ls-table min-w-[520px]">
                       <thead>
                         <tr>
                           <th scope="col">T (K)</th>
@@ -423,6 +521,44 @@ export function MaterialsCatalogPage() {
                 placeholder="Search factors"
               />
             </div>
+            {selectedStandard ? (
+              <div
+                className="mb-2.5 rounded-[10px] border border-[rgba(92,184,228,0.28)] bg-[#10141b] px-3.5 py-2.5"
+                aria-label="Selected standard summary"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-[13.5px] font-semibold text-[#f5f5f5]">
+                      {selectedStandard.id === "NASA-STD-5012" ? "NASA-STD-5012C" : selectedStandard.id} —{" "}
+                      {selectedStandard.title}
+                    </strong>
+                    <Badge tone="accent">{selectedStandard.issuing_body}</Badge>
+                    <Badge tone="neutral">Rev. {selectedStandard.revision_year}</Badge>
+                  </div>
+                  {selectedStandard.sources.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                      {selectedStandard.sources.slice(0, 2).map((src, idx) => (
+                        <a
+                          key={src.url}
+                          href={src.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={src.title}
+                          className="text-[#5cb8e4] no-underline hover:underline"
+                        >
+                          {src.url.toLowerCase().includes(".pdf")
+                            ? "Source PDF ↗"
+                            : idx === 0
+                              ? "Primary source ↗"
+                              : "Standard page ↗"}
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <p className="mb-0 mt-1.5 text-[12.5px] leading-snug text-[#cbd5e1]">{selectedStandard.scope}</p>
+              </div>
+            ) : null}
             <LabDataGrid
               className="mat-qual"
               rowData={factorRows}

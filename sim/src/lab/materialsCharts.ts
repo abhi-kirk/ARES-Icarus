@@ -46,10 +46,10 @@ const TOOLTIP = {
 };
 
 const TEMP_MARKS = [
-  { name: "LH2 20K", xAxis: 20, label: { position: "insideStartTop" as const, distance: 6 } },
-  { name: "LOX 90K", xAxis: 90, label: { position: "insideEndTop" as const, distance: 10 } },
-  { name: "LCH4 112K", xAxis: 112, label: { position: "insideStartBottom" as const, distance: 8 } },
-  { name: "Room", xAxis: 295, label: { position: "insideEndTop" as const, distance: 6 } },
+  { name: "LH2", xAxis: 20, label: { position: "end" as const, distance: 4, rotate: 0, align: "right" as const } },
+  { name: "LOX 90K", xAxis: 90, label: { position: "end" as const, distance: 18, rotate: 0, align: "center" as const } },
+  { name: "CH4 112K", xAxis: 112, label: { position: "end" as const, distance: 4, rotate: 0, align: "left" as const } },
+  { name: "Room", xAxis: 295, label: { position: "end" as const, distance: 4, rotate: 0, align: "center" as const } },
 ];
 
 function finite(value: number): number {
@@ -57,7 +57,13 @@ function finite(value: number): number {
 }
 
 function metricLabel(metric: StrengthMetric): string {
-  return metric === "yield_mpa" ? "Yield (MPa)" : "UTS (MPa)";
+  if (metric === "yield_mpa") return "Yield (MPa)";
+  if (metric === "uts_mpa") return "UTS (MPa)";
+  return "Modulus E (GPa)";
+}
+
+function metricUnit(metric: StrengthMetric): string {
+  return metric === "modulus_gpa" ? "GPa" : "MPa";
 }
 
 function selectedMaterials(materials: MaterialRecord[], selectedIds: string[]): MaterialRecord[] {
@@ -105,6 +111,7 @@ export function strengthVsTempOption(
     } as (typeof series)[0];
   }
 
+  const unit = metricUnit(metric);
   return {
     backgroundColor: "transparent",
     tooltip: {
@@ -123,7 +130,7 @@ export function strengthVsTempOption(
         for (const row of rows) {
           const val = Array.isArray(row.value) ? Number(row.value[1]) : Number(row.value);
           if (!Number.isFinite(val)) continue;
-          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)} MPa`);
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)} ${unit}`);
         }
         return lines.join("<br/>");
       },
@@ -132,8 +139,10 @@ export function strengthVsTempOption(
       bottom: 0,
       type: "scroll",
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
     },
-    grid: { left: 58, right: 18, top: 38, bottom: 52 },
+    grid: { left: 66, right: 18, top: 44, bottom: 52 },
     xAxis: {
       type: "value",
       name: "Temperature (K)",
@@ -146,6 +155,8 @@ export function strengthVsTempOption(
     yAxis: {
       type: "value",
       name: metricLabel(metric),
+      nameLocation: "middle",
+      nameGap: 48,
       min: 0,
       axisLabel: AXIS_LABEL,
       nameTextStyle: AXIS_LABEL,
@@ -161,16 +172,15 @@ export function categoryCountOrComparisonOption(
 ): EChartsOption {
   const comparable = materialsWithCryoComparison(materials, metric);
   const labels = comparable.map((material) => shortName(material));
-  const room = comparable.map((material) => {
+  const unit = metricUnit(metric);
+  const pickGain = (material: MaterialRecord) => {
     const gain = cryoStrengthGain(material);
-    const row = metric === "yield_mpa" ? gain.yield : gain.uts;
-    return finite(row?.roomMpa ?? 0);
-  });
-  const cryo = comparable.map((material) => {
-    const gain = cryoStrengthGain(material);
-    const row = metric === "yield_mpa" ? gain.yield : gain.uts;
-    return finite(row?.cryoMpa ?? 0);
-  });
+    if (metric === "yield_mpa") return gain.yield;
+    if (metric === "uts_mpa") return gain.uts;
+    return gain.modulus;
+  };
+  const room = comparable.map((material) => finite(pickGain(material)?.roomMpa ?? 0));
+  const cryo = comparable.map((material) => finite(pickGain(material)?.cryoMpa ?? 0));
 
   return {
     backgroundColor: "transparent",
@@ -194,10 +204,10 @@ export function categoryCountOrComparisonOption(
           if (!Number.isFinite(val)) continue;
           if (row.seriesName === "Room") roomVal = val;
           if (row.seriesName === "Cryogenic") cryoVal = val;
-          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)} MPa`);
+          lines.push(`${row.marker ?? ""}${row.seriesName ?? ""}: ${val.toFixed(1)} ${unit}`);
         }
         if (roomVal && cryoVal && roomVal > 0) {
-          lines.push(`Cryo gain: ${(cryoVal / roomVal).toFixed(2)}×`);
+          lines.push(`Cryo ratio: ${(cryoVal / roomVal).toFixed(2)}×`);
         }
         return lines.join("<br/>");
       },

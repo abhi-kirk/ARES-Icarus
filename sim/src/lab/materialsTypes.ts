@@ -14,7 +14,9 @@ export type MaterialCategoryFilter =
   | "pressure_vessels"
   | "tps_seals";
 
-export type StrengthMetric = "yield_mpa" | "uts_mpa";
+export type StrengthMetric = "yield_mpa" | "uts_mpa" | "modulus_gpa";
+export type LoxFilter = "all" | "compatible" | "caution";
+export type HeeFilter = "all" | "low_risk" | "susceptible";
 
 export type MaterialSource = {
   title: string;
@@ -142,6 +144,7 @@ export type CryoRatio = {
 export type CryoStrengthGain = {
   yield: CryoRatio | null;
   uts: CryoRatio | null;
+  modulus: CryoRatio | null;
 };
 
 export type MaterialCrossLinks = {
@@ -345,10 +348,37 @@ export function filterMaterials(
   materials: MaterialRecord[],
   category: MaterialCategoryFilter,
   query: string,
+  options?: {
+    reliabilityById?: Record<string, MaterialReliabilityProps>;
+    loxFilter?: LoxFilter;
+    heeFilter?: HeeFilter;
+  },
 ): MaterialRecord[] {
   const needle = query.trim().toLowerCase();
+  const loxFilter = options?.loxFilter ?? "all";
+  const heeFilter = options?.heeFilter ?? "all";
+  const relMap = options?.reliabilityById;
+
   return materials.filter((material) => {
     if (category !== "all" && material.category !== FILTER_TO_CATEGORY[category]) return false;
+    if (loxFilter !== "all") {
+      const rating = relMap?.[material.id]?.lox_compatibility?.rating;
+      if (loxFilter === "compatible" && rating !== "recommended" && rating !== "acceptable_with_controls") {
+        return false;
+      }
+      if (loxFilter === "caution" && rating !== "caution_ignition_sensitive" && rating !== "not_recommended_in_lox") {
+        return false;
+      }
+    }
+    if (heeFilter !== "all") {
+      const susc = relMap?.[material.id]?.hydrogen_embrittlement?.susceptibility;
+      if (heeFilter === "low_risk" && susc !== "negligible" && susc !== "low") {
+        return false;
+      }
+      if (heeFilter === "susceptible" && susc !== "moderate" && susc !== "severe" && susc !== "extreme") {
+        return false;
+      }
+    }
     if (!needle) return true;
     const hay = [
       material.id,
@@ -411,6 +441,7 @@ export function cryoStrengthGain(material: MaterialRecord): CryoStrengthGain {
   return {
     yield: ratioFor(material, "yield_mpa"),
     uts: ratioFor(material, "uts_mpa"),
+    modulus: ratioFor(material, "modulus_gpa"),
   };
 }
 
@@ -420,7 +451,9 @@ export function materialsWithCryoComparison(
 ): MaterialRecord[] {
   return materials.filter((material) => {
     const gain = cryoStrengthGain(material);
-    return metric === "yield_mpa" ? gain.yield !== null : gain.uts !== null;
+    if (metric === "yield_mpa") return gain.yield !== null;
+    if (metric === "uts_mpa") return gain.uts !== null;
+    return gain.modulus !== null;
   });
 }
 
