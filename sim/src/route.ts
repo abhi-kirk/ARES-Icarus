@@ -12,6 +12,23 @@ export function usePath(): string {
   return path;
 }
 
+export function useSearch(): string {
+  const [search, setSearch] = useState(() => (typeof window !== "undefined" ? window.location.search : ""));
+
+  useEffect(() => {
+    const sync = () => setSearch(window.location.search);
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  return search;
+}
+
+export function readSearchParam(search: string, key: string): string | null {
+  const val = new URLSearchParams(search).get(key);
+  return val && val.trim() !== "" ? val.trim() : null;
+}
+
 export function visit(path: string) {
   const here = `${window.location.pathname}${window.location.search}`;
   if (here === path) return;

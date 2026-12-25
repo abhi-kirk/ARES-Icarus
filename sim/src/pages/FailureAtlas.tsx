@@ -28,7 +28,7 @@ import { BASIC_EVENTS } from "../lab/rocketTreeData";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl, useDrawerFocus } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
-import { follow } from "../route";
+import { follow, readSearchParam, useSearch } from "../route";
 
 async function fetchFailureAtlas(): Promise<FailureAtlasFile | null> {
   const data = await fetchLabDataset("failure_atlas.json");
@@ -59,6 +59,7 @@ function missing(value: string | null | undefined): string {
 }
 
 export function FailureAtlasPage() {
+  const search = useSearch();
   const query = useQuery({
     queryKey: ["failure-atlas"],
     queryFn: fetchFailureAtlas,
@@ -77,6 +78,45 @@ export function FailureAtlasPage() {
 
   const file = query.data ?? null;
   const events = file?.events ?? [];
+  const appliedSearchRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!events.length || appliedSearchRef.current === search) return;
+    appliedSearchRef.current = search;
+    const tagParam = readSearchParam(search, "tag");
+    const subParam = readSearchParam(search, "subsystem");
+    const qParam = readSearchParam(search, "q");
+    if (!tagParam && !subParam && !qParam) return;
+
+    if (tagParam) {
+      const needle = tagParam.toLowerCase();
+      const matched =
+        events.find((ev) => ev.launch_tag.toLowerCase() === needle) ??
+        events.find((ev) => ev.event_id.toLowerCase() === needle) ??
+        events.find((ev) => ev.launch_tag.toLowerCase().includes(needle));
+      if (matched) {
+        setFilters((current) => ({
+          ...DEFAULT_ATLAS_FILTERS,
+          query: matched.launch_tag,
+          confidence:
+            matched.confidence === "low" ? "all" : current.confidence,
+          includeUnknown:
+            matched.subsystem === "unknown" ? true : current.includeUnknown,
+        }));
+        setFocusKey("root");
+        setSelectedId(matched.event_id);
+        return;
+      }
+      setFilters((current) => ({ ...current, query: tagParam, confidence: "all", includeUnknown: true }));
+      return;
+    }
+
+    setFilters((current) => ({
+      ...current,
+      ...(subParam ? { subsystem: subParam, includeUnknown: subParam === "unknown" ? true : current.includeUnknown } : {}),
+      ...(qParam ? { query: qParam } : {}),
+    }));
+  }, [events, search]);
   const filtered = useMemo(() => filterAtlasEvents(events, filters, forensicTags), [events, filters, forensicTags]);
   const sunburstSource = useMemo(
     () =>
@@ -880,16 +920,19 @@ function MishapCard({
       {forensic && forensic.fault_tree_event_ids.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Fault tree:</span>
-          {forensic.fault_tree_event_ids.map((id) => (
-            <a
-              key={id}
-              href="/lab/systems"
-              onClick={(e) => follow(e, "/lab/systems")}
-              className="rounded-full border border-[rgba(92,184,228,0.32)] bg-[rgba(92,184,228,0.1)] px-2 py-0.5 font-mono text-[10.5px] text-[#bfe3f7] no-underline hover:bg-[rgba(92,184,228,0.2)]"
-            >
-              {faultEventLabel(id)}
-            </a>
-          ))}
+          {forensic.fault_tree_event_ids.map((id) => {
+            const href = `/lab/systems?event=${encodeURIComponent(id)}`;
+            return (
+              <a
+                key={id}
+                href={href}
+                onClick={(e) => follow(e, href)}
+                className="rounded-full border border-[rgba(92,184,228,0.32)] bg-[rgba(92,184,228,0.1)] px-2 py-0.5 font-mono text-[10.5px] text-[#bfe3f7] no-underline hover:bg-[rgba(92,184,228,0.2)]"
+              >
+                {faultEventLabel(id)}
+              </a>
+            );
+          })}
         </div>
       ) : null}
 

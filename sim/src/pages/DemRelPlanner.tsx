@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChartView } from "../ChartView";
 import { pathForSceneId } from "../catalog";
@@ -39,7 +39,7 @@ async function fetchDemRelHistories(): Promise<ProgramHistory[]> {
 import { bayesianPosteriorOption, growthCurveOption, testSizingOption } from "../lab/demrelCharts";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, LabSlider, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
-import { follow } from "../route";
+import { follow, readSearchParam, useSearch } from "../route";
 import type { CustomCellRendererProps } from "ag-grid-react";
 
 const DEFAULT_R = 0.99;
@@ -85,12 +85,22 @@ function growthSentence(program: ProgramHistory, beta: number, badge: string): s
 }
 
 export function DemRelPlannerPage() {
+  const search = useSearch();
   const [reliability, setReliability] = useState(DEFAULT_R);
   const [confidence, setConfidence] = useState(DEFAULT_C);
   const [successes, setSuccesses] = useState(DEFAULT_SUCCESSES);
   const [failures, setFailures] = useState(DEFAULT_FAILURES);
   const [priorId, setPriorId] = useState<PriorPresetId>("uniform");
-  const [programId, setProgramId] = useState<ProgramHistory["id"]>("falcon9");
+  const [programId, setProgramId] = useState<ProgramHistory["id"]>(() => {
+    const p = readSearchParam(search, "program");
+    if (p === "falcon9" || p === "starship" || p === "electron") return p;
+    return "falcon9";
+  });
+
+  useEffect(() => {
+    const p = readSearchParam(search, "program");
+    if (p === "falcon9" || p === "starship" || p === "electron") setProgramId(p);
+  }, [search]);
   const [completed, setCompleted] = useState<Record<string, number>>(() =>
     Object.fromEntries(DEFAULT_QUAL_SUBSYSTEMS.map((row) => [row.id, row.defaultCompleted])),
   );

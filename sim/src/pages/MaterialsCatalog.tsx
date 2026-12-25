@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChartView } from "../ChartView";
 import { MaterialsEnvelope } from "../lab/MaterialsEnvelope";
@@ -36,7 +36,7 @@ import { BASIC_EVENTS } from "../lab/rocketTreeData";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
-import { follow } from "../route";
+import { follow, readSearchParam, useSearch } from "../route";
 
 type LoadState =
   | { status: "loading" }
@@ -92,6 +92,7 @@ async function fetchMaterialsPack(): Promise<LoadState> {
 }
 
 export function MaterialsCatalogPage() {
+  const search = useSearch();
   const query = useQuery({
     queryKey: ["lab-materials-pack"],
     queryFn: fetchMaterialsPack,
@@ -107,6 +108,8 @@ export function MaterialsCatalogPage() {
   const [standardId, setStandardId] = useState("all");
   const [standardQuery, setStandardQuery] = useState("");
   const inspectorRef = useRef<HTMLElement>(null);
+  const standardsRef = useRef<HTMLElement>(null);
+  const appliedSearchRef = useRef<string | null>(null);
 
   const materials = useMemo(() => (load.status === "ready" ? load.materials.materials : []), [load]);
   const standards = useMemo(() => (load.status === "ready" ? load.standards.standards : []), [load]);
@@ -155,6 +158,37 @@ export function MaterialsCatalogPage() {
       inspectorRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     });
   }
+
+  useEffect(() => {
+    if (load.status !== "ready" || appliedSearchRef.current === search) return;
+    appliedSearchRef.current = search;
+    const idParam = readSearchParam(search, "id");
+    const stdParam = readSearchParam(search, "standard");
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (idParam) {
+      const matched = materials.find((m) => m.id.toLowerCase() === idParam.toLowerCase());
+      if (matched) {
+        setInspectId(matched.id);
+        setSelectedIds((prev) => (prev.includes(matched.id) ? prev : [...prev, matched.id]));
+        window.setTimeout(() => {
+          inspectorRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+        }, 160);
+      }
+    }
+    if (stdParam) {
+      const matchedStd = standards.find((s) => s.id.toLowerCase() === stdParam.toLowerCase());
+      if (matchedStd) {
+        setStandardId(matchedStd.id);
+        if (!idParam) {
+          window.setTimeout(() => {
+            standardsRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+          }, 160);
+        }
+      }
+    }
+  }, [load.status, materials, standards, search]);
   const factorColumns = useMemo<LabGridColumn<QualFactorRow>[]>(
     () => [
       {
@@ -487,7 +521,7 @@ export function MaterialsCatalogPage() {
             </div>
           </section>
 
-          <section aria-label="Qualification standards">
+          <section ref={standardsRef} className="scroll-mt-16" aria-label="Qualification standards">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Qualification standards</h2>
               <InfoTip label="About qualification standards" title="Qualification standards">
@@ -677,41 +711,62 @@ function CrossLinkBlock({
   return (
     <div className="mat-links text-[13px] text-[#cbd5e1]">
       {faultEventIds.length > 0 ? (
-        <p>
-          Fault-tree events: {faultEventIds.map((id) => eventName(id)).join(", ")}.{" "}
-          <a className="text-[#5cb8e4] no-underline" href="/lab/systems" onClick={(event) => follow(event, "/lab/systems")}>
-            Open fault tree
-          </a>
-        </p>
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Fault-tree events:</span>
+          {faultEventIds.map((id) => {
+            const href = `/lab/systems?event=${encodeURIComponent(id)}`;
+            return (
+              <a
+                key={id}
+                href={href}
+                onClick={(event) => follow(event, href)}
+                className="rounded-full border border-[rgba(92,184,228,0.32)] bg-[rgba(92,184,228,0.1)] px-2 py-0.5 font-mono text-[11px] text-[#bfe3f7] no-underline hover:bg-[rgba(92,184,228,0.2)]"
+              >
+                {eventName(id)}
+              </a>
+            );
+          })}
+        </div>
       ) : (
         <p>The current methalox fault tree has no basic event named for this material.</p>
       )}
       {material.real_mishap_links.length > 0 ? (
         <ul className="pl-4">
-          {material.real_mishap_links.map((link) => (
-            <li key={link.source_url}>
-              {link.mission}. {link.mechanism}{" "}
-              <a className="text-[#5cb8e4] no-underline" href="/lab/failures" onClick={(event) => follow(event, "/lab/failures")}>
-                Failure atlas
-              </a>
-              {" · "}
-              <a className="text-[#5cb8e4] no-underline" href={link.source_url} target="_blank" rel="noreferrer">
-                Investigation
-              </a>
-            </li>
-          ))}
+          {material.real_mishap_links.map((link) => {
+            const atlasHref = `/lab/failures?tag=${encodeURIComponent(link.launch_tag)}`;
+            return (
+              <li key={link.source_url}>
+                {link.mission}. {link.mechanism}{" "}
+                <a className="text-[#5cb8e4] no-underline hover:underline" href={atlasHref} onClick={(event) => follow(event, atlasHref)}>
+                  Failure atlas ({link.launch_tag})
+                </a>
+                {" · "}
+                <a className="text-[#5cb8e4] no-underline hover:underline" href={link.source_url} target="_blank" rel="noreferrer">
+                  Investigation
+                </a>
+              </li>
+            );
+          })}
         </ul>
       ) : links.launchTags.length > 0 ? (
         <p>
-          Related launch tags: {links.launchTags.join(", ")}.{" "}
-          <a className="text-[#5cb8e4] no-underline" href="/lab/failures" onClick={(event) => follow(event, "/lab/failures")}>
-            Open failure atlas
-          </a>
+          Related launch tags:{" "}
+          {links.launchTags.map((tag, idx) => {
+            const atlasHref = `/lab/failures?tag=${encodeURIComponent(tag)}`;
+            return (
+              <span key={tag}>
+                {idx > 0 ? ", " : ""}
+                <a className="text-[#5cb8e4] no-underline hover:underline" href={atlasHref} onClick={(event) => follow(event, atlasHref)}>
+                  {tag}
+                </a>
+              </span>
+            );
+          })}
         </p>
       ) : (
         <p>
           This pack attaches no cited mishap investigation to {shortName(material)}.{" "}
-          <a className="text-[#5cb8e4] no-underline" href="/lab/failures" onClick={(event) => follow(event, "/lab/failures")}>
+          <a className="text-[#5cb8e4] no-underline hover:underline" href="/lab/failures" onClick={(event) => follow(event, "/lab/failures")}>
             Open failure atlas
           </a>
         </p>

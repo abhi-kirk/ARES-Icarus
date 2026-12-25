@@ -97,7 +97,7 @@ export type QualSubsystem = {
   explanation: string;
   standardNote: string;
   dynamicsSceneId: SceneId;
-  labPath: "/lab/systems";
+  labPath: string;
 };
 
 const MAX_TESTS = 20_000;
@@ -449,7 +449,7 @@ export const DEFAULT_QUAL_SUBSYSTEMS: QualSubsystem[] = [
     standardNote:
       "NASA-STD-5012C asks LCF analysis for 4.0 times service life, and asks pump-fed hot-fire qualification for twice the expected service life. This row uses a short 4× teaching lot so the life-factor idea is visible. It is a lab stand-in, not a copied SpaceX factor.",
     dynamicsSceneId: "propNozzle",
-    labPath: "/lab/systems",
+    labPath: "/lab/systems?event=propulsion",
   },
   {
     id: "tank",
@@ -463,7 +463,7 @@ export const DEFAULT_QUAL_SUBSYSTEMS: QualSubsystem[] = [
     standardNote:
       "Teaching default proof and cycle counts. Public vehicle specs quote proof and burst margins; this row does not invent a proprietary burst factor.",
     dynamicsSceneId: "turnSlosh",
-    labPath: "/lab/systems",
+    labPath: "/lab/systems?event=tanks",
   },
   {
     id: "tvc",
@@ -477,7 +477,7 @@ export const DEFAULT_QUAL_SUBSYSTEMS: QualSubsystem[] = [
     standardNote:
       "Teaching default duty-cycle target. MIL-HDBK-189C is the reliability-growth handbook for this kind of test-analyze-and-fix campaign.",
     dynamicsSceneId: "turnGimbal",
-    labPath: "/lab/systems",
+    labPath: "/lab/systems?event=tvcGimbal",
   },
   {
     id: "avionics",
@@ -491,7 +491,7 @@ export const DEFAULT_QUAL_SUBSYSTEMS: QualSubsystem[] = [
     standardNote:
       "Teaching default environmental lot. SMC-S-016 is the public Space Systems Command test-requirements document for launch vehicles.",
     dynamicsSceneId: "diagRes",
-    labPath: "/lab/systems",
+    labPath: "/lab/systems?event=gnc",
   },
   {
     id: "tps",
@@ -505,7 +505,7 @@ export const DEFAULT_QUAL_SUBSYSTEMS: QualSubsystem[] = [
     standardNote:
       "Teaching default shock and separation lot. NASA-STD-5012 covers liquid propulsion strength and life; separation shock is the matching vehicle-level check.",
     dynamicsSceneId: "loadEnv",
-    labPath: "/lab/systems",
+    labPath: "/lab/systems?event=tpsTiles",
   },
 ];
 

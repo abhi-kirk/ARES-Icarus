@@ -26,6 +26,7 @@ import type {
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
 import { LabDataGrid, type LabGridColumn } from "../lab/ui/LabDataGrid";
 import type { CustomCellRendererProps } from "ag-grid-react";
+import { readSearchParam, useSearch } from "../route";
 
 type CatalogState =
   | { status: "loading" }
@@ -243,13 +244,20 @@ function SeriesNote({ state, noun }: { state: SeriesState<unknown>; noun: string
 }
 
 export function LabPage() {
+  const search = useSearch();
   const catalogQuery = useQuery({
     queryKey: ["lab-catalog"],
     queryFn: loadCatalog,
   });
   const catalogState: CatalogState = catalogQuery.data ?? { status: "loading" };
-  const [tab, setTab] = useState<LabTab>("falcon");
-  const [serial, setSerial] = useState("");
+  const [tab, setTab] = useState<LabTab>(() => {
+    const param = readSearchParam(search, "tab");
+    if (param === "falcon" || param === "starship" || param === "cloud" || param === "icarus" || param === "multi") {
+      return param;
+    }
+    return "falcon";
+  });
+  const [serial, setSerial] = useState(() => readSearchParam(search, "serial") ?? "");
   const [landingType, setLandingType] = useState<LandingFilter>("all");
   const [outcome, setOutcome] = useState("all");
   const [missionClass, setMissionClass] = useState("all");
@@ -307,6 +315,47 @@ export function LabPage() {
     }
     return [...values].sort();
   }, [falconFlights]);
+
+  useEffect(() => {
+    const tabParam = readSearchParam(search, "tab");
+    if (tabParam === "falcon" || tabParam === "starship" || tabParam === "cloud" || tabParam === "icarus" || tabParam === "multi") {
+      setTab(tabParam);
+    }
+    const serialParam = readSearchParam(search, "serial");
+    if (serialParam) {
+      const exactFalcon = serialOptions.find(([s]) => s.toLowerCase() === serialParam.toLowerCase());
+      if (exactFalcon) {
+        setTab("falcon");
+        setSerial(exactFalcon[0]);
+        setLandingType("all");
+        setOutcome("all");
+        setMissionClass("all");
+      } else if (starshipFlights.length > 0) {
+        const starMatch = starshipFlights.find(
+          (f) =>
+            (f.booster_serial ?? "").toLowerCase() === serialParam.toLowerCase() ||
+            f.mission.toLowerCase().includes(serialParam.toLowerCase()),
+        );
+        if (starMatch) {
+          setTab("starship");
+          setStarshipId(starMatch.flight_id);
+        }
+      }
+    }
+    const flightParam = readSearchParam(search, "flight");
+    if (flightParam && catalog) {
+      const target = catalog.flights.find((f) => f.flight_id === flightParam);
+      if (target) {
+        if (target.vehicle === "starship" || target.kind === "starship") {
+          setTab("starship");
+          setStarshipId(target.flight_id);
+        } else if (isFalconSeries(target) && target.booster_serial) {
+          setTab("falcon");
+          setSerial(target.booster_serial);
+        }
+      }
+    }
+  }, [search, serialOptions, starshipFlights, catalog]);
 
   useEffect(() => {
     if (!serial && serialOptions[0]) setSerial(serialOptions[0][0]);

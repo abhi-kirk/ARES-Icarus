@@ -13,6 +13,7 @@ import {
   isRplFullFile,
   MAX_VISIBLE_NODES,
   neighborhood,
+  nodeHrefFor,
   rankRiskHubs,
   RPL_GRAPH,
   RPL_NODE_KINDS,
@@ -117,6 +118,17 @@ describe("rpl graph", () => {
     const hits = searchRplNodes(graph, "NASA-STD-5012", 3);
     assert.ok(hits.length >= 1);
     assert.equal(hits[0].node.id, "NASA-STD-5012");
+  });
+
+  test("nodeHrefFor emits exact cross-lab deep-link query params", () => {
+    const mat = graph.nodeById.get("inconel-718");
+    const std = graph.nodeById.get("NASA-STD-5012");
+    const ev = graph.nodeById.get("copvStrut");
+    const prog = graph.nodeById.get("falcon9");
+    assert.equal(mat ? nodeHrefFor(mat) : null, "/lab/materials?id=inconel-718");
+    assert.equal(std ? nodeHrefFor(std) : null, "/lab/materials?standard=NASA-STD-5012");
+    assert.equal(ev ? nodeHrefFor(ev) : null, "/lab/systems?event=copvStrut");
+    assert.equal(prog ? nodeHrefFor(prog) : null, "/lab/demrel?program=falcon9");
   });
 });
 

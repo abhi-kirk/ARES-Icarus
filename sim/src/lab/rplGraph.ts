@@ -794,6 +794,33 @@ export function kindCounts(graph: RplGraph): Record<string, number> {
 }
 
 export function nodeHrefFor(node: RplNode): string | null {
+  if (node.kind === "material") {
+    return `/lab/materials?id=${encodeURIComponent(node.id)}`;
+  }
+  if (node.kind === "standard") {
+    return `/lab/materials?standard=${encodeURIComponent(node.id)}`;
+  }
+  if (node.kind === "fault_event" || node.kind === "subsystem") {
+    return `/lab/systems?event=${encodeURIComponent(node.id)}`;
+  }
+  if (node.kind === "booster") {
+    const serial = node.label || node.id.replace(/^booster:/, "");
+    return `/lab?serial=${encodeURIComponent(serial)}`;
+  }
+  if (node.kind === "mishap") {
+    if (node.launchTag) return `/lab/failures?tag=${encodeURIComponent(node.launchTag)}`;
+    return `/lab/failures?q=${encodeURIComponent(node.label)}`;
+  }
+  if (node.kind === "failure_event") {
+    const tag = node.launchTag || node.id.replace(/^event:/, "");
+    return `/lab/failures?tag=${encodeURIComponent(tag)}`;
+  }
+  if (node.kind === "program") {
+    if (node.id === "falcon9" || node.id === "starship" || node.id === "electron") {
+      return `/lab/demrel?program=${encodeURIComponent(node.id)}`;
+    }
+    return `/lab/failures?q=${encodeURIComponent(node.label)}`;
+  }
   if (node.href) return node.href;
   return KIND_HREF[node.kind] || null;
 }

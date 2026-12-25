@@ -42,7 +42,7 @@ import {
   type LabGridColumn,
   type LabTone,
 } from "../lab/ui";
-import { follow } from "../route";
+import { follow, readSearchParam, useSearch } from "../route";
 import { sceneById } from "../scenes";
 
 const BETA_SWEEP = [0, 0.025, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25];
@@ -105,6 +105,7 @@ function subsystemTone(subsystem: DfmeaSubsystem): LabTone {
 }
 
 export function SystemsFaultTreePage() {
+  const search = useSearch();
   const faultTreeRef = useRef<HTMLElement | null>(null);
   const [selectedId, setSelectedId] = useState("lov");
   const [beta, setBeta] = useState(DEFAULT_CCF_BETA);
@@ -147,6 +148,14 @@ export function SystemsFaultTreePage() {
       faultTreeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, []);
+
+  useEffect(() => {
+    const eventParam = readSearchParam(search, "event");
+    if (!eventParam) return;
+    if (findNode(ROCKET_TREE, eventParam)) {
+      focusBasicEvent(eventParam, false);
+    }
+  }, [search, focusBasicEvent]);
 
   useEffect(() => {
     if (!activeDfmeaId) return;
@@ -899,7 +908,26 @@ function MitigationDrawer({
         </div>
         <div>
           <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Cited flight mishap</dt>
-          <dd className="m-0 mt-0.5 font-mono text-[12px] text-[#cbd5e1]">{row.citedMishap ?? "—"}</dd>
+          <dd className="m-0 mt-0.5 font-mono text-[12px] text-[#cbd5e1]">
+            {row.citedMishap ? (
+              (() => {
+                const tag = row.citedMishap.split(" · ")[0].trim();
+                const href = `/lab/failures?tag=${encodeURIComponent(tag)}`;
+                return (
+                  <a
+                    href={href}
+                    onClick={(event) => follow(event, href)}
+                    className="inline-flex items-center gap-1 text-[#5cb8e4] no-underline hover:underline"
+                  >
+                    <span>{row.citedMishap}</span>
+                    <ArrowUpRight size={12} aria-hidden="true" />
+                  </a>
+                );
+              })()
+            ) : (
+              "—"
+            )}
+          </dd>
         </div>
       </dl>
     </aside>
@@ -1096,17 +1124,34 @@ function Inspector({
         </a>
       </p>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {node.mishaps.map((mishap) => (
-          <li key={`${mishap.launchTag}-${mishap.url}`} className="rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] p-2.5">
-            <strong className="block text-[12px] text-[#f5f5f5]">
-              {mishap.launchTag} · {mishap.mission}
-            </strong>
-            <span className="mt-1 block text-[12px] leading-relaxed text-[#94a3b8]">{mishap.note}</span>
-            <a className="mt-1 inline-block text-[12px] text-[#5cb8e4] no-underline" href={mishap.url} target="_blank" rel="noreferrer">
-              Open source
-            </a>
-          </li>
-        ))}
+        {node.mishaps.map((mishap) => {
+          const atlasHref = `/lab/failures?tag=${encodeURIComponent(mishap.launchTag)}`;
+          return (
+            <li key={`${mishap.launchTag}-${mishap.url}`} className="rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] p-2.5">
+              <strong className="block text-[12px] text-[#f5f5f5]">
+                {mishap.launchTag} · {mishap.mission}
+              </strong>
+              <span className="mt-1 block text-[12px] leading-relaxed text-[#94a3b8]">{mishap.note}</span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                <a
+                  className="text-[12px] text-[#5cb8e4] no-underline hover:underline"
+                  href={atlasHref}
+                  onClick={(event) => follow(event, atlasHref)}
+                >
+                  Open in Failure Atlas
+                </a>
+                <a
+                  className="text-[12px] text-[#94a3b8] no-underline hover:text-[#f5f5f5]"
+                  href={mishap.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Primary source ↗
+                </a>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </aside>
   );
