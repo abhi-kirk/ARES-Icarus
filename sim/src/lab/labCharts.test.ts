@@ -7,8 +7,11 @@ import {
   faultLoadOption,
   overlayAltitudeOption,
   overlaySpeedOption,
+  peakAscent,
   starshipAltitudeOption,
   starshipSpeedOption,
+  vehicleOverlayAltitudeOption,
+  vehicleOverlaySpeedOption,
   survivalHeatmapOption,
   survivalMatrixOption,
 } from "./labCharts.ts";
@@ -277,6 +280,206 @@ describe("starship dual-stage charts", () => {
     const diamonds = seriesOf(shipSpeed).filter((item) => item.type === "scatter");
     assert.equal(diamonds.length, 1);
     assert.equal(diamonds[0].symbol, "diamond");
+  });
+});
+
+describe("vehicle overlay charts", () => {
+  const falconFlight = fleetFlight({
+    flight_id: "falcon-crs",
+    vehicle: "falcon",
+    mission: "CRS-35",
+    series: [
+      { t_s: 0, booster_alt_m: 0, booster_speed_mps: 0, gap_booster_speed: false, gap_booster_alt: false },
+      { t_s: 80, booster_alt_m: 12000, booster_speed_mps: 400, gap_booster_speed: false, gap_booster_alt: false },
+      { t_s: 120, booster_alt_m: null, booster_speed_mps: null, gap_booster_speed: true, gap_booster_alt: true },
+      { t_s: 420, booster_alt_m: 80000, booster_speed_mps: 1800, gap_booster_speed: false, gap_booster_alt: false },
+    ],
+  });
+  const starshipFlight = fleetFlight({
+    flight_id: "starship-16",
+    vehicle: "starship",
+    mission: "Starship Flight 16",
+    series: [
+      {
+        t_s: 0,
+        booster_alt_m: 0,
+        booster_speed_mps: 0,
+        gap_booster_speed: false,
+        gap_booster_alt: false,
+        ship_alt_m: null,
+        ship_speed_mps: null,
+      },
+      {
+        t_s: 160,
+        booster_alt_m: 70000,
+        booster_speed_mps: 1500,
+        gap_booster_speed: false,
+        gap_booster_alt: false,
+        ship_alt_m: 72000,
+        ship_speed_mps: 2100,
+      },
+      {
+        t_s: 400,
+        booster_alt_m: 40000,
+        booster_speed_mps: 300,
+        gap_booster_speed: false,
+        gap_booster_alt: false,
+        ship_alt_m: 180000,
+        ship_speed_mps: 7400,
+      },
+    ],
+  });
+  const newglennFlight = fleetFlight({
+    flight_id: "ng-2",
+    vehicle: "newglenn",
+    mission: "NG-2 ESCAPADE",
+    series: [
+      {
+        t_s: 0,
+        booster_alt_m: null,
+        booster_speed_mps: null,
+        gap_booster_speed: true,
+        gap_booster_alt: true,
+        stack_alt_m: 0,
+        stack_speed_mps: 0,
+        upper_alt_m: null,
+        upper_speed_mps: null,
+      },
+      {
+        t_s: 200,
+        booster_alt_m: 90000,
+        booster_speed_mps: 1800,
+        gap_booster_speed: false,
+        gap_booster_alt: false,
+        stack_alt_m: null,
+        stack_speed_mps: null,
+        upper_alt_m: 95000,
+        upper_speed_mps: 2400,
+      },
+      {
+        t_s: 500,
+        booster_alt_m: 20000,
+        booster_speed_mps: 200,
+        gap_booster_speed: false,
+        gap_booster_alt: false,
+        stack_alt_m: null,
+        stack_speed_mps: null,
+        upper_alt_m: 190000,
+        upper_speed_mps: 6800,
+      },
+    ],
+  });
+  const electronFlight = fleetFlight({
+    flight_id: "electron-1",
+    vehicle: "electron",
+    mission: "Owl Around The World",
+    series: [
+      {
+        t_s: 0,
+        booster_alt_m: null,
+        booster_speed_mps: null,
+        gap_booster_speed: true,
+        gap_booster_alt: true,
+        stack_alt_m: 2000,
+        stack_speed_mps: 140,
+        upper_alt_m: null,
+        upper_speed_mps: null,
+      },
+      {
+        t_s: 150,
+        booster_alt_m: null,
+        booster_speed_mps: null,
+        gap_booster_speed: true,
+        gap_booster_alt: true,
+        stack_alt_m: null,
+        stack_speed_mps: null,
+        upper_alt_m: null,
+        upper_speed_mps: null,
+      },
+      {
+        t_s: 400,
+        booster_alt_m: null,
+        booster_speed_mps: null,
+        gap_booster_speed: true,
+        gap_booster_alt: true,
+        stack_alt_m: null,
+        stack_speed_mps: null,
+        upper_alt_m: 180000,
+        upper_speed_mps: 7200,
+      },
+    ],
+  });
+  const flights: OverlayFlight[] = [
+    { flight_id: "falcon-crs", label: "Falcon 9 · CRS-35", flight: falconFlight },
+    { flight_id: "starship-16", label: "Starship · Flight 16", flight: starshipFlight },
+    { flight_id: "ng-2", label: "New Glenn · NG-2 ESCAPADE", flight: newglennFlight },
+    { flight_id: "electron-1", label: "Electron · Owl Around The World", flight: electronFlight },
+  ];
+
+  test("overlays Falcon, Starship, New Glenn, and Electron ascent with disconnected gaps", () => {
+    const alt = vehicleOverlayAltitudeOption(flights);
+    const speed = vehicleOverlaySpeedOption(flights);
+    for (const option of [alt, speed]) {
+      const lines = seriesOf(option).filter((item) => item.type === "line");
+      assert.equal(lines.length, 4);
+      assert.deepEqual(
+        lines.map((item) => item.name),
+        [
+          "Falcon 9 · CRS-35",
+          "Starship · Flight 16",
+          "New Glenn · NG-2 ESCAPADE",
+          "Electron · Owl Around The World",
+        ],
+      );
+      for (const line of lines) {
+        assert.equal(line.connectNulls, false);
+      }
+      const axis = option.xAxis as { axisLabel: { hideOverlap: boolean } };
+      assert.equal(axis.axisLabel.hideOverlap, true);
+      const legend = option.legend as { bottom: number; type: string };
+      assert.equal(legend.bottom, 0);
+      assert.equal(legend.type, "scroll");
+    }
+    const electronAlt = seriesOf(alt).find((item) => item.name === "Electron · Owl Around The World");
+    const electronData = electronAlt?.data as Array<[number, number | null]>;
+    assert.equal(electronData.find((row) => row[0] === 0)?.[1], 2);
+    assert.equal(electronData.find((row) => row[0] === 150)?.[1], null);
+    assert.equal(electronData.find((row) => row[0] === 400)?.[1], 180);
+    const starshipSpeed = seriesOf(speed).find((item) => item.name === "Starship · Flight 16");
+    const starshipData = starshipSpeed?.data as Array<[number, number | null]>;
+    assert.equal(starshipData.find((row) => row[0] === 400)?.[1], 7400);
+    const glennAlt = seriesOf(alt).find((item) => item.name === "New Glenn · NG-2 ESCAPADE");
+    const glennData = glennAlt?.data as Array<[number, number | null]>;
+    assert.equal(glennData.find((row) => row[0] === 500)?.[1], 190);
+    assert.equal(peakAscent(starshipFlight).alt_m, 180000);
+    assert.equal(peakAscent(electronFlight).speed_mps, 7200);
+  });
+
+  test("clips a Starship return after the coast so ascent overlays share one time axis", () => {
+    const withReturn = fleetFlight({
+      ...starshipFlight,
+      series: [
+        ...starshipFlight.series,
+        {
+          t_s: 80000,
+          booster_alt_m: null,
+          booster_speed_mps: null,
+          gap_booster_speed: true,
+          gap_booster_alt: true,
+          ship_alt_m: 12000,
+          ship_speed_mps: 80,
+        },
+      ],
+    });
+    const option = vehicleOverlayAltitudeOption([
+      { flight_id: "starship-16", label: "Starship · Flight 16", flight: withReturn },
+      { flight_id: "electron-1", label: "Electron · Owl Around The World", flight: electronFlight },
+    ]);
+    const starshipLine = seriesOf(option).find((item) => item.name === "Starship · Flight 16");
+    const data = starshipLine?.data as Array<[number, number | null]>;
+    assert.equal(data.some((row) => row[0] >= 80000), false);
+    const xAxis = option.xAxis as { max: number };
+    assert.equal(xAxis.max < 1000, true);
   });
 });
 

@@ -203,14 +203,39 @@ function putR2(key, filePath) {
   ]);
 }
 
+const OTHER_VEHICLES = new Set(["electron", "newglenn", "newshepard", "alpha"]);
+
+function byLaunch(a, b) {
+  return String(a.launch_utc || a.flight_id).localeCompare(String(b.launch_utc || b.flight_id));
+}
+
 function selectFleet(manifest, limit) {
   const flights = Array.isArray(manifest?.flights) ? manifest.flights.slice() : [];
-  const falcon = flights.filter((flight) => flight.kind === "flight" || flight.vehicle === "falcon");
+  const falcon = flights.filter((flight) => flight.vehicle === "falcon" && flight.kind !== "cloud");
   const starship = flights.filter((flight) => flight.kind === "starship" || flight.vehicle === "starship");
-  falcon.sort((a, b) => String(a.launch_utc || a.flight_id).localeCompare(String(b.launch_utc || b.flight_id)));
-  starship.sort((a, b) => String(a.launch_utc || a.flight_id).localeCompare(String(b.launch_utc || b.flight_id)));
+  const other = flights.filter((flight) => OTHER_VEHICLES.has(flight.vehicle));
+  falcon.sort(byLaunch);
+  starship.sort(byLaunch);
+  other.sort(byLaunch);
   const chosenFalcon = limit === null ? falcon : falcon.slice(-limit);
-  return [...chosenFalcon, ...starship];
+  return [...chosenFalcon, ...starship, ...other];
+}
+
+function countByVehicle(rows) {
+  const counts = {
+    falcon: 0,
+    starship: 0,
+    electron: 0,
+    newglenn: 0,
+    newshepard: 0,
+    alpha: 0,
+    cloud: 0,
+  };
+  for (const row of rows) {
+    if (row.kind === "cloud") counts.cloud += 1;
+    else if (counts[row.vehicle] !== undefined) counts[row.vehicle] += 1;
+  }
+  return counts;
 }
 
 const { visibility, limit } = parseArgs(process.argv.slice(2));
@@ -222,6 +247,7 @@ await writeFile(cloudSeriesPath, JSON.stringify(falcon));
 
 const manifest = await readJsonIfPresent(MANIFEST);
 const seedRows = [];
+const seededFlights = [];
 const uploads = [];
 
 if (manifest && Array.isArray(manifest.flights) && manifest.flights.length > 0) {
@@ -232,78 +258,78 @@ if (manifest && Array.isArray(manifest.flights) && manifest.flights.length > 0) 
     if (!raw || raw.flight_id !== flight.flight_id) {
       fail(`Series file ${seriesPath} does not match manifest flight ${flight.flight_id}`);
     }
-    seedRows.push(
-      insertFlight({
-        flight_id: flight.flight_id,
-        vehicle: flight.vehicle,
-        kind: flight.kind,
-        rocket: flight.rocket ?? null,
-        mission: flight.mission,
-        launch_utc: flight.launch_utc ?? null,
-        booster_serial: flight.booster_serial ?? null,
-        landing_type: flight.landing_type ?? null,
-        landing_site: flight.landing_site ?? null,
-        landing_outcome: flight.landing_outcome ?? null,
-        source_url: flight.source_url ?? null,
-        booster_touchdown_t_s: flight.booster_touchdown_t_s ?? null,
-        visibility,
-        r2_key: flight.r2_key,
-        meta_json: JSON.stringify(flight.meta ?? {}),
-      }),
-    );
+    const row = {
+      flight_id: flight.flight_id,
+      vehicle: flight.vehicle,
+      kind: flight.kind,
+      rocket: flight.rocket ?? null,
+      mission: flight.mission,
+      launch_utc: flight.launch_utc ?? null,
+      booster_serial: flight.booster_serial ?? null,
+      landing_type: flight.landing_type ?? null,
+      landing_site: flight.landing_site ?? null,
+      landing_outcome: flight.landing_outcome ?? null,
+      source_url: flight.source_url ?? null,
+      booster_touchdown_t_s: flight.booster_touchdown_t_s ?? null,
+      visibility,
+      r2_key: flight.r2_key,
+      meta_json: JSON.stringify(flight.meta ?? {}),
+    };
+    seedRows.push(insertFlight(row));
+    seededFlights.push(row);
     uploads.push({ key: flight.r2_key, path: seriesPath });
   }
 } else {
   const crs = compactCrs(await readJson(CRS_EXPORT));
   const crsSeriesPath = join(SERIES_DIR, "2026-10-13_Dragon-CRS-2-SpX-35.json");
   await writeFile(crsSeriesPath, JSON.stringify(crs));
-  seedRows.push(
-    insertFlight({
-      flight_id: crs.flight_id,
-      vehicle: crs.vehicle || "falcon",
-      kind: "flight",
-      rocket: crs.rocket ?? null,
-      mission: crs.mission,
-      launch_utc: crs.launch_utc ?? null,
-      booster_serial: crs.booster_serial ?? null,
-      landing_type: crs.landing_type ?? null,
-      landing_site: crs.landing_site ?? null,
-      landing_outcome: crs.landing_outcome ?? null,
-      source_url: crs.source_url ?? null,
-      booster_touchdown_t_s: crs.booster_touchdown_t_s ?? null,
-      visibility,
-      r2_key: CRS_R2_KEY,
-      meta_json: JSON.stringify({ gaps_s: crs.gaps_s, note: crs.note }),
-    }),
-  );
+  const row = {
+    flight_id: crs.flight_id,
+    vehicle: crs.vehicle || "falcon",
+    kind: "flight",
+    rocket: crs.rocket ?? null,
+    mission: crs.mission,
+    launch_utc: crs.launch_utc ?? null,
+    booster_serial: crs.booster_serial ?? null,
+    landing_type: crs.landing_type ?? null,
+    landing_site: crs.landing_site ?? null,
+    landing_outcome: crs.landing_outcome ?? null,
+    source_url: crs.source_url ?? null,
+    booster_touchdown_t_s: crs.booster_touchdown_t_s ?? null,
+    visibility,
+    r2_key: CRS_R2_KEY,
+    meta_json: JSON.stringify({ gaps_s: crs.gaps_s, note: crs.note }),
+  };
+  seedRows.push(insertFlight(row));
+  seededFlights.push(row);
   uploads.push({ key: CRS_R2_KEY, path: crsSeriesPath });
 }
 
-seedRows.push(
-  insertFlight({
-    flight_id: CLOUD_FLIGHT_ID,
-    vehicle: "falcon",
-    kind: "cloud",
-    rocket: null,
-    mission: "Falcon booster landing cloud",
-    launch_utc: null,
-    booster_serial: null,
-    landing_type: null,
-    landing_site: null,
-    landing_outcome: null,
-    source_url: null,
-    booster_touchdown_t_s: null,
-    visibility,
-    r2_key: CLOUD_R2_KEY,
-    meta_json: JSON.stringify({
-      n_flights: falcon.n_flights,
-      percentile_method: falcon.percentile_method,
-    }),
+const cloudRow = {
+  flight_id: CLOUD_FLIGHT_ID,
+  vehicle: "falcon",
+  kind: "cloud",
+  rocket: null,
+  mission: "Falcon booster landing cloud",
+  launch_utc: null,
+  booster_serial: null,
+  landing_type: null,
+  landing_site: null,
+  landing_outcome: null,
+  source_url: null,
+  booster_touchdown_t_s: null,
+  visibility,
+  r2_key: CLOUD_R2_KEY,
+  meta_json: JSON.stringify({
+    n_flights: falcon.n_flights,
+    percentile_method: falcon.percentile_method,
   }),
-);
+};
+seedRows.push(insertFlight(cloudRow));
+seededFlights.push(cloudRow);
 uploads.push({ key: CLOUD_R2_KEY, path: cloudSeriesPath });
 
-await writeFile(SEED_SQL, `${seedRows.join("\n")}\n`);
+await writeFile(SEED_SQL, `DELETE FROM flights;\n${seedRows.join("\n")}\n`);
 
 runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", "migrations/0001_lab_flights.sql"]);
 runWrangler(["d1", "execute", "icarus-lab", "--local", "--yes", "--file", SEED_SQL]);
@@ -325,6 +351,8 @@ try {
   falconFiles = 0;
 }
 
+const vehicleCounts = countByVehicle(seededFlights);
+
 console.log(
   JSON.stringify(
     {
@@ -334,6 +362,7 @@ console.log(
       uploaded_objects: uploads.length,
       falcon_series_files: falconFiles,
       falcon_cloud_flights: falcon.flights.length,
+      vehicle_counts: vehicleCounts,
       seed_sql: SEED_SQL,
       series_dir: SERIES_DIR,
       remote_never_run: true,

@@ -5,8 +5,12 @@ import {
   falconCloudOption,
   overlayAltitudeOption,
   overlaySpeedOption,
+  peakAscent,
   starshipAltitudeOption,
   starshipSpeedOption,
+  trackDurationS,
+  vehicleOverlayAltitudeOption,
+  vehicleOverlaySpeedOption,
 } from "../lab/labCharts";
 import type {
   CatalogFlight,
@@ -16,6 +20,7 @@ import type {
   LabCatalog,
   LabTab,
   LandingFilter,
+  OtherVehicleFilter,
   OverlayFlight,
 } from "../lab/types";
 import { Badge, humanizeToken, InfoTip, KpiTile, LabShell, SegmentedControl } from "../lab/ui";
@@ -42,7 +47,27 @@ const TABS: { id: LabTab; label: string }[] = [
   { id: "starship", label: "Starship" },
   { id: "cloud", label: "Landing Cloud" },
   { id: "icarus", label: "Icarus-I" },
+  { id: "multi", label: "Multi-Vehicle" },
 ];
+
+const OTHER_VEHICLE_FILTERS: { id: OtherVehicleFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "electron", label: "Electron" },
+  { id: "newglenn", label: "New Glenn" },
+  { id: "newshepard", label: "New Shepard" },
+  { id: "alpha", label: "Firefly Alpha" },
+];
+
+const VEHICLE_LABELS: Record<string, string> = {
+  falcon: "Falcon 9",
+  starship: "Starship",
+  electron: "Electron",
+  newglenn: "New Glenn",
+  newshepard: "New Shepard",
+  alpha: "Firefly Alpha",
+};
+
+const OTHER_VEHICLES = new Set(["electron", "newglenn", "newshepard", "alpha"]);
 
 const SELECT =
   "h-9 w-full rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 text-[16px] text-[#e2e8f0] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5] md:text-[13px]";
@@ -125,11 +150,60 @@ function isFalconSeries(flight: CatalogFlight): boolean {
   return flight.vehicle === "falcon" && (flight.kind === "flight" || flight.kind === "series");
 }
 
+function isOtherVehicle(flight: CatalogFlight): boolean {
+  return OTHER_VEHICLES.has(flight.vehicle);
+}
+
+function vehicleLabel(vehicle: string | null | undefined): string {
+  if (!vehicle) return "—";
+  return VEHICLE_LABELS[vehicle] ?? vehicle;
+}
+
 function flightLabel(flight: CatalogFlight): string {
   const index = flight.meta?.flight_index;
   if (index !== null && index !== undefined) return `Flight ${index}`;
   return flight.mission;
 }
+
+function overlayLabel(flight: CatalogFlight): string {
+  return `${vehicleLabel(flight.vehicle)} · ${flight.mission}`;
+}
+
+function latestFlight(flights: CatalogFlight[]): CatalogFlight | null {
+  if (flights.length === 0) return null;
+  return flights
+    .slice()
+    .sort((a, b) => String(a.launch_utc).localeCompare(String(b.launch_utc)))
+    .at(-1) ?? null;
+}
+
+function orbitalAscentPreset(
+  falconFlights: CatalogFlight[],
+  starshipFlights: CatalogFlight[],
+  otherFlights: CatalogFlight[],
+): string[] {
+  const falcon =
+    falconFlights.find((flight) => flight.flight_id === "2026-10-13_Dragon-CRS-2-SpX-35") ?? latestFlight(falconFlights);
+  const starship =
+    starshipFlights.find((flight) => flight.flight_id.toLowerCase().includes("flight-16")) ?? latestFlight(starshipFlights);
+  const glenn =
+    otherFlights.find((flight) => flight.flight_id.includes("ng-2")) ??
+    latestFlight(otherFlights.filter((flight) => flight.vehicle === "newglenn"));
+  const electron = latestFlight(otherFlights.filter((flight) => flight.vehicle === "electron"));
+  return [falcon, starship, glenn, electron]
+    .filter((flight): flight is CatalogFlight => flight !== null)
+    .map((flight) => flight.flight_id);
+}
+
+type MultiCompareRow = {
+  flight_id: string;
+  mission: string;
+  vehicle: string;
+  launch_utc: string | null;
+  peak_alt_km: number | null;
+  peak_speed_mps: number | null;
+  duration_s: number | null;
+};
 
 function SeriesNote({ state, noun }: { state: SeriesState<unknown>; noun: string }) {
   if (state.status === "loading" || state.status === "idle") {
@@ -184,6 +258,8 @@ export function LabPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [starshipId, setStarshipId] = useState("");
   const [filter, setFilter] = useState<LandingFilter>("all");
+  const [otherVehicle, setOtherVehicle] = useState<OtherVehicleFilter>("all");
+  const [multiIds, setMultiIds] = useState<string[]>([]);
 
   const catalog = catalogState.status === "ready" ? catalogState.catalog : null;
   const falconFlights = useMemo(() => catalog?.flights.filter(isFalconSeries) ?? [], [catalog]);
@@ -194,7 +270,19 @@ export function LabPage() {
         .sort((a, b) => String(a.launch_utc).localeCompare(String(b.launch_utc))),
     [catalog],
   );
+  const otherFlights = useMemo(
+    () =>
+      (catalog?.flights.filter(isOtherVehicle) ?? [])
+        .slice()
+        .sort((a, b) => String(a.launch_utc).localeCompare(String(b.launch_utc))),
+    [catalog],
+  );
   const cloudFlight = catalog?.flights.find((flight) => flight.kind === "cloud") ?? null;
+  const catalogById = useMemo(() => {
+    const out = new Map<string, CatalogFlight>();
+    for (const flight of catalog?.flights ?? []) out.set(flight.flight_id, flight);
+    return out;
+  }, [catalog]);
 
   const serialOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -322,6 +410,140 @@ export function LabPage() {
         max: Math.ceil(starshipReturnRows[starshipReturnRows.length - 1].t_s) + 10,
       }
     : null;
+  const filteredOther = useMemo(
+    () => otherFlights.filter((flight) => (otherVehicle === "all" ? true : flight.vehicle === otherVehicle)),
+    [otherFlights, otherVehicle],
+  );
+
+  useEffect(() => {
+    if (multiIds.length > 0 || otherFlights.length === 0) return;
+    const defaults = ["electron", "newglenn", "newshepard", "alpha"]
+      .map((vehicle) => latestFlight(otherFlights.filter((flight) => flight.vehicle === vehicle)))
+      .filter((flight): flight is CatalogFlight => flight !== null)
+      .map((flight) => flight.flight_id);
+    if (defaults.length) setMultiIds(defaults);
+  }, [multiIds.length, otherFlights]);
+
+  const multiQueries = useQueries({
+    queries: multiIds.map((id) => ({
+      queryKey: ["lab-series", id],
+      queryFn: () => loadSeries<FleetFlight>(id),
+    })),
+  });
+
+  const multiSeriesById = useMemo(() => {
+    const out: Record<string, SeriesState<FleetFlight>> = {};
+    multiIds.forEach((id, index) => {
+      const query = multiQueries[index];
+      if (!query || query.isLoading || query.isFetching) out[id] = { status: "loading" };
+      else out[id] = query.data ?? { status: "error", message: "The series for this flight could not be read." };
+    });
+    return out;
+  }, [multiIds, multiQueries]);
+
+  const multiOverlayFlights: OverlayFlight[] = useMemo(
+    () =>
+      multiIds
+        .map((id) => {
+          const catalogFlight = catalogById.get(id);
+          const state = multiSeriesById[id];
+          if (!catalogFlight || !state || state.status !== "ready" || !isFleetFlight(state.data)) return null;
+          return { flight_id: id, label: overlayLabel(catalogFlight), flight: state.data };
+        })
+        .filter((item): item is OverlayFlight => item !== null),
+    [catalogById, multiIds, multiSeriesById],
+  );
+
+  const multiLoading = multiIds.some((id) => {
+    const state = multiSeriesById[id];
+    return !state || state.status === "loading" || state.status === "idle";
+  });
+  const multiProblem = multiIds
+    .map((id) => multiSeriesById[id])
+    .find((state) => state && state.status !== "ready" && state.status !== "loading" && state.status !== "idle");
+
+  const multiAltOption = useMemo(
+    () => (multiOverlayFlights.length ? vehicleOverlayAltitudeOption(multiOverlayFlights) : null),
+    [multiOverlayFlights],
+  );
+  const multiSpeedOption = useMemo(
+    () => (multiOverlayFlights.length ? vehicleOverlaySpeedOption(multiOverlayFlights) : null),
+    [multiOverlayFlights],
+  );
+
+  const multiRows = useMemo<MultiCompareRow[]>(
+    () =>
+      multiIds.map((id) => {
+        const catalogFlight = catalogById.get(id);
+        const overlay = multiOverlayFlights.find((item) => item.flight_id === id);
+        const peak = overlay ? peakAscent(overlay.flight) : { alt_m: null, speed_mps: null };
+        return {
+          flight_id: id,
+          mission: catalogFlight?.mission ?? id,
+          vehicle: vehicleLabel(catalogFlight?.vehicle),
+          launch_utc: catalogFlight?.launch_utc ?? overlay?.flight.launch_utc ?? null,
+          peak_alt_km: peak.alt_m === null ? null : peak.alt_m / 1000,
+          peak_speed_mps: peak.speed_mps,
+          duration_s: overlay ? trackDurationS(overlay.flight) : null,
+        };
+      }),
+    [catalogById, multiIds, multiOverlayFlights],
+  );
+
+  const multiColumns = useMemo<LabGridColumn<MultiCompareRow>[]>(
+    () => [
+      {
+        headerName: "Mission",
+        field: "mission",
+        minWidth: 220,
+        wrapText: true,
+        autoHeight: true,
+        valueGetter: (params) => missing(params.data?.mission),
+      },
+      {
+        headerName: "Vehicle",
+        field: "vehicle",
+        minWidth: 140,
+        valueGetter: (params) => missing(params.data?.vehicle),
+      },
+      {
+        headerName: "Launch",
+        field: "launch_utc",
+        minWidth: 210,
+        cellClass: "ls-num",
+        valueGetter: (params) => missing(params.data?.launch_utc),
+      },
+      {
+        headerName: "Peak altitude",
+        minWidth: 140,
+        cellClass: "ls-num",
+        valueGetter: (params) =>
+          params.data?.peak_alt_km !== null && params.data?.peak_alt_km !== undefined
+            ? `${params.data.peak_alt_km.toFixed(1)} km`
+            : "—",
+      },
+      {
+        headerName: "Peak speed",
+        minWidth: 130,
+        cellClass: "ls-num",
+        valueGetter: (params) =>
+          params.data?.peak_speed_mps !== null && params.data?.peak_speed_mps !== undefined
+            ? `${params.data.peak_speed_mps.toFixed(0)} m/s`
+            : "—",
+      },
+      {
+        headerName: "Track duration",
+        minWidth: 140,
+        cellClass: "ls-num",
+        valueGetter: (params) =>
+          params.data?.duration_s !== null && params.data?.duration_s !== undefined
+            ? `${params.data.duration_s.toFixed(1)} s`
+            : "—",
+      },
+    ],
+    [],
+  );
+
   const falconReady = falcon.status === "ready" && isFalconCloud(falcon.data) ? falcon.data : null;
   const asds = falconReady ? touchdownStats(falconReady.flights, "ASDS") : null;
   const rtls = falconReady ? touchdownStats(falconReady.flights, "RTLS") : null;
@@ -423,18 +645,27 @@ export function LabPage() {
     });
   }
 
+  function toggleMultiFlight(id: string) {
+    setMultiIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (current.length >= 4) return current;
+      return [...current, id];
+    });
+  }
+
   return (
     <LabShell
       active="lab"
       title="Flight Records"
-      subtitle="Falcon booster returns, Starship flights, and the landing cloud at one sample a second."
+      subtitle="Falcon booster returns, Starship flights, other launch vehicles, and the landing cloud at one sample a second."
       infoTitle="Flight Records catalog"
       infoBody={
         <>
           <p>
             The catalog lists the flights this host is allowed to show. A Falcon series is one booster return drawn at
-            one sample a second, with webcast gaps left open. Starship flights keep their recorded cutoffs, and the
-            landing cloud is every Falcon booster in this export that was tracked to touchdown.
+            one sample a second, with webcast gaps left open. Starship flights keep their recorded cutoffs. Electron, New
+            Glenn, New Shepard, and Firefly Alpha keep stack, upper-stage, and booster tracks where the webcast recorded
+            them. The landing cloud is every Falcon booster in this export that was tracked to touchdown.
           </p>
           <p>
             Private records stay hidden until Cloudflare Access signs you in. A missing reading is left empty, and OCR
@@ -454,12 +685,8 @@ export function LabPage() {
           <>
             <KpiTile label="Catalog flights" value={String(catalog.flights.length)} sub="Visible on this host" tone="accent" />
             <KpiTile label="Falcon series" value={String(falconFlights.length)} sub="Booster returns" />
-            <KpiTile label="Starship" value={String(starshipFlights.length)} sub="Recorded flights" />
-            <KpiTile
-              label="Landing cloud"
-              value={falconReady ? String(falconReady.n_flights) : cloudFlight ? "…" : "—"}
-              sub="Tracked to touchdown"
-            />
+            <KpiTile label="Starship" value={String(starshipFlights.length)} sub="IFT-1 through Flight 16" />
+            <KpiTile label="Other vehicles" value={String(otherFlights.length)} sub="Recorded flights" />
           </>
         ) : null
       }
@@ -707,8 +934,12 @@ export function LabPage() {
                   <>
                     <div className="mb-2 flex flex-wrap gap-1.5">
                       {starshipReady.booster_serial ? <Badge>{starshipReady.booster_serial}</Badge> : null}
-                      {starshipReady.landing_type ? <Badge>{starshipReady.landing_type}</Badge> : null}
-                      {starshipReady.landing_outcome ? <Badge>{humanizeToken(starshipReady.landing_outcome)}</Badge> : null}
+                      {starshipReady.landing_type && !/^(none|null|—)$/i.test(starshipReady.landing_type.trim()) ? (
+                        <Badge>{starshipReady.landing_type}</Badge>
+                      ) : null}
+                      {starshipReady.landing_outcome && !/^(none|null|—)$/i.test(starshipReady.landing_outcome.trim()) ? (
+                        <Badge>{humanizeToken(starshipReady.landing_outcome)}</Badge>
+                      ) : null}
                       {starshipReady.t_end_s ? <Badge>t end {starshipReady.t_end_s.toFixed(1)} s</Badge> : null}
                       {starshipReady.flight_id.toLowerCase().includes("flight-14") ||
                       starshipReady.flight_id.toLowerCase().includes("flight-15") ||
@@ -725,7 +956,9 @@ export function LabPage() {
                       ) : null}
                     </div>
                     <StarshipCharts flight={starshipReady} stage="booster" />
-                    <StarshipCharts flight={starshipReady} stage="ship" window={starshipReturn ? { min: 0, max: 4610 } : null} />
+                    {starshipReady.series.some((s) => s.ship_alt_m != null || s.ship_speed_mps != null) ? (
+                      <StarshipCharts flight={starshipReady} stage="ship" window={starshipReturn ? { min: 0, max: 4610 } : null} />
+                    ) : null}
                     {starshipReturn ? (
                       <>
                         <p className="lab-chart-label">Ship return segment</p>
@@ -799,6 +1032,118 @@ export function LabPage() {
         <section className="lab-panel lab-wait" aria-labelledby="icarus-i-wait-title">
           <h2 id="icarus-i-wait-title">Icarus-I Flight 2</h2>
           <p>Coming Soon</p>
+        </section>
+      ) : null}
+
+      {tab === "multi" ? (
+        <section className="lab-panel" aria-labelledby="multi-title">
+          <div className="mb-3 flex items-center gap-1.5">
+            <h2 id="multi-title" className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">
+              Other vehicles and ascent compare
+            </h2>
+            <InfoTip label="About multi-vehicle overlays" title="Ascent compare">
+              <p>
+                Each trace is the recorded climb of one flight: stack while the stages are still together, then the
+                upper stage on orbital vehicles. Falcon 9 traces stay on the booster webcast. Pick up to 4 flights.
+                Missing readings stay open.
+              </p>
+            </InfoTip>
+          </div>
+          {catalogState.status === "ready" && otherFlights.length === 0 ? (
+            <p className="lab-empty" role="status">
+              {catalog?.authenticated
+                ? "No Electron, New Glenn, New Shepard, or Firefly Alpha flights are in the catalog yet. Seed local D1 and R2 with node scripts/seed_lab_local.mjs --all, then reload."
+                : "No public other-vehicle flights are in the catalog. Private records stay hidden until Cloudflare Access signs you in."}
+            </p>
+          ) : null}
+          {otherFlights.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
+              <aside className="flex flex-col gap-2.5 rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-3 lg:sticky lg:top-14 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:overscroll-contain">
+                <label className="flex flex-col gap-1">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Vehicle</span>
+                  <select
+                    className={SELECT}
+                    value={otherVehicle}
+                    onChange={(event) => setOtherVehicle(event.target.value as OtherVehicleFilter)}
+                    aria-label="Vehicle"
+                  >
+                    {OTHER_VEHICLE_FILTERS.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="h-9 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2.5 text-[12px] text-[#e2e8f0]"
+                  onClick={() => setMultiIds(orbitalAscentPreset(falconFlights, starshipFlights, otherFlights))}
+                >
+                  Compare orbital ascent
+                </button>
+                <p className="m-0 font-mono text-[11px] tabular-nums text-[#94a3b8]">Selected {multiIds.length} of 4</p>
+                <div className="flex flex-col gap-1" role="group" aria-label="Other vehicle flights">
+                  {filteredOther.map((flight) => {
+                    const checked = multiIds.includes(flight.flight_id);
+                    const disabled = !checked && multiIds.length >= 4;
+                    return (
+                      <button
+                        key={flight.flight_id}
+                        type="button"
+                        disabled={disabled}
+                        className={
+                          checked
+                            ? "flex items-center justify-between gap-2 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2 py-1.5 text-left text-[12px] text-[#f5f5f5]"
+                            : "flex items-center justify-between gap-2 rounded-md border border-[rgba(245,245,245,0.11)] bg-[#161b24] px-2 py-1.5 text-left text-[12px] text-[#cbd5e1]"
+                        }
+                        onClick={() => toggleMultiFlight(flight.flight_id)}
+                      >
+                        <span>
+                          {vehicleLabel(flight.vehicle)} · {flight.mission}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+              <div className="flex min-w-0 flex-col gap-3">
+                {filteredOther.length === 0 ? (
+                  <p className="lab-empty" role="status">
+                    No flights of this vehicle match the current filter.
+                  </p>
+                ) : null}
+                {multiIds.length === 0 ? <p className="lab-empty">Pick up to 4 flights to compare ascent.</p> : null}
+                {multiLoading ? <p className="lab-empty">Loading selected flights</p> : null}
+                {multiProblem ? <SeriesNote state={multiProblem} noun="selected flight" /> : null}
+                {multiAltOption && multiSpeedOption ? (
+                  <>
+                    <div
+                      className="lab-chart mt-0 flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]"
+                      style={{ minHeight: 340 }}
+                    >
+                      <p className="lab-chart-label">Altitude (km)</p>
+                      <ChartView option={multiAltOption} />
+                    </div>
+                    <div
+                      className="lab-chart mt-0 flex min-h-[340px] flex-1 flex-col overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)]"
+                      style={{ minHeight: 340 }}
+                    >
+                      <p className="lab-chart-label">Speed (m/s)</p>
+                      <ChartView option={multiSpeedOption} />
+                    </div>
+                  </>
+                ) : null}
+                {multiIds.length > 0 ? (
+                  <LabDataGrid
+                    rowData={multiRows}
+                    columnDefs={multiColumns}
+                    ariaLabel="Selected vehicle flights"
+                    getRowId={(flight) => flight.flight_id}
+                  />
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </LabShell>

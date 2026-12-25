@@ -1,7 +1,19 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ICellRendererParams } from "ag-grid-community";
+import { ArrowUpRight, RotateCcw, X } from "lucide-react";
 import { ChartView } from "../ChartView";
 import { pathForSceneId } from "../catalog";
 import { FaultTreeCanvas } from "../lab/FaultTreeCanvas";
+import {
+  computeRpn,
+  DFMEA_BASELINE_LABEL,
+  DFMEA_ROWS,
+  dfmeaSummary,
+  rpnBand,
+  type DfmeaRow,
+  type DfmeaSubsystem,
+  type RpnBand,
+} from "../lab/dfmeaData";
 import {
   analyzeFaultTree,
   betaSensitivity,
@@ -16,13 +28,48 @@ import {
   type InjectionMode,
 } from "../lab/faultTree";
 import { betaSensitivityOption, importanceBarOption, type ImportanceMetric } from "../lab/faultTreeCharts";
-import { collectGateIds, gateBadge } from "../lab/faultTreeLayout";
+import { ancestorIds, collectGateIds, gateBadge } from "../lab/faultTreeLayout";
 import { BASIC_EVENT_COUNT, BASIC_EVENTS, ROCKET_TREE, TOP_EVENT_NAME, TREE_TITLE } from "../lab/rocketTreeData";
-import { Badge, InfoTip, KpiTile, LabShell, LabSlider, SegmentedControl } from "../lab/ui";
+import {
+  Badge,
+  InfoTip,
+  KpiTile,
+  LabDataGrid,
+  LabShell,
+  LabSlider,
+  SegmentedControl,
+  type LabGridColumn,
+  type LabTone,
+} from "../lab/ui";
 import { follow } from "../route";
 import { sceneById } from "../scenes";
 
 const BETA_SWEEP = [0, 0.025, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25];
+
+type SodOverride = {
+  severity: number;
+  occurrence: number;
+  detection: number;
+};
+
+type DfmeaGridRow = DfmeaRow & {
+  baselineRpn: number;
+  rpn: number;
+  band: RpnBand;
+  mitigated: boolean;
+  controlsSummary: string;
+  forcedFailed: boolean;
+};
+
+type CutSetGridRow = {
+  key: string;
+  order: number;
+  events: string[];
+  eventsLabel: string;
+  probability: number;
+  contribution: number;
+  active: boolean;
+};
 
 function eventName(id: string): string {
   if (id.startsWith("ccf:")) {
@@ -35,7 +82,29 @@ function eventName(id: string): string {
   return BASIC_EVENTS.find((event) => event.id === id)?.name ?? id;
 }
 
+function rpnTone(band: RpnBand): LabTone {
+  if (band === "critical") return "critical";
+  if (band === "high") return "warn";
+  if (band === "moderate") return "accent";
+  return "nominal";
+}
+
+function rpnBarColor(band: RpnBand): string {
+  if (band === "critical") return "#f87171";
+  if (band === "high") return "#e2a43a";
+  if (band === "moderate") return "#5cb8e4";
+  return "#34d399";
+}
+
+function subsystemTone(subsystem: DfmeaSubsystem): LabTone {
+  if (subsystem === "Propulsion") return "warn";
+  if (subsystem === "Tanks & Structures") return "accent";
+  if (subsystem === "GNC & Avionics") return "nominal";
+  return "neutral";
+}
+
 export function SystemsFaultTreePage() {
+  const faultTreeRef = useRef<HTMLElement | null>(null);
   const [selectedId, setSelectedId] = useState(BASIC_EVENTS[0]?.id ?? "lov");
   const [beta, setBeta] = useState(DEFAULT_CCF_BETA);
   const [probabilities, setProbabilities] = useState<Record<string, number>>({});
@@ -45,6 +114,8 @@ export function SystemsFaultTreePage() {
   );
   const [orientation, setOrientation] = useState<"ltr" | "ttb">("ltr");
   const [metric, setMetric] = useState<ImportanceMetric>("birnbaum");
+  const [activeDfmeaId, setActiveDfmeaId] = useState<string | null>(null);
+  const [dfmeaOverrides, setDfmeaOverrides] = useState<Record<string, SodOverride>>({});
 
   const options = useMemo(() => ({ probabilities, injections, beta }), [probabilities, injections, beta]);
   const analysis = useMemo(() => analyzeFaultTree(ROCKET_TREE, options), [options]);
@@ -55,14 +126,274 @@ export function SystemsFaultTreePage() {
     [probabilities, injections],
   );
 
-  function setInjection(id: string, mode: InjectionMode) {
+  const setInjection = useCallback((id: string, mode: InjectionMode) => {
     setInjections((current) => ({ ...current, [id]: mode }));
-  }
+  }, []);
+
+  const focusBasicEvent = useCallback((eventId: string, scrollToTree: boolean) => {
+    const ancestors = ancestorIds(ROCKET_TREE, eventId);
+    if (ancestors.length > 0) {
+      setCollapsed((current) => {
+        const next = { ...current };
+        for (const id of ancestors) {
+          if (id !== eventId) next[id] = false;
+        }
+        return next;
+      });
+    }
+    setSelectedId(eventId);
+    if (scrollToTree) {
+      faultTreeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeDfmeaId) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setActiveDfmeaId(null);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeDfmeaId]);
+
+  const dfmeaGridRows = useMemo<DfmeaGridRow[]>(
+    () =>
+      DFMEA_ROWS.map((row) => {
+        const override = dfmeaOverrides[row.id];
+        const severity = override?.severity ?? row.severity;
+        const occurrence = override?.occurrence ?? row.occurrence;
+        const detection = override?.detection ?? row.detection;
+        const baselineRpn = computeRpn(row.severity, row.occurrence, row.detection);
+        const rpn = computeRpn(severity, occurrence, detection);
+        return {
+          ...row,
+          severity,
+          occurrence,
+          detection,
+          baselineRpn,
+          rpn,
+          band: rpnBand(rpn),
+          mitigated: rpn !== baselineRpn,
+          controlsSummary: `${row.designControls} · ${row.detectionControls}`,
+          forcedFailed: injections[row.faultEventId] === "failed",
+        };
+      }),
+    [dfmeaOverrides, injections],
+  );
+
+  const summary = useMemo(() => dfmeaSummary(dfmeaGridRows), [dfmeaGridRows]);
+
+  const activeDfmeaBase = useMemo(
+    () => (activeDfmeaId ? DFMEA_ROWS.find((row) => row.id === activeDfmeaId) ?? null : null),
+    [activeDfmeaId],
+  );
+
+  const cutSetRows = useMemo<CutSetGridRow[]>(
+    () =>
+      analysis.cutSets.map((cut) => ({
+        key: cut.events.join("|"),
+        order: cut.order,
+        events: cut.events,
+        eventsLabel: cut.events.map(eventName).join(" · "),
+        probability: cut.probability,
+        contribution: cut.contribution,
+        active: cut.active,
+      })),
+    [analysis.cutSets],
+  );
+
+  const dfmeaColumns = useMemo<LabGridColumn<DfmeaGridRow>[]>(
+    () => [
+      {
+        field: "subsystem",
+        headerName: "Subsystem",
+        minWidth: 168,
+        maxWidth: 176,
+        flex: 0,
+        cellRenderer: (params: ICellRendererParams<DfmeaGridRow, DfmeaSubsystem>) => {
+          const val = params.value;
+          if (!val) return "—";
+          return <Badge tone={subsystemTone(val)}>{val}</Badge>;
+        },
+      },
+      {
+        field: "component",
+        headerName: "Component",
+        minWidth: 148,
+        flex: 0.9,
+        cellRenderer: (params: ICellRendererParams<DfmeaGridRow, string>) => {
+          const row = params.data;
+          if (!row) return "—";
+          return (
+            <span className="flex items-center gap-1.5 truncate font-medium text-[#f5f5f5]" title={row.component}>
+              {row.forcedFailed ? <span className="h-2 w-2 shrink-0 rounded-full bg-[#f87171]" aria-label="Forced failed" /> : null}
+              <span className="truncate">{row.component}</span>
+            </span>
+          );
+        },
+      },
+      {
+        field: "failureMode",
+        headerName: "Failure mode",
+        minWidth: 168,
+        flex: 1.15,
+      },
+      {
+        field: "potentialCause",
+        headerName: "Potential cause",
+        minWidth: 156,
+        flex: 1.05,
+      },
+      {
+        field: "severity",
+        headerName: "S",
+        minWidth: 48,
+        maxWidth: 52,
+        flex: 0,
+        filter: false,
+        cellClass: "ls-num",
+      },
+      {
+        field: "occurrence",
+        headerName: "O",
+        minWidth: 48,
+        maxWidth: 52,
+        flex: 0,
+        filter: false,
+        cellClass: "ls-num",
+      },
+      {
+        field: "detection",
+        headerName: "D",
+        minWidth: 48,
+        maxWidth: 52,
+        flex: 0,
+        filter: false,
+        cellClass: "ls-num",
+      },
+      {
+        field: "rpn",
+        headerName: "RPN",
+        sort: "desc",
+        minWidth: 118,
+        maxWidth: 128,
+        flex: 0,
+        filter: false,
+        cellClass: "ls-num",
+        cellRenderer: (params: ICellRendererParams<DfmeaGridRow, number>) => {
+          const row = params.data;
+          if (!row) return "—";
+          const pct = Math.max(4, Math.min(100, Math.round((row.rpn / 300) * 100)));
+          return (
+            <div className="flex w-full items-center gap-2">
+              <Badge tone={rpnTone(row.band)}>{row.rpn}</Badge>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[rgba(245,245,245,0.1)]" aria-hidden="true">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${pct}%`, background: rpnBarColor(row.band) }}
+                />
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        field: "controlsSummary",
+        headerName: "Controls",
+        minWidth: 168,
+        flex: 1.05,
+      },
+      {
+        field: "recommendedAction",
+        headerName: "Mitigation",
+        minWidth: 156,
+        flex: 1.0,
+      },
+      {
+        headerName: "Fault tree",
+        colId: "inspectAction",
+        minWidth: 96,
+        maxWidth: 104,
+        flex: 0,
+        sortable: false,
+        filter: false,
+        floatingFilter: false,
+        cellRenderer: (params: ICellRendererParams<DfmeaGridRow>) => {
+          const row = params.data;
+          if (!row) return null;
+          return (
+            <button
+              type="button"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[rgba(92,184,228,0.35)] bg-[rgba(92,184,228,0.1)] px-2 font-mono text-[11px] text-[#e0f2fe] hover:bg-[rgba(92,184,228,0.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5]"
+              aria-label={`Inspect ${row.component} in Fault Tree`}
+              onClick={(event) => {
+                event.stopPropagation();
+                focusBasicEvent(row.faultEventId, true);
+              }}
+            >
+              <span>Inspect</span>
+              <ArrowUpRight size={12} aria-hidden="true" />
+            </button>
+          );
+        },
+      },
+    ],
+    [focusBasicEvent],
+  );
+
+  const cutSetColumns = useMemo<LabGridColumn<CutSetGridRow>[]>(
+    () => [
+      {
+        field: "order",
+        headerName: "Order",
+        minWidth: 82,
+        maxWidth: 96,
+        flex: 0,
+        cellClass: "ls-num",
+      },
+      {
+        field: "eventsLabel",
+        headerName: "Minimal cut set",
+        minWidth: 260,
+        flex: 2.2,
+      },
+      {
+        field: "probability",
+        headerName: "P(cut)",
+        minWidth: 120,
+        flex: 0.9,
+        cellClass: "ls-num",
+        valueFormatter: (params) => (typeof params.value === "number" ? formatProbability(params.value) : "—"),
+      },
+      {
+        field: "contribution",
+        headerName: "Contribution",
+        minWidth: 120,
+        flex: 0.9,
+        cellClass: "ls-num",
+        valueFormatter: (params) => (typeof params.value === "number" ? formatPercent(params.value) : "—"),
+      },
+      {
+        field: "active",
+        headerName: "Active",
+        minWidth: 108,
+        maxWidth: 132,
+        flex: 0.6,
+        cellRenderer: (params: ICellRendererParams<CutSetGridRow, boolean>) => {
+          const active = params.value === true;
+          return <Badge tone={active ? "critical" : "neutral"}>{active ? "Active" : "Quiet"}</Badge>;
+        },
+      },
+    ],
+    [],
+  );
 
   function resetLab() {
     setBeta(DEFAULT_CCF_BETA);
     setProbabilities({});
     setInjections({});
+    setDfmeaOverrides({});
+    setActiveDfmeaId(null);
     setCollapsed(Object.fromEntries(collectGateIds(ROCKET_TREE).filter((id) => id !== "lov").map((id) => [id, true])));
     setSelectedId(BASIC_EVENTS[0]?.id ?? "lov");
   }
@@ -70,7 +401,7 @@ export function SystemsFaultTreePage() {
   return (
     <LabShell
       active="systems"
-      title="Fault Tree"
+      title="Fault Tree & DFMEA"
       subtitle={`${TREE_TITLE}: ${BASIC_EVENT_COUNT} basic events under ${TOP_EVENT_NAME}.`}
       infoTitle="How this fault tree is solved"
       infoBody={
@@ -97,14 +428,16 @@ export function SystemsFaultTreePage() {
             tone={analysis.orderOne.length > 0 ? "warn" : "nominal"}
           />
           <KpiTile
-            label="Solve method"
-            value={analysis.method === "independent-recursive" ? "Recursive" : "Inclusion"}
-            sub={analysis.method === "independent-recursive" ? "Independent events" : "Exact inclusion-exclusion"}
+            label="Critical DFMEA"
+            value={`${summary.criticalCount} / ${summary.total}`}
+            sub={`RPN ≥ 200 · Peak ${summary.maxRpn}`}
+            tone={summary.criticalCount > 0 ? "critical" : "nominal"}
           />
         </>
       }
     >
       <section
+        ref={faultTreeRef}
         className="grid min-h-[620px] grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.72fr)]"
         aria-label="Fault tree workspace"
       >
@@ -189,6 +522,49 @@ export function SystemsFaultTreePage() {
         />
       </section>
 
+      <section aria-label="DFMEA Matrix">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">DFMEA Matrix</h2>
+            <InfoTip label="About the DFMEA Matrix" title="Design FMEA & RPN scoring">
+              <p>{DFMEA_BASELINE_LABEL}</p>
+              <p>
+                Risk Priority Number is RPN = Severity × Occurrence × Detection (1–10 each). Bands: Critical ≥ 200,
+                High 100–199, Moderate 50–99, Low &lt; 50. Click any row to open the What-If Mitigation Drawer and
+                simulate design or test improvements, or click Inspect to jump straight to that event in the Fault Tree.
+              </p>
+            </InfoTip>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={summary.criticalCount > 0 ? "critical" : "nominal"}>Critical: {summary.criticalCount}</Badge>
+            <Badge tone={summary.highCount > 0 ? "warn" : "neutral"}>High: {summary.highCount}</Badge>
+            <Badge tone="accent">Mean RPN: {summary.meanRpn.toFixed(0)}</Badge>
+            {summary.topSubsystem ? (
+              <Badge tone="neutral">
+                Top risk: {summary.topSubsystem.subsystem} ({summary.topSubsystem.totalRpn})
+              </Badge>
+            ) : null}
+          </div>
+        </div>
+
+        <LabDataGrid
+          rowData={dfmeaGridRows}
+          columnDefs={dfmeaColumns}
+          floatingFilters
+          quickFilter
+          csvExport
+          csvFileName="methalox-dfmea.csv"
+          ariaLabel="Methalox booster DFMEA matrix"
+          getRowId={(row) => row.id}
+          selectedRowId={activeDfmeaId}
+          getRowClass={(row) => (row.forcedFailed ? "is-fail" : undefined)}
+          onRowClick={(row) => {
+            focusBasicEvent(row.faultEventId, false);
+            setActiveDfmeaId((prev) => (prev === row.id ? null : row.id));
+          }}
+        />
+      </section>
+
       <section className="grid grid-cols-1 gap-3 lg:grid-cols-2" aria-label="PRA charts">
         <div className="ft-chart overflow-hidden rounded-[10px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
           <div className="flex items-center justify-between gap-2 px-3 pt-2">
@@ -240,34 +616,251 @@ export function SystemsFaultTreePage() {
             </p>
           </InfoTip>
         </div>
-        <div className="ls-table-wrap ft-table-wrap">
-          <table className="ft-table ls-table">
-            <thead>
-              <tr>
-                <th scope="col">Order</th>
-                <th scope="col">Minimal cut set</th>
-                <th scope="col">P(cut)</th>
-                <th scope="col">Contribution</th>
-                <th scope="col">Active</th>
-              </tr>
-            </thead>
-            <tbody>
-              {analysis.cutSets.map((cut) => (
-                <tr key={cut.events.join("|")} className={cut.active ? "is-selected" : undefined}>
-                  <td className="ls-num">{cut.order}</td>
-                  <th scope="row">{cut.events.map(eventName).join(" · ")}</th>
-                  <td className="ls-num">{formatProbability(cut.probability)}</td>
-                  <td className="ls-num">{formatPercent(cut.contribution)}</td>
-                  <td>
-                    <Badge tone={cut.active ? "critical" : "neutral"}>{cut.active ? "Active" : "Quiet"}</Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <LabDataGrid
+          className="ft-table"
+          rowData={cutSetRows}
+          columnDefs={cutSetColumns}
+          quickFilter
+          csvExport
+          csvFileName="minimal-cut-sets.csv"
+          ariaLabel="Minimal cut sets"
+          getRowId={(row) => row.key}
+          getRowClass={(row) => (row.active ? "is-selected" : undefined)}
+          onRowClick={(row) => {
+            const target = row.events.find((id) => !id.startsWith("ccf:"));
+            if (target) focusBasicEvent(target, true);
+          }}
+        />
       </section>
+
+      {activeDfmeaBase ? (
+        <MitigationDrawer
+          row={activeDfmeaBase}
+          override={dfmeaOverrides[activeDfmeaBase.id]}
+          forcedFailed={injections[activeDfmeaBase.faultEventId] === "failed"}
+          pLov={analysis.pLov}
+          onChange={(next) =>
+            setDfmeaOverrides((current) => ({
+              ...current,
+              [activeDfmeaBase.id]: next,
+            }))
+          }
+          onReset={() =>
+            setDfmeaOverrides((current) => {
+              const next = { ...current };
+              delete next[activeDfmeaBase.id];
+              return next;
+            })
+          }
+          onInspectInTree={() => focusBasicEvent(activeDfmeaBase.faultEventId, true)}
+          onToggleForceFailed={() => {
+            const isFailed = injections[activeDfmeaBase.faultEventId] === "failed";
+            setInjection(activeDfmeaBase.faultEventId, isFailed ? "nominal" : "failed");
+            focusBasicEvent(activeDfmeaBase.faultEventId, false);
+          }}
+          onClose={() => setActiveDfmeaId(null)}
+        />
+      ) : null}
     </LabShell>
+  );
+}
+
+function MitigationDrawer({
+  row,
+  override,
+  forcedFailed,
+  pLov,
+  onChange,
+  onReset,
+  onInspectInTree,
+  onToggleForceFailed,
+  onClose,
+}: {
+  row: DfmeaRow;
+  override: SodOverride | undefined;
+  forcedFailed: boolean;
+  pLov: number;
+  onChange: (next: SodOverride) => void;
+  onReset: () => void;
+  onInspectInTree: () => void;
+  onToggleForceFailed: () => void;
+  onClose: () => void;
+}) {
+  const s = override?.severity ?? row.severity;
+  const o = override?.occurrence ?? row.occurrence;
+  const d = override?.detection ?? row.detection;
+  const baselineRpn = computeRpn(row.severity, row.occurrence, row.detection);
+  const currentRpn = computeRpn(s, o, d);
+  const baselineBand = rpnBand(baselineRpn);
+  const currentBand = rpnBand(currentRpn);
+  const delta = currentRpn - baselineRpn;
+  const pctReduction = baselineRpn > 0 ? Math.round(((baselineRpn - currentRpn) / baselineRpn) * 100) : 0;
+  const hasOverride = s !== row.severity || o !== row.occurrence || d !== row.detection;
+
+  return (
+    <aside
+      className="fixed right-4 top-16 z-40 max-h-[calc(100dvh-5rem)] w-[min(440px,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.18)] bg-[rgba(16,20,27,0.96)] p-4 shadow-[0_24px_56px_rgba(0,0,0,0.65)] backdrop-blur-[16px]"
+      aria-label="What-If Mitigation Drawer"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-mono text-[11px] text-[#94a3b8]">{row.id}</span>
+            <Badge tone={subsystemTone(row.subsystem)}>{row.subsystem}</Badge>
+            {forcedFailed ? (
+              <Badge tone="critical" dot>
+                Forced failed
+              </Badge>
+            ) : null}
+          </div>
+          <h2 className="mt-1 mb-0 text-[1.05rem] font-semibold text-[#f5f5f5]">{row.component}</h2>
+        </div>
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[rgba(245,245,245,0.14)] bg-transparent text-[#94a3b8] hover:border-[rgba(245,245,245,0.28)] hover:text-[#f5f5f5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5]"
+          aria-label="Close mitigation drawer"
+          onClick={onClose}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="rounded-lg border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-2.5">
+          <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Baseline RPN</span>
+          <div className="mt-1 flex items-center gap-2">
+            <strong className="font-mono text-[1.15rem] tabular-nums text-[#cbd5e1]">{baselineRpn}</strong>
+            <Badge tone={rpnTone(baselineBand)}>{baselineBand}</Badge>
+          </div>
+          <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-[#64748b]">
+            S {row.severity} × O {row.occurrence} × D {row.detection}
+          </span>
+        </div>
+
+        <div className="rounded-lg border border-[rgba(245,245,245,0.15)] bg-[#161b24] p-2.5">
+          <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Simulated RPN</span>
+          <div className="mt-1 flex items-center gap-2">
+            <strong className="font-mono text-[1.15rem] tabular-nums text-[#f5f5f5]">{currentRpn}</strong>
+            <Badge tone={rpnTone(currentBand)}>{currentBand}</Badge>
+          </div>
+          <span
+            className={`mt-0.5 block font-mono text-[11px] tabular-nums ${
+              delta < 0 ? "text-[#34d399]" : delta > 0 ? "text-[#f87171]" : "text-[#94a3b8]"
+            }`}
+          >
+            {delta === 0
+              ? "No change"
+              : delta < 0
+                ? `${delta} (${pctReduction}% risk cut)`
+                : `+${delta} (+${Math.abs(pctReduction)}%)`}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-[rgba(245,245,245,0.11)] bg-[#0c1017] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">
+            What-if mitigation sliders
+          </span>
+          {hasOverride ? (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded border border-[rgba(245,245,245,0.14)] bg-[#161b24] px-2 py-0.5 font-mono text-[11px] text-[#cbd5e1] hover:text-[#f5f5f5]"
+              onClick={onReset}
+            >
+              <RotateCcw size={11} aria-hidden="true" />
+              <span>Reset S/O/D</span>
+            </button>
+          ) : null}
+        </div>
+        <LabSlider
+          label="Severity (S)"
+          valueText={`${s} / 10`}
+          value={s}
+          min={1}
+          max={10}
+          step={1}
+          ariaLabel="Severity rating"
+          onChange={(value) => onChange({ severity: value, occurrence: o, detection: d })}
+        />
+        <LabSlider
+          label="Occurrence (O)"
+          valueText={`${o} / 10`}
+          value={o}
+          min={1}
+          max={10}
+          step={1}
+          ariaLabel="Occurrence rating"
+          onChange={(value) => onChange({ severity: s, occurrence: value, detection: d })}
+        />
+        <LabSlider
+          label="Detection (D)"
+          valueText={`${d} / 10`}
+          value={d}
+          min={1}
+          max={10}
+          step={1}
+          ariaLabel="Detection rating"
+          onChange={(value) => onChange({ severity: s, occurrence: o, detection: value })}
+        />
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.14)] px-3 text-[12px] font-medium text-[#e0f2fe] hover:bg-[rgba(92,184,228,0.22)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5]"
+          onClick={onInspectInTree}
+        >
+          <span>Inspect in Fault Tree</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={
+            forcedFailed
+              ? "inline-flex h-8 flex-1 items-center justify-center rounded-md border border-[rgba(52,211,153,0.45)] bg-[rgba(52,211,153,0.12)] px-3 text-[12px] font-medium text-[#a7f3d0] hover:bg-[rgba(52,211,153,0.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5]"
+              : "inline-flex h-8 flex-1 items-center justify-center rounded-md border border-[rgba(248,113,113,0.45)] bg-[rgba(248,113,113,0.12)] px-3 text-[12px] font-medium text-[#fecaca] hover:bg-[rgba(248,113,113,0.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f5]"
+          }
+          onClick={onToggleForceFailed}
+        >
+          {forcedFailed ? "Restore nominal in Fault Tree" : "Force failed in Fault Tree"}
+        </button>
+      </div>
+      <p className="mt-2 mb-0 font-mono text-[11px] tabular-nums text-[#94a3b8]">
+        Live top-event P(LOV): <strong className="text-[#f5f5f5]">{formatPercent(pLov)}</strong>
+      </p>
+
+      <dl className="mt-3 mb-0 grid gap-2.5 border-t border-[rgba(245,245,245,0.1)] pt-3">
+        <div>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Failure mode</dt>
+          <dd className="m-0 mt-0.5 text-[13px] leading-relaxed text-[#f5f5f5]">{row.failureMode}</dd>
+        </div>
+        <div>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Potential effect</dt>
+          <dd className="m-0 mt-0.5 text-[13px] leading-relaxed text-[#cbd5e1]">{row.potentialEffect}</dd>
+        </div>
+        <div>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Potential cause</dt>
+          <dd className="m-0 mt-0.5 text-[13px] leading-relaxed text-[#cbd5e1]">{row.potentialCause}</dd>
+        </div>
+        <div>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Design controls</dt>
+          <dd className="m-0 mt-0.5 text-[13px] leading-relaxed text-[#cbd5e1]">{row.designControls}</dd>
+        </div>
+        <div>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Detection controls</dt>
+          <dd className="m-0 mt-0.5 text-[13px] leading-relaxed text-[#cbd5e1]">{row.detectionControls}</dd>
+        </div>
+        <div>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Recommended mitigation</dt>
+          <dd className="m-0 mt-0.5 text-[13px] leading-relaxed text-[#e0f2fe]">{row.recommendedAction}</dd>
+        </div>
+        <div>
+          <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Cited flight mishap</dt>
+          <dd className="m-0 mt-0.5 font-mono text-[12px] text-[#cbd5e1]">{row.citedMishap ?? "—"}</dd>
+        </div>
+      </dl>
+    </aside>
   );
 }
 
@@ -335,7 +928,7 @@ function Inspector({
 
   return (
     <aside
-      className="sticky top-14 flex max-h-[620px] flex-col gap-3 overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4"
+      className="sticky top-14 flex max-h-[calc(100dvh-5rem)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#10141b] p-4"
       aria-label="Basic event inspector"
     >
       <div className="flex items-start justify-between gap-2">

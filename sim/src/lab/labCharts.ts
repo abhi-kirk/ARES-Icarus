@@ -381,6 +381,174 @@ export function overlaySpeedOption(flights: OverlayFlight[]): EChartsOption {
   return overlayOption(flights, "speed");
 }
 
+function finiteOrNull(value: number | null | undefined): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  return value;
+}
+
+export function ascentValue(flight: FleetFlight, row: FleetFlight["series"][0], kind: "alt" | "speed"): number | null {
+  const stack = finiteOrNull(kind === "alt" ? row.stack_alt_m : row.stack_speed_mps);
+  const upper = finiteOrNull(
+    kind === "alt" ? (row.upper_alt_m ?? row.ship_alt_m) : (row.upper_speed_mps ?? row.ship_speed_mps),
+  );
+  const booster = finiteOrNull(kind === "alt" ? row.booster_alt_m : row.booster_speed_mps);
+  if (stack !== null) return stack;
+  if (flight.vehicle === "newshepard") {
+    if (booster !== null) return booster;
+    return upper;
+  }
+  if (flight.vehicle === "starship") {
+    if (upper !== null) return upper;
+    return booster;
+  }
+  if (upper !== null) return upper;
+  return booster;
+}
+
+function firstPassSeries(flight: FleetFlight): FleetFlight["series"] {
+  const rows = flight.series;
+  for (let i = 1; i < rows.length; i += 1) {
+    if (rows[i].t_s - rows[i - 1].t_s > 1000) return rows.slice(0, i);
+  }
+  return rows;
+}
+
+export function ascentPeakTimeS(flight: FleetFlight): number | null {
+  let peakAlt: number | null = null;
+  let peakT: number | null = null;
+  for (const row of firstPassSeries(flight)) {
+    const alt = ascentValue(flight, row, "alt");
+    if (alt === null) continue;
+    if (peakAlt === null || alt >= peakAlt) {
+      peakAlt = alt;
+      peakT = row.t_s;
+    }
+  }
+  return peakT;
+}
+
+function vehicleOverlayWindow(flights: OverlayFlight[]): { min: number; max: number } {
+  const times: number[] = [];
+  for (const item of flights) {
+    const peakT = ascentPeakTimeS(item.flight);
+    for (const row of firstPassSeries(item.flight)) {
+      if (peakT !== null && row.t_s > peakT) continue;
+      if (ascentValue(item.flight, row, "alt") !== null || ascentValue(item.flight, row, "speed") !== null) {
+        times.push(row.t_s);
+      }
+    }
+  }
+  const min = times.length ? Math.max(0, Math.min(...times)) : 0;
+  const raw = (times.length ? Math.max(...times) : 450) + 8;
+  const max = roundedAxisMax(raw);
+  return { min, max: Math.max(max, min + 1) };
+}
+
+function vehicleOverlayLineData(flight: FleetFlight, kind: "alt" | "speed", window: { min: number; max: number }) {
+  const peakT = ascentPeakTimeS(flight);
+  return firstPassSeries(flight)
+    .filter((row) => row.t_s >= window.min && row.t_s <= window.max && (peakT === null || row.t_s <= peakT))
+    .map((row) => {
+      const value = ascentValue(flight, row, kind);
+      if (value === null) return [row.t_s, null];
+      return [row.t_s, kind === "alt" ? value / 1000 : value];
+    });
+}
+
+function vehicleOverlayOption(flights: OverlayFlight[], kind: "alt" | "speed"): EChartsOption {
+  const window = vehicleOverlayWindow(flights);
+  const unit = kind === "alt" ? "km" : "m/s";
+  const series = flights.map((item, index) => {
+    const color = OVERLAY_COLORS[index % OVERLAY_COLORS.length];
+    return {
+      name: item.label,
+      type: "line" as const,
+      showSymbol: false,
+      connectNulls: false,
+      data: vehicleOverlayLineData(item.flight, kind, window),
+      color,
+      lineStyle: { color, width: 2 },
+    };
+  });
+
+  return {
+    backgroundColor: "transparent",
+    animation: false,
+    legend: {
+      type: "scroll",
+      bottom: 0,
+      left: "center",
+      width: "92%",
+      textStyle: { color: MUTED, fontFamily: "Barlow, sans-serif", fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
+    },
+    grid: { left: 56, right: 28, top: 18, bottom: 52 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      confine: true,
+      axisPointer: { type: "line", lineStyle: { color: "#d5e4ec", width: 1 } },
+    },
+    xAxis: {
+      type: "value",
+      min: window.min,
+      max: window.max,
+      name: "t (s)",
+      nameLocation: "middle",
+      nameGap: 18,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { lineStyle: { color: GRID } },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    yAxis: {
+      type: "value",
+      name: unit,
+      nameTextStyle: AXIS_LABEL,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: AXIS_LABEL,
+      splitLine: { lineStyle: { color: GRID } },
+    },
+    series,
+  };
+}
+
+export function vehicleOverlayAltitudeOption(flights: OverlayFlight[]): EChartsOption {
+  return vehicleOverlayOption(flights, "alt");
+}
+
+export function vehicleOverlaySpeedOption(flights: OverlayFlight[]): EChartsOption {
+  return vehicleOverlayOption(flights, "speed");
+}
+
+export function peakAscent(flight: FleetFlight): { alt_m: number | null; speed_mps: number | null } {
+  let alt: number | null = null;
+  let speed: number | null = null;
+  const peakT = ascentPeakTimeS(flight);
+  for (const row of firstPassSeries(flight)) {
+    if (peakT !== null && row.t_s > peakT) continue;
+    const nextAlt = ascentValue(flight, row, "alt");
+    const nextSpeed = ascentValue(flight, row, "speed");
+    if (nextAlt !== null) alt = alt === null ? nextAlt : Math.max(alt, nextAlt);
+    if (nextSpeed !== null) speed = speed === null ? nextSpeed : Math.max(speed, nextSpeed);
+  }
+  return { alt_m: alt, speed_mps: speed };
+}
+
+export function trackDurationS(flight: FleetFlight): number | null {
+  if (flight.t_end_s !== null && flight.t_end_s !== undefined && Number.isFinite(flight.t_end_s)) {
+    return flight.t_end_s;
+  }
+  const times = flight.series.map((row) => row.t_s).filter((value) => Number.isFinite(value));
+  if (times.length === 0) return null;
+  return Math.max(...times);
+}
+
 function starshipValue(row: FleetFlight["series"][0], stage: StarshipStage, kind: "alt" | "speed") {
   if (stage === "ship") return kind === "alt" ? (row.ship_alt_m ?? null) : (row.ship_speed_mps ?? null);
   return kind === "alt" ? row.booster_alt_m : row.booster_speed_mps;

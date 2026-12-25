@@ -49,7 +49,11 @@ export type LandingFilter = "all" | "ASDS" | "RTLS";
 
 export type FlightVisibility = "public" | "private";
 
-export type LabTab = "falcon" | "starship" | "cloud" | "icarus";
+export type LabTab = "falcon" | "starship" | "cloud" | "icarus" | "multi";
+
+export type OtherVehicleId = "electron" | "newglenn" | "newshepard" | "alpha";
+
+export type OtherVehicleFilter = "all" | OtherVehicleId;
 
 export type LabMeta = {
   flight_index: number | null;
@@ -93,6 +97,14 @@ export type FleetSample = {
   ship_speed_mps?: number | null;
   gap_ship_speed?: boolean;
   gap_ship_alt?: boolean;
+  stack_alt_m?: number | null;
+  stack_speed_mps?: number | null;
+  upper_alt_m?: number | null;
+  upper_speed_mps?: number | null;
+  gap_stack_alt?: boolean;
+  gap_stack_speed?: boolean;
+  gap_upper_alt?: boolean;
+  gap_upper_speed?: boolean;
 };
 
 export type FleetFlight = {
@@ -110,6 +122,7 @@ export type FleetFlight = {
   t_end_s?: number | null;
   cutoff_t_s?: number | null;
   upper_touchdown_t_s?: number | null;
+  stages?: string[];
   missing_windows?: { kind: string; start_s?: number; end_s?: number; after_t_s?: number | null; note: string }[];
   gaps_s?: {
     booster?: { speed?: GapSpan[]; alt?: GapSpan[] };
