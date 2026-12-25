@@ -74,7 +74,7 @@ export function testSizingOption(reliability: number, confidence: number): EChar
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
     },
-    grid: { left: 52, right: 28, top: 18, bottom: 52 },
+    grid: { left: 52, right: 28, top: 34, bottom: 52 },
     xAxis: {
       type: "value",
       name: "R",
@@ -102,8 +102,18 @@ export function testSizingOption(reliability: number, confidence: number): EChar
         lineStyle: { color: SKY, width: 2 },
         itemStyle: { color: SKY },
         markLine: {
+          silent: true,
           symbol: "none",
-          label: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+          label: {
+            formatter: `R ${(markR * 100).toFixed(1)}%`,
+            color: AMBER,
+            fontFamily: "Fragment Mono, monospace",
+            fontSize: 10,
+            position: "end",
+            distance: 4,
+            rotate: 0,
+            align: markR > 0.94 ? "right" : "center",
+          },
           data: [{ xAxis: markR }],
           lineStyle: { color: AMBER, type: "dashed" },
         },
@@ -139,11 +149,25 @@ export function bayesianPosteriorOption(
 ): EChartsOption {
   const posterior = betaPosterior(alpha0, beta0, successes, failures, confidence);
   const prior = priorPdf(alpha0, beta0);
-  const markers = [
-    { name: "target R", x: reliability, color: AMBER },
-    { name: "Bayes LCB", x: posterior.lowerCredibleBound, color: SKY },
-    { name: "Clopper-Pearson", x: frequentistLower, color: SOFT },
-  ];
+  const rawMarkers = [
+    { name: "CP LCB", x: finite(frequentistLower), color: SOFT },
+    { name: "Bayes LCB", x: finite(posterior.lowerCredibleBound), color: SKY },
+    { name: "Target R", x: finite(reliability), color: AMBER },
+  ].sort((a, b) => a.x - b.x);
+  // Stagger vertical distances cleanly when two vertical markers sit close together on [0, 1]
+  const markers = rawMarkers.map((marker, idx) => {
+    let tier = 0;
+    for (let j = 0; j < idx; j += 1) {
+      if (Math.abs(marker.x - rawMarkers[j].x) < 0.22) tier = (tier + 1) % 3;
+    }
+    const distance = 4 + tier * 14;
+    const align: "left" | "center" | "right" = marker.x > 0.84 ? "right" : marker.x < 0.14 ? "left" : "center";
+    return {
+      ...marker,
+      distance,
+      align,
+    };
+  });
 
   return {
     backgroundColor: "transparent",
@@ -172,7 +196,7 @@ export function bayesianPosteriorOption(
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
     },
-    grid: { left: 52, right: 28, top: 18, bottom: 52 },
+    grid: { left: 52, right: 24, top: 52, bottom: 52 },
     xAxis: {
       type: "value",
       name: "R",
@@ -186,6 +210,8 @@ export function bayesianPosteriorOption(
     yAxis: {
       type: "value",
       name: "density",
+      nameLocation: "middle",
+      nameGap: 38,
       min: 0,
       axisLabel: AXIS_LABEL,
       nameTextStyle: AXIS_LABEL,
@@ -208,12 +234,22 @@ export function bayesianPosteriorOption(
         lineStyle: { color: SKY, width: 2 },
         itemStyle: { color: SKY },
         markLine: {
+          silent: true,
           symbol: "none",
-          label: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
           data: markers.map((marker) => ({
             name: marker.name,
-            xAxis: finite(marker.x),
+            xAxis: marker.x,
             lineStyle: { color: marker.color, type: "dashed" },
+            label: {
+              formatter: `${marker.name} ${marker.x.toFixed(2)}`,
+              color: marker.color,
+              fontFamily: "Fragment Mono, monospace",
+              fontSize: 9.5,
+              position: "end",
+              distance: marker.distance,
+              rotate: 0,
+              align: marker.align,
+            },
           })),
         },
       },
@@ -228,6 +264,14 @@ export function growthCurveOption(flights: ProgramFlight[], fit: CrowAmsaaFit = 
   const empirical = empiricalCumulativeSuccess(flights).map(finitePair);
   const model = fit.cumulativeReliability.map(finitePair);
   const intensity = fit.intensity.map(finitePair);
+  const failurePoints = fit.failureTrials.map((trial) => {
+    const match = empirical.find((pt) => pt[0] === trial);
+    return {
+      name: `F#${trial}`,
+      coord: [trial, match ? match[1] : 0] as [number, number],
+      value: `#${trial}`,
+    };
+  });
 
   return {
     backgroundColor: "transparent",
@@ -258,10 +302,13 @@ export function growthCurveOption(flights: ProgramFlight[], fit: CrowAmsaaFit = 
       },
     },
     legend: {
+      type: "scroll",
       bottom: 0,
       textStyle: { color: MUTED, fontFamily: "Fragment Mono, monospace", fontSize: 10 },
+      pageIconColor: SKY,
+      pageTextStyle: { color: MUTED },
     },
-    grid: { left: 52, right: 56, top: 24, bottom: 58 },
+    grid: { left: 52, right: 56, top: 30, bottom: 58 },
     xAxis: {
       type: "value",
       name: "Flight #",
@@ -300,6 +347,25 @@ export function growthCurveOption(flights: ProgramFlight[], fit: CrowAmsaaFit = 
         data: empirical,
         lineStyle: { color: SKY, width: 2 },
         itemStyle: { color: SKY },
+        ...(failurePoints.length > 0
+          ? {
+              markPoint: {
+                symbol: "circle",
+                symbolSize: 8,
+                itemStyle: { color: "#f87171", borderColor: "#080a0e", borderWidth: 1.2 },
+                label: {
+                  show: failurePoints.length <= 8,
+                  position: "bottom",
+                  distance: 4,
+                  color: "#f87171",
+                  fontFamily: "Fragment Mono, monospace",
+                  fontSize: 9.5,
+                  formatter: "{c}",
+                },
+                data: failurePoints,
+              },
+            }
+          : {}),
       },
       {
         name: "Crow-AMSAA cumulative success",

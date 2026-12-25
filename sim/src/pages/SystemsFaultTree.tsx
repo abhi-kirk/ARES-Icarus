@@ -56,11 +56,15 @@ type SodOverride = {
 type DfmeaGridRow = DfmeaRow & {
   baselineRpn: number;
   rpn: number;
+  soScore: number;
   band: RpnBand;
   mitigated: boolean;
   controlsSummary: string;
   forcedFailed: boolean;
 };
+
+type DfmeaRiskMode = "rpn" | "so";
+type CutSetFilter = "all" | "order1" | "order2" | "active";
 
 type CutSetGridRow = {
   key: string;
@@ -118,6 +122,9 @@ export function SystemsFaultTreePage() {
   const [metric, setMetric] = useState<ImportanceMetric>("birnbaum");
   const [activeDfmeaId, setActiveDfmeaId] = useState<string | null>(null);
   const [dfmeaOverrides, setDfmeaOverrides] = useState<Record<string, SodOverride>>({});
+  const [dfmeaRiskMode, setDfmeaRiskMode] = useState<DfmeaRiskMode>("rpn");
+  const [syncOccurrenceToPra, setSyncOccurrenceToPra] = useState(false);
+  const [cutSetFilter, setCutSetFilter] = useState<CutSetFilter>("all");
 
   const options = useMemo(() => ({ probabilities, injections, beta }), [probabilities, injections, beta]);
   const analysis = useMemo(() => analyzeFaultTree(ROCKET_TREE, options), [options]);
@@ -175,6 +182,7 @@ export function SystemsFaultTreePage() {
         const detection = override?.detection ?? row.detection;
         const baselineRpn = computeRpn(row.severity, row.occurrence, row.detection);
         const rpn = computeRpn(severity, occurrence, detection);
+        const soScore = severity * occurrence;
         return {
           ...row,
           severity,
@@ -182,6 +190,7 @@ export function SystemsFaultTreePage() {
           detection,
           baselineRpn,
           rpn,
+          soScore,
           band: rpnBand(rpn),
           mitigated: rpn !== baselineRpn,
           controlsSummary: `${row.designControls} · ${row.detectionControls}`,
@@ -211,6 +220,36 @@ export function SystemsFaultTreePage() {
       })),
     [analysis.cutSets],
   );
+  const cutSetCounts = useMemo(
+    () => ({
+      all: cutSetRows.length,
+      order1: cutSetRows.filter((c) => c.order === 1).length,
+      order2: cutSetRows.filter((c) => c.order === 2).length,
+      active: cutSetRows.filter((c) => c.active).length,
+    }),
+    [cutSetRows],
+  );
+  const filteredCutSetRows = useMemo(() => {
+    if (cutSetFilter === "order1") return cutSetRows.filter((c) => c.order === 1);
+    if (cutSetFilter === "order2") return cutSetRows.filter((c) => c.order === 2);
+    if (cutSetFilter === "active") return cutSetRows.filter((c) => c.active);
+    return cutSetRows;
+  }, [cutSetRows, cutSetFilter]);
+
+  const applySyncedProbability = useCallback((row: DfmeaRow, nextOccurrence: number, enabled: boolean) => {
+    const basic = BASIC_EVENTS.find((ev) => ev.id === row.faultEventId);
+    if (!basic) return;
+    setProbabilities((current) => {
+      const next = { ...current };
+      if (!enabled || nextOccurrence === row.occurrence) {
+        delete next[row.faultEventId];
+      } else {
+        const ratio = nextOccurrence / Math.max(1, row.occurrence);
+        next[row.faultEventId] = Math.min(0.25, Math.max(0, basic.p * ratio));
+      }
+      return next;
+    });
+  }, []);
 
   const dfmeaColumns = useMemo<LabGridColumn<DfmeaGridRow>[]>(
     () => [
@@ -257,11 +296,21 @@ export function SystemsFaultTreePage() {
       {
         field: "severity",
         headerName: "S",
-        minWidth: 48,
-        maxWidth: 52,
+        minWidth: 96,
+        maxWidth: 104,
         flex: 0,
         filter: false,
         cellClass: "ls-num",
+        cellRenderer: (params: ICellRendererParams<DfmeaGridRow, number>) => {
+          const val = params.value;
+          if (val === undefined || val === null) return "—";
+          return (
+            <span className="inline-flex items-center gap-1">
+              <span>{val}</span>
+              {val >= 9 ? <Badge tone="critical">Crit</Badge> : null}
+            </span>
+          );
+        },
       },
       {
         field: "occurrence",
@@ -282,17 +331,38 @@ export function SystemsFaultTreePage() {
         cellClass: "ls-num",
       },
       {
-        field: "rpn",
-        headerName: "RPN",
+        field: dfmeaRiskMode === "so" ? "soScore" : "rpn",
+        headerName: dfmeaRiskMode === "so" ? "S×O" : "RPN",
         sort: "desc",
-        minWidth: 118,
-        maxWidth: 128,
+        minWidth: 124,
+        maxWidth: 136,
         flex: 0,
         filter: false,
         cellClass: "ls-num",
         cellRenderer: (params: ICellRendererParams<DfmeaGridRow, number>) => {
           const row = params.data;
           if (!row) return "—";
+          if (dfmeaRiskMode === "so") {
+            const pct = Math.max(4, Math.min(100, row.soScore));
+            const tone: LabTone =
+              row.severity >= 9 && row.occurrence >= 5
+                ? "critical"
+                : row.soScore >= 40
+                  ? "warn"
+                  : row.soScore >= 20
+                    ? "accent"
+                    : "nominal";
+            const color =
+              tone === "critical" ? "#f87171" : tone === "warn" ? "#e2a43a" : tone === "accent" ? "#5cb8e4" : "#34d399";
+            return (
+              <div className="flex w-full items-center gap-2">
+                <Badge tone={tone}>{row.soScore}</Badge>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[rgba(245,245,245,0.1)]" aria-hidden="true">
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
+                </div>
+              </div>
+            );
+          }
           const pct = Math.max(4, Math.min(100, Math.round((row.rpn / 300) * 100)));
           return (
             <div className="flex w-full items-center gap-2">
@@ -348,7 +418,7 @@ export function SystemsFaultTreePage() {
         },
       },
     ],
-    [focusBasicEvent],
+    [focusBasicEvent, dfmeaRiskMode],
   );
 
   const cutSetColumns = useMemo<LabGridColumn<CutSetGridRow>[]>(
@@ -581,7 +651,18 @@ export function SystemsFaultTreePage() {
               </p>
             </InfoTip>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              ariaLabel="DFMEA risk ranking view"
+              compact
+              value={dfmeaRiskMode}
+              options={[
+                { value: "rpn", label: "RPN (S×O×D)" },
+                { value: "so", label: "Criticality (S×O)" },
+              ]}
+              onChange={setDfmeaRiskMode}
+            />
+            <Badge tone="critical">S ≥ 9: {dfmeaGridRows.filter((r) => r.severity >= 9).length}</Badge>
             <Badge tone={summary.criticalCount > 0 ? "critical" : "nominal"}>Critical: {summary.criticalCount}</Badge>
             <Badge tone={summary.highCount > 0 ? "warn" : "neutral"}>High: {summary.highCount}</Badge>
             <Badge tone="accent">Mean RPN: {summary.meanRpn.toFixed(0)}</Badge>
@@ -652,19 +733,33 @@ export function SystemsFaultTreePage() {
       </section>
 
       <section aria-label="Minimal cut sets">
-        <div className="mb-2 flex items-center gap-1.5">
-          <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Minimal cut sets</h2>
-          <InfoTip label="About minimal cut sets" title="Minimal cut sets">
-            <p>
-              A cut set is a combination of basic events that is enough to lose the mission. A minimal cut set drops any
-              event that is not required. Order-1 cuts are single-point losses. Active means every event in the cut is
-              currently forced failed.
-            </p>
-          </InfoTip>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <h2 className="m-0 text-[1.02rem] font-semibold text-[#f5f5f5]">Minimal cut sets</h2>
+            <InfoTip label="About minimal cut sets" title="Minimal cut sets">
+              <p>
+                A cut set is a combination of basic events that is enough to lose the mission. A minimal cut set drops any
+                event that is not required. Order-1 cuts are single-point losses. Active means every event in the cut is
+                currently forced failed.
+              </p>
+            </InfoTip>
+          </div>
+          <SegmentedControl
+            ariaLabel="Cut-set filter"
+            compact
+            value={cutSetFilter}
+            options={[
+              { value: "all", label: "All", count: cutSetCounts.all },
+              { value: "order1", label: "Order-1 (Single-Point)", count: cutSetCounts.order1 },
+              { value: "order2", label: "Order-2", count: cutSetCounts.order2 },
+              { value: "active", label: "Active", count: cutSetCounts.active },
+            ]}
+            onChange={setCutSetFilter}
+          />
         </div>
         <LabDataGrid
           className="ft-table"
-          rowData={cutSetRows}
+          rowData={filteredCutSetRows}
           columnDefs={cutSetColumns}
           quickFilter
           csvExport
@@ -684,20 +779,38 @@ export function SystemsFaultTreePage() {
           row={activeDfmeaBase}
           override={dfmeaOverrides[activeDfmeaBase.id]}
           forcedFailed={injections[activeDfmeaBase.faultEventId] === "failed"}
+          syncOccurrenceToPra={syncOccurrenceToPra}
+          linkedBaseP={BASIC_EVENTS.find((ev) => ev.id === activeDfmeaBase.faultEventId)?.p ?? null}
+          linkedLiveP={
+            probabilities[activeDfmeaBase.faultEventId] ??
+            BASIC_EVENTS.find((ev) => ev.id === activeDfmeaBase.faultEventId)?.p ??
+            null
+          }
           pLov={analysis.pLov}
-          onChange={(next) =>
+          onToggleSync={(enabled) => {
+            setSyncOccurrenceToPra(enabled);
+            const currentO = dfmeaOverrides[activeDfmeaBase.id]?.occurrence ?? activeDfmeaBase.occurrence;
+            applySyncedProbability(activeDfmeaBase, currentO, enabled);
+          }}
+          onChange={(next) => {
             setDfmeaOverrides((current) => ({
               ...current,
               [activeDfmeaBase.id]: next,
-            }))
-          }
-          onReset={() =>
+            }));
+            if (syncOccurrenceToPra) {
+              applySyncedProbability(activeDfmeaBase, next.occurrence, true);
+            }
+          }}
+          onReset={() => {
             setDfmeaOverrides((current) => {
               const next = { ...current };
               delete next[activeDfmeaBase.id];
               return next;
-            })
-          }
+            });
+            if (syncOccurrenceToPra) {
+              applySyncedProbability(activeDfmeaBase, activeDfmeaBase.occurrence, false);
+            }
+          }}
           onInspectInTree={() => focusBasicEvent(activeDfmeaBase.faultEventId, true)}
           onToggleForceFailed={() => {
             const isFailed = injections[activeDfmeaBase.faultEventId] === "failed";
@@ -715,7 +828,11 @@ function MitigationDrawer({
   row,
   override,
   forcedFailed,
+  syncOccurrenceToPra,
+  linkedBaseP,
+  linkedLiveP,
   pLov,
+  onToggleSync,
   onChange,
   onReset,
   onInspectInTree,
@@ -725,7 +842,11 @@ function MitigationDrawer({
   row: DfmeaRow;
   override: SodOverride | undefined;
   forcedFailed: boolean;
+  syncOccurrenceToPra: boolean;
+  linkedBaseP: number | null;
+  linkedLiveP: number | null;
   pLov: number;
+  onToggleSync: (enabled: boolean) => void;
   onChange: (next: SodOverride) => void;
   onReset: () => void;
   onInspectInTree: () => void;
@@ -854,6 +975,35 @@ function MitigationDrawer({
           ariaLabel="Detection rating"
           onChange={(value) => onChange({ severity: s, occurrence: o, detection: value })}
         />
+        <div className="mt-1 border-t border-[rgba(245,245,245,0.09)] pt-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={syncOccurrenceToPra}
+            onClick={() => onToggleSync(!syncOccurrenceToPra)}
+            className={
+              syncOccurrenceToPra
+                ? "flex w-full items-center justify-between gap-2 rounded-md border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.12)] px-2.5 py-1.5 text-left text-[11.5px] text-[#e0f2fe]"
+                : "flex w-full items-center justify-between gap-2 rounded-md border border-[rgba(245,245,245,0.12)] bg-[#161b24] px-2.5 py-1.5 text-left text-[11.5px] text-[#cbd5e1]"
+            }
+          >
+            <span>Sync O change → Fault Tree prior p</span>
+            <Badge tone={syncOccurrenceToPra ? "accent" : "neutral"}>{syncOccurrenceToPra ? "On" : "Off"}</Badge>
+          </button>
+          {linkedBaseP !== null && linkedLiveP !== null ? (
+            <p className="mb-0 mt-1 font-mono text-[10.5px] tabular-nums text-[#94a3b8]">
+              Linked event prior p: {linkedBaseP.toExponential(2)}
+              {syncOccurrenceToPra && linkedLiveP !== linkedBaseP ? (
+                <>
+                  {" → "}
+                  <strong className="text-[#5cb8e4]">{linkedLiveP.toExponential(2)}</strong>
+                </>
+              ) : (
+                " (baseline)"
+              )}
+            </p>
+          ) : null}
+        </div>
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
