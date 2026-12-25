@@ -103,6 +103,14 @@ describe("filterAtlasEvents", () => {
     assert.equal(atlas.length, 1);
     const search = filterAtlasEvents(events, { ...DEFAULT_ATLAS_FILTERS, query: "crs-7" });
     assert.equal(search.length, 1);
+    const glossSearch = filterAtlasEvents(events, { ...DEFAULT_ATLAS_FILTERS, query: "propulsion failure" });
+    assert.equal(glossSearch.length, 2);
+    const forensicOnly = filterAtlasEvents(
+      events,
+      { ...DEFAULT_ATLAS_FILTERS, hasForensic: true },
+      new Set(["2015-F02"]),
+    );
+    assert.deepEqual(forensicOnly.map((row) => row.event_id), ["gcat:2015-F02"]);
     const cycle = filterAtlasEvents(events, { ...DEFAULT_ATLAS_FILTERS, cycle: "gas_generator" });
     assert.equal(cycle.length, 2);
   });

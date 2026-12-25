@@ -72,6 +72,7 @@ export type AtlasFilters = {
   query: string;
   includeUnknown: boolean;
   hasReport: boolean;
+  hasForensic: boolean;
 };
 
 export const SUBSYSTEM_LABELS: Record<string, string> = {
@@ -121,6 +122,7 @@ export const DEFAULT_ATLAS_FILTERS: AtlasFilters = {
   query: "",
   includeUnknown: false,
   hasReport: false,
+  hasForensic: false,
 };
 
 export function isFailureAtlasFile(value: unknown): value is FailureAtlasFile {
@@ -142,7 +144,11 @@ export function confidenceAllowed(confidence: string, filter: AtlasConfidenceFil
   return confidence === "high" || confidence === "medium";
 }
 
-export function filterAtlasEvents(events: FailureAtlasEvent[], filters: AtlasFilters): FailureAtlasEvent[] {
+export function filterAtlasEvents(
+  events: FailureAtlasEvent[],
+  filters: AtlasFilters,
+  forensicTags?: ReadonlySet<string>,
+): FailureAtlasEvent[] {
   const query = filters.query.trim().toLowerCase();
   return events.filter((event) => {
     if (filters.regime !== "all" && event.atlas_regime !== filters.regime) return false;
@@ -153,6 +159,7 @@ export function filterAtlasEvents(events: FailureAtlasEvent[], filters: AtlasFil
     if (filters.subsystem !== "all" && event.subsystem !== filters.subsystem) return false;
     if (!filters.includeUnknown && event.subsystem === "unknown") return false;
     if (filters.hasReport && !event.investigation_url) return false;
+    if (filters.hasForensic && (!forensicTags || !forensicTags.has(event.launch_tag))) return false;
     if (!confidenceAllowed(String(event.confidence), filters.confidence)) return false;
     if (!query) return true;
     const hay = [
@@ -162,6 +169,7 @@ export function filterAtlasEvents(events: FailureAtlasEvent[], filters: AtlasFil
       event.mission,
       event.root_cause_summary,
       event.gcat_fail_code,
+      event.fail_gloss,
       event.subsystem,
     ]
       .filter(Boolean)

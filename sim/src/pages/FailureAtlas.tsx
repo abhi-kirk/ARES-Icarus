@@ -3,7 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { ChartView } from "../ChartView";
 import { FailureSunburst } from "../lab/FailureSunburstCanvas";
-import { failuresByDecadeOption } from "../lab/failureCharts";
+import {
+  failuresByDecadeOption,
+  failuresByPhaseOption,
+  failuresBySubsystemOption,
+} from "../lab/failureCharts";
 import { sunburstPathFilters, type SunburstNode, type SunburstRing } from "../lab/failureSunburst";
 import {
   atlasKpis,
@@ -63,18 +67,37 @@ export function FailureAtlasPage() {
     queryKey: ["forensic-lessons"],
     queryFn: fetchForensicLessons,
   });
-  const forensicByTag = forensicQuery.data ?? {};
+  const forensicByTag = useMemo(() => forensicQuery.data ?? {}, [forensicQuery.data]);
+  const forensicTags = useMemo(() => new Set(Object.keys(forensicByTag)), [forensicByTag]);
   const [filters, setFilters] = useState<AtlasFilters>(DEFAULT_ATLAS_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ring, setRing] = useState<SunburstRing>("regime");
   const [focusKey, setFocusKey] = useState("root");
+  const [chartView, setChartView] = useState<"decade" | "phase" | "subsystem">("decade");
 
   const file = query.data ?? null;
   const events = file?.events ?? [];
-  const filtered = useMemo(() => filterAtlasEvents(events, filters), [events, filters]);
+  const filtered = useMemo(() => filterAtlasEvents(events, filters, forensicTags), [events, filters, forensicTags]);
   const sunburstSource = useMemo(
-    () => filterAtlasEvents(events, { ...filters, cycle: "all", subsystem: "all", family: "all" }),
-    [events, filters],
+    () =>
+      filterAtlasEvents(
+        events,
+        { ...filters, cycle: "all", subsystem: "all", family: "all" },
+        forensicTags,
+      ),
+    [events, filters, forensicTags],
+  );
+  const decadeSource = useMemo(
+    () => filterAtlasEvents(events, { ...filters, decadeFrom: null, decadeTo: null }, forensicTags),
+    [events, filters, forensicTags],
+  );
+  const subsystemSource = useMemo(
+    () => filterAtlasEvents(events, { ...filters, subsystem: "all" }, forensicTags),
+    [events, filters, forensicTags],
+  );
+  const forensicMatchedCount = useMemo(
+    () => events.filter((event) => forensicTags.has(event.launch_tag)).length,
+    [events, forensicTags],
   );
   const corpus = useMemo(() => atlasKpis(events), [events]);
   const classified = useMemo(
@@ -85,61 +108,121 @@ export function FailureAtlasPage() {
   const cycles = useMemo(() => uniqueSorted(events.map((event) => event.propulsion_cycle)), [events]);
   const subsystems = useMemo(() => uniqueSorted(events.map((event) => event.subsystem)), [events]);
   const selected = selectedId ? (filtered.find((event) => event.event_id === selectedId) ?? null) : null;
-  const decadeOption = useMemo(() => (filtered.length ? failuresByDecadeOption(filtered) : null), [filtered]);
+  const activeDecade =
+    filters.decadeFrom !== null && filters.decadeFrom === filters.decadeTo ? filters.decadeFrom : null;
+  const rightChartOption = useMemo(() => {
+    if (chartView === "decade") {
+      return decadeSource.length ? failuresByDecadeOption(decadeSource, activeDecade) : null;
+    }
+    if (chartView === "phase") {
+      return filtered.length ? failuresByPhaseOption(filtered) : null;
+    }
+    return subsystemSource.length ? failuresBySubsystemOption(subsystemSource, filters.subsystem) : null;
+  }, [chartView, decadeSource, activeDecade, filtered, subsystemSource, filters.subsystem]);
   const atlasColumns = useMemo<LabGridColumn<FailureAtlasEvent>[]>(
     () => [
       {
         headerName: "Tag",
         field: "launch_tag",
-        minWidth: 120,
+        minWidth: 96,
         cellStyle: { color: "#5cb8e4" },
       },
       {
         headerName: "Date",
-        minWidth: 118,
+        minWidth: 92,
         cellClass: "ls-num",
         valueGetter: (params) => missing(params.data?.date),
       },
       {
         headerName: "Vehicle",
-        minWidth: 140,
+        minWidth: 100,
         valueGetter: (params) => missing(params.data?.vehicle),
       },
       {
+        headerName: "Mission",
+        minWidth: 104,
+        valueGetter: (params) => missing(params.data?.mission),
+      },
+      {
         headerName: "Outcome",
-        minWidth: 120,
+        minWidth: 84,
         valueGetter: (params) => humanizeToken(String(params.data?.atlas_regime ?? "")),
       },
       {
         headerName: "Fail code",
-        minWidth: 120,
-        cellClass: "ls-num",
-        valueGetter: (params) => humanizeToken(params.data?.gcat_fail_code),
+        minWidth: 132,
+        valueGetter: (params) => {
+          const code = params.data?.gcat_fail_code?.trim() ?? "";
+          const rawGloss = params.data?.fail_gloss?.trim() ?? "";
+          const gloss = rawGloss && rawGloss.toLowerCase() !== code.toLowerCase() ? rawGloss : "";
+          if (!code && !gloss) return "—";
+          if (code && gloss) return `${code} · ${gloss}`;
+          return gloss || humanizeToken(code);
+        },
+        cellRenderer: (params: CustomCellRendererProps<FailureAtlasEvent>) => {
+          const code = params.data?.gcat_fail_code?.trim() ?? "";
+          const rawGloss = params.data?.fail_gloss?.trim() ?? "";
+          const gloss = rawGloss && rawGloss.toLowerCase() !== code.toLowerCase() ? rawGloss : "";
+          if (!code && !gloss) return <span className="text-[#94a3b8]">—</span>;
+          return (
+            <span className="inline-flex max-w-full items-center gap-1.5 truncate" title={gloss || code}>
+              {code ? <span className="font-mono text-[11px] text-[#e2e8f0]">{code}</span> : null}
+              {gloss ? <span className="truncate text-[12px] text-[#94a3b8]">{gloss}</span> : null}
+            </span>
+          );
+        },
       },
       {
         headerName: "Subsystem",
-        minWidth: 150,
+        minWidth: 108,
         valueGetter: (params) => humanizeToken(params.data?.subsystem),
       },
       {
         headerName: "Phase",
-        minWidth: 130,
+        minWidth: 96,
         valueGetter: (params) => humanizeToken(params.data?.flight_phase),
       },
       {
         headerName: "Confidence",
-        minWidth: 120,
+        minWidth: 78,
         valueGetter: (params) => humanizeToken(String(params.data?.confidence ?? "")),
       },
       {
         headerName: "Report",
-        minWidth: 110,
-        valueGetter: (params) => (params.data?.investigation_url ? "Report" : "—"),
-        cellRenderer: (params: CustomCellRendererProps<FailureAtlasEvent>) =>
-          params.data?.investigation_url ? <Badge tone="nominal">Report</Badge> : <span className="text-[#94a3b8]">—</span>,
+        minWidth: 244,
+        valueGetter: (params) => {
+          const row = params.data;
+          if (!row) return "—";
+          const parts: string[] = [];
+          if (forensicTags.has(row.launch_tag)) parts.push("Forensic");
+          if (row.investigation_url) parts.push("Report");
+          if (row.caveats.length > 0) parts.push("Caveat");
+          return parts.length ? parts.join(" · ") : "—";
+        },
+        cellRenderer: (params: CustomCellRendererProps<FailureAtlasEvent>) => {
+          const row = params.data;
+          if (!row) return <span className="text-[#94a3b8]">—</span>;
+          const hasForensic = forensicTags.has(row.launch_tag);
+          const hasReport = Boolean(row.investigation_url);
+          const hasCaveat = row.caveats.length > 0;
+          if (!hasForensic && !hasReport && !hasCaveat) {
+            return <span className="text-[#94a3b8]">—</span>;
+          }
+          return (
+            <span className="inline-flex items-center gap-1">
+              {hasForensic ? <Badge tone="accent">Forensic</Badge> : null}
+              {hasReport ? <Badge tone="nominal">Report</Badge> : null}
+              {hasCaveat ? (
+                <span title={row.caveats.join(" ")}>
+                  <Badge tone="warn">Caveat</Badge>
+                </span>
+              ) : null}
+            </span>
+          );
+        },
       },
     ],
-    [],
+    [forensicTags],
   );
 
   useEffect(() => {
@@ -208,9 +291,40 @@ export function FailureAtlasPage() {
     filters.regime !== "all" ||
     filters.subsystem !== "all" ||
     filters.cycle !== "all" ||
+    filters.decadeFrom !== null ||
+    filters.decadeTo !== null ||
     filters.hasReport !== DEFAULT_ATLAS_FILTERS.hasReport ||
+    filters.hasForensic !== DEFAULT_ATLAS_FILTERS.hasForensic ||
     filters.includeUnknown !== DEFAULT_ATLAS_FILTERS.includeUnknown ||
     filters.confidence !== DEFAULT_ATLAS_FILTERS.confidence;
+
+  function onRightChartSelect(params: unknown) {
+    const item = params as { data?: { decade?: number; subsystem?: string }; name?: string };
+    if (chartView === "decade") {
+      const decade =
+        typeof item?.data?.decade === "number"
+          ? item.data.decade
+          : typeof item?.name === "string" && /^\d{4}s$/.test(item.name)
+            ? Number(item.name.slice(0, 4))
+            : null;
+      if (decade === null || !Number.isFinite(decade)) return;
+      if (activeDecade === decade) {
+        patch({ decadeFrom: null, decadeTo: null });
+      } else {
+        patch({ decadeFrom: decade, decadeTo: decade });
+      }
+      return;
+    }
+    if (chartView === "subsystem") {
+      const sub = item?.data?.subsystem;
+      if (!sub) return;
+      if (filters.subsystem === sub) {
+        patch({ subsystem: "all" });
+      } else {
+        patch({ subsystem: sub, ...(sub === "unknown" ? { includeUnknown: true } : {}) });
+      }
+    }
+  }
 
   function clearAllFilters() {
     setFocusKey("root");
@@ -383,19 +497,83 @@ export function FailureAtlasPage() {
             </div>
 
             <div className="atlas-chart flex min-h-[470px] flex-col overflow-hidden rounded-[14px] border border-[rgba(245,245,245,0.11)] bg-[#080a0e]">
-              <div className="flex items-center justify-between gap-1.5 border-b border-[rgba(245,245,245,0.11)] px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(245,245,245,0.11)] px-3 py-2">
                 <div className="flex items-center gap-1.5">
-                  <strong className="text-[13px] font-semibold text-[#f5f5f5]">Losses by decade &amp; outcome</strong>
-                  <InfoTip label="About the decade chart" title="Losses by decade & outcome">
-                    <p>
-                      Each bar stacks ascent, pad, landing, and suborbital losses by decade. A reusable landing loss is a
-                      later event, and GCAT can still code the ascent as a success.
-                    </p>
+                  <strong className="text-[13px] font-semibold text-[#f5f5f5]">
+                    {chartView === "decade"
+                      ? "Losses by decade & outcome"
+                      : chartView === "phase"
+                        ? "Losses by flight phase"
+                        : "Losses by subsystem"}
+                  </strong>
+                  <InfoTip label="About the failure distribution chart" title="Failure distribution">
+                    {chartView === "decade" ? (
+                      <p>
+                        Each bar stacks ascent, pad, landing, and suborbital losses by decade. Click any decade bar to
+                        filter the table and sunburst to that decade; click again to clear.
+                      </p>
+                    ) : chartView === "phase" ? (
+                      <p>
+                        Compares ascent/pad losses against reusable landing/recovery losses across each flight phase in
+                        the current filter view.
+                      </p>
+                    ) : (
+                      <p>
+                        Ranks hardware subsystems by loss count in the current filter view. Click any bar to filter the
+                        table to that subsystem.
+                      </p>
+                    )}
                   </InfoTip>
                 </div>
+                <SegmentedControl
+                  ariaLabel="Failure distribution view"
+                  compact
+                  value={chartView}
+                  options={[
+                    { value: "decade", label: "By Decade" },
+                    { value: "phase", label: "By Flight Phase" },
+                    { value: "subsystem", label: "By Subsystem" },
+                  ]}
+                  onChange={setChartView}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 border-b border-[rgba(245,245,245,0.06)] bg-[rgba(16,20,27,0.55)] px-3 py-1.5 font-mono text-[11px] text-[#94a3b8]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeDecade !== null ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-full border border-[rgba(92,184,228,0.45)] bg-[rgba(92,184,228,0.14)] px-2 py-0.5 text-[10.5px] text-[#e0f2fe] hover:bg-[rgba(92,184,228,0.22)]"
+                      onClick={() => patch({ decadeFrom: null, decadeTo: null })}
+                      aria-label={`Clear ${activeDecade}s decade filter`}
+                    >
+                      <span>Decade: {activeDecade}s</span>
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <span>
+                      {chartView === "decade"
+                        ? "All decades"
+                        : chartView === "phase"
+                          ? `${filtered.length.toLocaleString("en-US")} filtered losses`
+                          : filters.subsystem !== "all"
+                            ? `Subsystem: ${humanizeToken(filters.subsystem)}`
+                            : "All subsystems"}
+                    </span>
+                  )}
+                </div>
+                {chartView !== "phase" ? (
+                  <span className="text-[10px] text-[#94a3b8]">Click a bar to filter</span>
+                ) : null}
               </div>
               <div className="flex-1 p-2">
-                {decadeOption ? <ChartView option={decadeOption} /> : null}
+                {rightChartOption ? (
+                  <ChartView
+                    option={rightChartOption}
+                    onSelect={chartView !== "phase" ? onRightChartSelect : undefined}
+                  />
+                ) : (
+                  <p className="m-3 text-[13px] text-[#94a3b8]">No matching losses to plot.</p>
+                )}
               </div>
             </div>
           </section>
@@ -470,6 +648,11 @@ export function FailureAtlasPage() {
               label="Has official report"
               pressed={filters.hasReport}
               onPressed={(pressed) => patch({ hasReport: pressed })}
+            />
+            <Toggle
+              label={`Has forensic dossier (${forensicMatchedCount})`}
+              pressed={filters.hasForensic}
+              onPressed={(pressed) => patch({ hasForensic: pressed })}
             />
             {hasActiveFilters ? (
               <button
@@ -608,11 +791,21 @@ function MishapCard({
           <X size={14} />
         </button>
       </div>
-      <p className="mt-1 mb-3 font-mono text-[12px] tabular-nums text-[#94a3b8]">
+      <p className="mt-1 mb-1 font-mono text-[12px] tabular-nums text-[#94a3b8]">
         {missing(event.date)} · {humanizeToken(String(event.atlas_regime))} · GCAT {missing(event.gcat_launch_code)} /{" "}
         {missing(event.gcat_fail_code)}
       </p>
+      {event.fail_gloss &&
+      event.fail_gloss.trim().toLowerCase() !== (event.gcat_fail_code ?? "").trim().toLowerCase() ? (
+        <p className="mt-0 mb-2 text-[12px] text-[#cbd5e1]">{event.fail_gloss}</p>
+      ) : null}
       <dl className="m-0 grid grid-cols-2 gap-2">
+        {event.mission ? (
+          <div className="col-span-2">
+            <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Mission</dt>
+            <dd className="m-0 text-[13px] text-[#f5f5f5]">{event.mission}</dd>
+          </div>
+        ) : null}
         <div>
           <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Subsystem</dt>
           <dd className="m-0 text-[13px] text-[#e2e8f0]">{humanizeToken(event.subsystem)}</dd>
@@ -633,6 +826,12 @@ function MishapCard({
           <div className="col-span-2">
             <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Failed component</dt>
             <dd className="m-0 text-[13px] text-[#f5f5f5]">{forensic.failed_component}</dd>
+          </div>
+        ) : null}
+        {forensic?.material_involved ? (
+          <div className="col-span-2">
+            <dt className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#94a3b8]">Material involved</dt>
+            <dd className="m-0 text-[13px] text-[#e2e8f0]">{forensic.material_involved}</dd>
           </div>
         ) : null}
       </dl>
